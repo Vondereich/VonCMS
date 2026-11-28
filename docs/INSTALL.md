@@ -1,6 +1,6 @@
 # Installation Guide
 
-> **VonCMS v1.28.5 "The BluePrint" - development snapshot.** Published 1.28.4 remains the stable baseline. The installation wizard retains the 1.28 series label. Use a published Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for a production installation.
+> **VonCMS v1.28.5 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
 
 PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. The dashboard recommendation does not block compatible PHP 8.2 sites. Use a supported, security-patched PHP build; CMS updates do not update PHP. See [PHP Runtime Baseline](SECURITY.md#php-runtime-baseline).
 
@@ -180,4 +180,4 @@ Or via FTP/File Manager: right-click the file → Permissions → set to `644`.
 
 ---
 
-_VonCMS v1.28.5 "The BluePrint" - development snapshot_
+_VonCMS v1.28.5 "The BluePrint"_

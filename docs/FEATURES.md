@@ -1,6 +1,6 @@
 # VonCMS Features
 
-> VonCMS v1.28.5 feature baseline for The BluePrint line. Development snapshot; published 1.28.4 remains the stable baseline. Staff Activity Log adds a Primary-Admin-only Monitoring view, existing history projections and new Media deletion/purge records. Existing sites require Database Repair for its additive storage and Settings actor snapshots. Public submission storage remains bounded, and Page/Post-to-Home loading is corrected. Eligible staff retain encrypted personal Gemini keys in private, self-only User Manager. PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. See the [Changelog](../CHANGELOG.md) for implemented changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+> This guide describes VonCMS v1.28.5. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
@@ -53,7 +53,7 @@ It's not trying to be everything. It's trying to be **the right thing** for peop
 
 _"The BluePrint" - the v1.28.x series, following the closed v1.27.x maintenance baseline._
 
-**The BluePrint** carries forward the v1.27.12 runtime with a PHP 8.2 minimum and PHP 8.3+ recommended. The current CMS development package uses version 1.28.5; the installer, bundled themes and built-in plugins use the 1.28 series label. Calendar adds its own event/audit schema. Read the [Changelog](../CHANGELOG.md) for implemented changes and [Upgrade](UPGRADE.md) before applying an update.
+**The BluePrint** requires PHP 8.2 or newer; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.28 series label. The editorial Calendar has its own event and audit storage.
 
 Grouped admin navigation includes role-aware New Post/New Page/Event shortcuts and direct Plugins/Themes tab links. The internal Calendar provides Month/Agenda views, publication projections, event CRUD, content-author filters and responsive contextual details. Post/Page entries are read-only; event mutations require server-authorized Admin/Moderator access. Existing sites activate its new storage through Primary Admin Database Repair. Other roadmap modules remain planned.
 

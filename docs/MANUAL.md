@@ -1,6 +1,6 @@
 # VonCMS User Manual v1.28.5
 
-This manual covers the v1.28.5 "The BluePrint" development snapshot; published 1.28.4 remains the stable baseline. Follow the [Changelog](../CHANGELOG.md) for exact changes and compatibility boundaries, and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+This manual covers VonCMS v1.28.5 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 ### Personal AI key
 

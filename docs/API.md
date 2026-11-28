@@ -1,12 +1,12 @@
 # VonCMS API Guide
 
-Version: `1.28.5` (development)
+Version: `1.28.5`
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`
 System endpoints: `/api/system/*.php`
 
-### Post/Page editor revisions (v1.28.5 development)
+### Post/Page editor revisions (v1.28.5)
 
 Authorized staff detail reads (`get_post.php?id=...` and `get_pages.php?id=...`, or their slug filters) return `contentRevision`. Send that value unchanged as `baseRevision` when updating content through `save_post.php` or `save_page.php`. Successful creates/updates return the new `contentRevision`; retain it as the baseline even when newer local typing is preserved. A stale version returns 409 without overwriting the row; malformed versions return 400. Reload the record before resolving a conflict rather than retrying with a guessed version.
 
