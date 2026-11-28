@@ -20,6 +20,7 @@ const modules = [
   'DataBoundary',
   'RuntimeLogging',
   'ContentMetadata',
+  'ContentRevision',
 ];
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'voncms-core-paths-'));
 let assertions = 0;

@@ -25,6 +25,7 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
+  isPublicHomeTarget,
   getPublicProfileHref,
 } from '../../utils/siteUtils';
 import { isSystemPluginActive } from '../../utils/pluginRuntime';
@@ -304,7 +305,7 @@ const DefaultLayout: React.FC<
 
   const handleNavigationItem = (nav: NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (nav.url === 'home') return goHome();
+    if (isPublicHomeTarget(nav.url)) return goHome();
     if (nav.url.startsWith('page:')) {
       const pageId = nav.url.split(':')[1];
       const page = pages.find((item) => item.id === pageId);

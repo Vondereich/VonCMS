@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../core/DataBoundary.php';
 require_once __DIR__ . '/../core/ContentMetadata.php';
+require_once __DIR__ . '/../core/ContentRevision.php';
 /**
  * VonCMS - Save Post API
  * Creates or updates a post in the database
@@ -61,6 +62,10 @@ if (isset($input['baseUpdatedAt']) && !is_scalar($input['baseUpdatedAt'])) {
   ResponseHelper::sendError('Invalid post payload', 400);
 }
 $clientUpdatedAt = trim((string) ($input['baseUpdatedAt'] ?? ''));
+$clientRevision = $input['baseRevision'] ?? null;
+if (array_key_exists('baseRevision', $input) && !ContentRevision::isValid($clientRevision)) {
+  ResponseHelper::sendError('Invalid content revision. Reload before saving again.', 400);
+}
 
 if (
   !isset($input['title']) ||
@@ -136,14 +141,7 @@ $input['keywords'] = $rawKeywords;
 $input['category'] = $rawCategory;
 
 // Generate slug if not provided (use raw title)
-if ($rawSlug === '') {
-  $input['slug'] = preg_replace('/[^a-z0-9\-]+/', '-', strtolower($rawTitle));
-} else {
-  $input['slug'] = $rawSlug;
-}
-$input['slug'] = preg_replace('/[^a-z0-9\-]+/', '-', strtolower((string) $input['slug']));
-$input['slug'] = preg_replace('/-+/', '-', (string) $input['slug']);
-$input['slug'] = trim((string) $input['slug'], '-');
+$input['slug'] = voncms_normalize_ascii_content_slug($rawSlug === '' ? $rawTitle : $rawSlug);
 if ($input['slug'] === '') {
   ResponseHelper::sendError('A valid slug is required.', 400);
 }
@@ -204,7 +202,7 @@ try {
 
   if ($isUpdate) {
     $checkOwner = $db->prepare(
-      "SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE",
+      "SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, content, excerpt, keywords, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE",
     );
     $checkOwner->execute([$postId]);
     $ownerPost = DataBoundary::row($checkOwner->fetch(PDO::FETCH_ASSOC));
@@ -405,9 +403,21 @@ try {
   }
 
   if (
+    $isUpdate &&
+    $dbPost &&
+    $clientRevision !== null &&
+    !hash_equals(ContentRevision::forRow('post', $dbPost), $clientRevision)
+  ) {
+    $db->rollBack();
+    ResponseHelper::sendError('Content changed in another tab. Reload before saving again.', 409);
+  }
+
+  // Older clients retain the timestamp contract; current editors send the exact revision.
+  if (
     (!$statusOnlyTransition || !$workflowActionWasExplicit) &&
     $isUpdate &&
     $dbPost &&
+    $clientRevision === null &&
     $clientUpdatedAt !== '' &&
     !empty($dbPost['updated_at'])
   ) {
@@ -652,13 +662,14 @@ try {
 
   $savedUpdatedAt = date('Y-m-d H:i:s');
   $savedUpdatedAtStmt = $db->prepare(
-    "SELECT updated_at, {$publishedAtSelect} FROM posts WHERE id = ?",
+    "SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, content, excerpt, keywords, {$publishedAtSelect} FROM posts WHERE id = ?",
   );
   $savedUpdatedAtStmt->execute([$finalId]);
   $savedTimestamps = DataBoundary::row($savedUpdatedAtStmt->fetch(PDO::FETCH_ASSOC));
   $savedTimestamps = is_array($savedTimestamps) ? $savedTimestamps : [];
   $savedUpdatedAt = (string) ($savedTimestamps['updated_at'] ?? null ?: $savedUpdatedAt);
   $savedPublishedAt = $savedTimestamps['published_at'] ?? null;
+  $savedRevision = ContentRevision::forRow('post', $savedTimestamps);
 
   // Commit Transaction
   $db->commit();
@@ -706,6 +717,7 @@ try {
     'public_categories_changed' => $publicCategoriesChanged,
     'updated_at' => $savedUpdatedAt,
     'updatedAt' => $savedUpdatedAt,
+    'contentRevision' => $savedRevision,
   ]);
 } catch (Exception $e) {
   // Rollback validation

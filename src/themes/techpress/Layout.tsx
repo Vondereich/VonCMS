@@ -55,6 +55,7 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
+  isPublicHomeTarget,
   getPublicProfileHref,
   getSameSiteCategoryNavigation,
   normalizeSiteUrl,
@@ -688,7 +689,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   const latestNews = storyPosts.slice(4);
 
   const handleNavClick = (nav: NavItem) => {
-    if (nav.url === 'home' || nav.url === '/') {
+    if (isPublicHomeTarget(nav.url)) {
       handleReturnHome();
     } else if (nav.url.startsWith('page:') && onPageClick) {
       const pageId = nav.url.split(':')[1];

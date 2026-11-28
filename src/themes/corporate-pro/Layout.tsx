@@ -5,7 +5,12 @@ import toast from 'react-hot-toast';
 import { Post, Page, User, Comment, SiteSettings } from '../../types';
 import type { ProfileUpdatePayload } from '../../hooks/useProfileEditor';
 import { Menu, X, Mail, Phone, MapPin, Edit2, Rss, Sun, Moon } from 'lucide-react';
-import { getBasePathPrefix, getPermalink, getPublicHomeHref } from '../../utils/siteUtils';
+import {
+  getBasePathPrefix,
+  getPermalink,
+  getPublicHomeHref,
+  isPublicHomeTarget,
+} from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
@@ -595,7 +600,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     const trimmed = url.trim();
     if (trimmed === '' || trimmed === '#') return;
 
-    if (trimmed === 'home') {
+    if (isPublicHomeTarget(trimmed)) {
       onBackToHome();
       setMobileMenuOpen(false);
       return;
@@ -634,7 +639,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
 
   const Header = () => (
     <header
-      className={`fixed top-0 w-full z-50 transition-all duration-300 ${scrolled ? 'bg-white/90 backdrop-blur-md shadow-md py-2 dark:bg-neutral-900/90' : 'bg-transparent py-4'}`}
+      className={`absolute top-0 w-full transition-all duration-300 ${scrolled ? 'bg-white/90 backdrop-blur-md shadow-md py-2 dark:bg-neutral-900/90' : 'bg-transparent py-4'}`}
     >
       <div className="max-w-7xl mx-auto px-5 flex justify-between items-center">
         {/* Logo */}
@@ -786,6 +791,8 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
 
         {/* Mobile Toggle */}
         <button
+          aria-expanded={mobileMenuOpen}
+          aria-label={mobileMenuOpen ? 'Close Mobile Menu' : 'Open Mobile Menu'}
           className={`${compactNavigationClassName} ${currentView === 'home' && !scrolled && !isDarkMode ? 'text-slate-900' : 'text-slate-900 dark:text-white'}`}
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
         >
@@ -861,6 +868,13 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
         </div>
       )}
     </header>
+  );
+
+  // Start below the in-flow header plugin slot, then pin after it scrolls away.
+  const StickyHeader = () => (
+    <div className="sticky top-0 z-50 h-0">
+      <Header />
+    </div>
   );
 
   const HeaderAd = () =>
@@ -1035,7 +1049,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   />
                 )}
                 <ProseDarkModeStyles />
-                <Header />
+                <StickyHeader />
                 <HeaderAd />
                 <main className="pt-32 pb-20 max-w-4xl mx-auto px-5">
                   <article>
@@ -1169,7 +1183,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   />
                 )}
                 <ProseDarkModeStyles />
-                <Header />
+                <StickyHeader />
                 <HeaderAd />
                 <div className="bg-slate-50 dark:bg-neutral-900 py-32 mt-0 text-center border-b border-slate-100 dark:border-neutral-800">
                   <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 dark:text-white">
@@ -1198,7 +1212,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   />
                 )}
                 <ProseDarkModeStyles />
-                <Header />
+                <StickyHeader />
                 <CorporateProfile
                   key={targetProfile.username}
                   targetUser={targetProfile}
@@ -1224,7 +1238,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                 />
               )}
               <ProseDarkModeStyles />
-              <Header />
+              <StickyHeader />
               <HeaderAd />
               <main
                 className={selectedCategory || homeSectionIds[0] !== 'hero' ? 'pt-24' : undefined}

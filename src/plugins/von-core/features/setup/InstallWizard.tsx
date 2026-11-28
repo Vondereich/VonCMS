@@ -389,6 +389,10 @@ const InstallWizard: React.FC = () => {
                           <input
                             id="adminUsername"
                             required
+                            minLength={3}
+                            maxLength={50}
+                            pattern="[A-Za-z0-9_]{3,50}"
+                            title="3 to 50 letters, numbers or underscores"
                             name="adminUsername"
                             value={formData.adminUsername}
                             onChange={handleChange}
@@ -411,6 +415,7 @@ const InstallWizard: React.FC = () => {
                             id="adminEmail"
                             required
                             type="email"
+                            maxLength={100}
                             name="adminEmail"
                             value={formData.adminEmail}
                             onChange={handleChange}

@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../core/DataBoundary.php';
+require_once __DIR__ . '/../core/ContentRevision.php';
 /**
  * VonCMS - Get Single Post API
  * Fetch a single post by ID or slug
@@ -138,7 +139,8 @@ try {
   $authorUsername = $normalized['author_username'] ?? ($normalized['author'] ?? $authorName);
   $authorDisplayName = $normalized['author_display_name'] ?? '';
   $authorAvatar = ResponseHelper::scrubAvatarUrl($normalized['author_avatar'] ?? '');
-  $createdAt = $normalized['created_at'] ?? ($normalized['createdat'] ?? date('Y-m-d H:i:s'));
+  // Keep an absent creation date absent so clients can use the canonical slug fallback.
+  $createdAt = $normalized['created_at'] ?? ($normalized['createdat'] ?? '');
   $updatedAt = $normalized['updated_at'] ?? ($normalized['updatedat'] ?? $createdAt);
   $scheduledAt = $normalized['scheduled_at'] ?? ($normalized['scheduledat'] ?? null);
   $publishedAt = $normalized['published_at'] ?? ($normalized['publishedat'] ?? null);
@@ -182,6 +184,9 @@ try {
     'meta_description' => $normalized['meta_description'] ?? '',
   ];
 
+  if ($canReadProtectedPost) {
+    $post['contentRevision'] = ContentRevision::forRow('post', $normalized);
+  }
   $post = ResponseHelper::shapeContentPayload($post, $isAdmin);
 
   if (isset($post['content']) && is_https()) {

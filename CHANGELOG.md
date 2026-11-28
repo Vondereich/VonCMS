@@ -1,6 +1,16 @@
 # Changelog
 
-Changes and release history for the v1.28 and v1.27 series. Dated entries identify release packages; download availability is listed on [GitHub Releases](https://github.com/Vondereich/VonCMS/releases). Historical entries retain their original status and dates. See the [Changelog Archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier release notes.
+Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
+
+### [v1.28.5] - 2026-11-28
+
+- **Editor Save reliability**: Post and Page editors reject stale changes even when both saves occur in the same second. Autosave preserves newer typing, and view counts do not cause edit conflicts. No schema migration is needed. Older API clients can still use timestamps; reload any open editors after updating.
+- **Crawler measurement**: Restores the HTML marker that tells the browser not to count recognized crawlers in native analytics. HTML responses use `private, no-store` so shared caches don't mix crawler and visitor responses. Eligible public JSON keeps its 60-second cache. Consent, Strict/Balanced measurement and historical records are unchanged.
+- **Public navigation and metadata**: Home links use in-site navigation in all six bundled themes without changing normal new-tab behavior. For Posts with no stored category, initial page data and the public API both use `Uncategorized`. PHP and the browser use the stored creation date for date permalinks and the same slug or ID fallback when the date is unavailable. Static Pages emit `WebPage` schema with matching Home-to-Page breadcrumbs on first load and in-site navigation.
+- **Consistent ASCII Slugs for New and Edited Pages**: New or changed ASCII Page slugs follow the existing Post slug normalization before collision checks. An unchanged saved Page slug and the existing Unicode Page API behavior are preserved. No migration, automatic rewriting of saved URLs, or change to slug reservation and redirect policy is required.
+- **Installer and Pre-Install Discovery**: Before setup, RSS, sitemap including News, robots and LLMS return a controlled unavailable response instead of trying to load missing configuration. The existing installation lock still takes precedence when configuration is missing. The installer validates the owner username and email and explains database connection failures without exposing driver details.
+- **Theme Header and Media Guide**: Corporate Pro's header starts below the active announcement bar and stays pinned when the bar scrolls away. Its menu toggle and Portfolio's mode toggle have accessible labels. The feature guide now describes untracked-media cleanup and the routing-rule Integrity Check without claiming removed thumbnail tools.
+- **Dependency refresh**: Updates DOMPurify to 3.5.0, OpenRouter SDK to 1.5.144, the TipTap family to 3.35.1, Lucide React to 1.83.0, React Router to 8.5.3, Recharts to 3.11.2, Vite to 8.4.0, ESLint to 10.16.0, PostCSS to 8.5.34 and the Node/React type packages to 26.6.11/19.3.3. Sanitizer rules, install-script policy and runtime requirements are unchanged. TypeScript-ESLint stays at 8.72.2 to keep the stable native compiler.
 
 ### [v1.28.4] - 2026-11-21
 

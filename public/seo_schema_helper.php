@@ -1109,6 +1109,29 @@ if (!function_exists('voncms_build_public_schema_graph')) {
       ];
     }
 
+    if ($path !== '' && $post !== null && ($context['resolvedContentType'] ?? '') === 'page') {
+      $seoUrl = (string) ($context['seoUrl'] ?? '');
+      if ($seoUrl !== '') {
+        $additionalSchemaNodes[] = [
+          '@type' => 'BreadcrumbList',
+          'itemListElement' => [
+            [
+              '@type' => 'ListItem',
+              'position' => 1,
+              'name' => 'Home',
+              'item' => $domainUrl,
+            ],
+            [
+              '@type' => 'ListItem',
+              'position' => 2,
+              'name' => (string) ($context['seoTitle'] ?? ($schemaData['name'] ?? '')),
+              'item' => $seoUrl,
+            ],
+          ],
+        ];
+      }
+    }
+
     // Collection producers use the resolved site name; content titles are resolved by
     // apply_content_schema. Do not consume either title's entity layer again here.
     $hasResolvedRouteTitle =

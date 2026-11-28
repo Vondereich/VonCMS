@@ -1,4 +1,4 @@
-# VonCMS Security Policy v1.28.4
+# VonCMS Security Policy v1.28.5
 
 ## PHP Runtime Baseline
 
@@ -317,7 +317,7 @@ What it does claim is:
 
 ### v1.28 account tokens and native analytics
 
-Known automation exclusion is a measurement policy, not an access-control or bot-authentication boundary. Recognized User-Agents do not record native visitor/content views. Older/private document contexts can mark the bundled frontend to skip tracking after a renderer changes User-Agent; shared-cacheable guest HTML deliberately omits that User-Agent-specific marker to prevent cached bot classifications from suppressing human measurements. Native tracking endpoints still perform their own User-Agent checks. No shared-IP reputation, OS/browser ban, new identity cookie or external bot lookup is introduced. An unmarked request that impersonates an ordinary browser can still be counted. The marker grants no authority, and CSRF, authentication and consent policy remain independent. Historical analytics rows are not rewritten.
+Known automation exclusion is a measurement policy, not an access-control or bot-authentication boundary. Recognized User-Agents do not record native visitor/content views. PHP HTML, including stateless guest documents, marks recognized crawlers so the bundled frontend skips tracking even when the renderer changes User-Agent. HTML is private/no-store to keep these classifications out of shared caches; eligible public JSON retains its 60-second cache. Native tracking endpoints still perform their own User-Agent checks. No shared-IP reputation, OS/browser ban, new identity cookie or external bot lookup is introduced. An unmarked request that impersonates an ordinary browser can still be counted. The marker grants no authority, and CSRF, authentication and consent policy remain independent. Historical analytics rows are not rewritten.
 
 New reset and email-verification tokens are random secrets sent only in account-action links. The database stores `s1:`-prefixed SHA-256 digests encoded to fit the existing token columns. The prefix separates new digests from legacy raw 64-hex tokens: a stored digest is not a usable account token. Outstanding legacy links retain their original expiry and single-use behavior. Reset consumption remains transactional and revokes remember tokens. Protect database backups regardless; digest storage does not make database disclosure harmless.
 

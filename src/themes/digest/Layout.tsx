@@ -30,6 +30,7 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
+  isPublicHomeTarget,
   getPublicProfileHref,
   type ResponsiveImageMode,
 } from '../../utils/siteUtils';
@@ -1376,7 +1377,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
 
   // Navigation handler
   const handleNavClick = (nav: NavItem) => {
-    if (nav.url === 'home' || nav.url === '/') {
+    if (isPublicHomeTarget(nav.url)) {
       handleReturnHome();
     } else if (nav.url.startsWith('page:') && onPageClick) {
       const pageId = nav.url.split(':')[1];

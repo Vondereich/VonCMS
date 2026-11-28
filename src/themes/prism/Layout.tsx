@@ -25,6 +25,7 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
+  isPublicHomeTarget,
   getPublicProfileHref,
 } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
@@ -173,7 +174,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
 
   const handleNavigationItem = (nav: import('../../types').NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (nav.url === 'home') return handleReturnHome();
+    if (isPublicHomeTarget(nav.url)) return handleReturnHome();
     if (nav.url.startsWith('page:')) {
       const pageId = nav.url.split(':')[1];
       const page = pages.find((candidate) => candidate.id === pageId || candidate.slug === pageId);

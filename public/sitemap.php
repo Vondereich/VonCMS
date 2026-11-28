@@ -11,9 +11,10 @@
  */
 
 ob_start();
+require_once __DIR__ . '/seo_route_helper.php';
+voncms_require_discovery_configuration();
 require_once __DIR__ . '/von_config.php';
 require_once __DIR__ . '/security.php';
-require_once __DIR__ . '/seo_route_helper.php';
 require_once __DIR__ . '/news_sitemap_helper.php';
 ob_end_clean();
 

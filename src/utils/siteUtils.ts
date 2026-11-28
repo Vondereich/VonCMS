@@ -147,6 +147,21 @@ export const getPagePermalink = (
   return `${noBase ? '' : getBasePathPrefix()}${!slug.includes('/') && isSafeGeneratedContentPath(path) ? path : `/page/${page.id}?voncms_page=1`}`;
 };
 
+// Use the stored calendar date, not the browser timezone or the last edit.
+const getPermalinkCreationDate = (value?: string): string[] | null => {
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(
+      typeof value === 'string' ? value.trim() : ''
+    );
+  if (!match) return null;
+  const parts = match.slice(1);
+  const [year, month, day] = parts.map(Number);
+  if (!year || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCMonth() === month - 1 ? parts : null;
+};
+
 export const getPermalink = (
   post: Pick<Post, 'id'> &
     Partial<
@@ -163,31 +178,13 @@ export const getPermalink = (
   let path: string;
   switch (settings.permalinkStructure) {
     case 'date':
-    case 'day_name': {
-      const d = new Date(
-        post.createdAt || post.created_at || post.updatedAt || post.updated_at || ''
-      );
-      if (isNaN(d.getTime())) {
-        path = `/${slug}`;
-      } else {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        path = `/${y}/${m}/${day}/${slug}`;
-      }
-      break;
-    }
+    case 'day_name':
     case 'month_name': {
-      const d = new Date(
-        post.createdAt || post.created_at || post.updatedAt || post.updated_at || ''
-      );
-      if (isNaN(d.getTime())) {
-        path = `/${slug}`;
-      } else {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        path = `/${y}/${m}/${slug}`;
-      }
+      const date = getPermalinkCreationDate(post.created_at || post.createdAt);
+      const datePath = date
+        ? `/${date.slice(0, settings.permalinkStructure === 'month_name' ? 2 : 3).join('/')}/${slug}`
+        : '';
+      path = datePath && isSafeGeneratedContentPath(datePath) ? datePath : `/${slug}`;
       break;
     }
     case 'category': {
@@ -295,6 +292,11 @@ export const getSameSiteCategoryNavigation = (url?: string): string | null => {
 
 export const getPublicHomeHref = (): string => normalizeSiteUrl('/');
 
+export const isPublicHomeTarget = (url?: string): boolean => {
+  const target = url?.trim();
+  return target === 'home' || target === '/';
+};
+
 export const getPublicCategoryHref = (category: string): string =>
   normalizeSiteUrl(`/?category=${encodeURIComponent(category.trim())}`);
 
@@ -313,7 +315,7 @@ export const getPublicNavigationHref = (
     const normalizedProjectedHref = normalizeSiteUrl(projectedHref);
     if (normalizedProjectedHref !== '#') return normalizedProjectedHref;
   }
-  if (target === 'home' || target === '/') return getPublicHomeHref();
+  if (isPublicHomeTarget(target)) return getPublicHomeHref();
 
   if (target.startsWith('page:')) {
     const pageRef = target.slice(5).trim();

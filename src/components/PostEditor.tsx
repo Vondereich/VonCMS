@@ -99,7 +99,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [seoResult, setSeoResult] = useState<SEOAnalysisResult | null>(null);
   const [isSeoRestoring, setIsSeoRestoring] = useState(
-    Boolean(initialItem?.id && !isPage && !initialItemIsComplete)
+    Boolean(initialItem?.id && !initialItemIsComplete)
   );
   const [isFeaturedLibraryOpen, setIsFeaturedLibraryOpen] = useState(false);
   const [featuredMediaFiles, setFeaturedMediaFiles] = useState<MediaItem[]>([]);
@@ -175,7 +175,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
     setItem(initialItem);
     setEditorContentRevision((revision) => revision + 1);
 
-    const needsFullContentRestore = Boolean(initialItem?.id && !isPage && !initialItemIsComplete);
+    const needsFullContentRestore = Boolean(initialItem?.id && !initialItemIsComplete);
     const restoreItemId = initialItem?.id;
     setIsSeoRestoring(needsFullContentRestore);
 
@@ -187,7 +187,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
 
     const fetchFullContent = async () => {
       try {
-        const res = await vonFetch(`${API.getPost}?id=${restoreItemId}`, {
+        const res = await vonFetch(`${isPage ? API.getPages : API.getPost}?id=${restoreItemId}`, {
           headers: {
             'Content-Type': 'application/json',
             ...(getAuthHeader() ? { Authorization: getAuthHeader() } : {}),
@@ -197,46 +197,48 @@ const PostEditor: React.FC<PostEditorProps> = ({
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
         const data = await res.json();
+        const fullItem = isPage ? data.pages?.[0] : data.post;
 
         if (cancelled) return;
 
-        if (!data.success || !data.post) {
-          throw new Error(data.error || data.message || 'Complete post data is unavailable.');
+        if (!data.success || !fullItem?.contentRevision) {
+          throw new Error(data.error || data.message || 'Complete editor data is unavailable.');
         }
 
-        if (data.success && data.post) {
+        if (data.success && fullItem) {
           setItem((prev) => {
             if (!prev || String(prev.id || '') !== String(restoreItemId)) return prev;
             const restoredSnapshot = {
               ...prev,
-              content: data.post.content || '',
+              content: fullItem.content || '',
               // Restore other fields missing from list view.
-              metaDescription: data.post.meta_description || prev.metaDescription || '',
-              keywords: data.post.keywords || prev.keywords || '',
-              excerpt: data.post.excerpt || prev.excerpt || '',
-              title: data.post.title || prev.title,
-              slug: data.post.slug || prev.slug,
-              status: data.post.status || prev.status,
-              scheduledAt:
-                data.post.scheduled_at || ('scheduledAt' in prev ? prev.scheduledAt || '' : ''),
-              publishedAt:
-                data.post.published_at || data.post.publishedAt || prev.publishedAt || '',
-              published_at:
-                data.post.published_at || data.post.publishedAt || prev.published_at || '',
-              updatedAt: data.post.updated_at || data.post.updatedAt || prev.updatedAt || '',
-              updated_at: data.post.updated_at || data.post.updatedAt || prev.updated_at || '',
+              metaDescription: fullItem.meta_description || fullItem.metaDescription || '',
+              keywords: fullItem.keywords || '',
+              excerpt: fullItem.excerpt || '',
+              title: fullItem.title || '',
+              slug: fullItem.slug || '',
+              status: fullItem.status || 'draft',
+              ...(!isPage
+                ? { image: fullItem.image || '', category: fullItem.category || 'Uncategorized' }
+                : {}),
+              scheduledAt: fullItem.scheduled_at || fullItem.scheduledAt || '',
+              publishedAt: fullItem.published_at || fullItem.publishedAt || '',
+              published_at: fullItem.published_at || fullItem.publishedAt || '',
+              updatedAt: fullItem.updated_at || fullItem.updatedAt || '',
+              updated_at: fullItem.updated_at || fullItem.updatedAt || '',
+              contentRevision: fullItem.contentRevision,
             };
             initialItemRef.current = restoredSnapshot;
             itemRef.current = restoredSnapshot;
             return restoredSnapshot;
           });
-          contentRef.current = data.post.content || '';
+          contentRef.current = fullItem.content || '';
           setEditorContentRevision((revision) => revision + 1);
         }
       } catch (err) {
         if (!cancelled) {
           console.error('Failed to fetch full content:', err);
-          notify.error('Could not load the complete post. Please reopen the editor.');
+          notify.error('Could not load the complete content. Please reopen the editor.');
         }
       } finally {
         if (!cancelled) {
@@ -446,6 +448,12 @@ const PostEditor: React.FC<PostEditorProps> = ({
     const expectedStatus = !isPage
       ? ((initialItemRef.current?.status || itemForSave.status || 'draft') as PostStatus)
       : undefined;
+
+    if (itemForSave.id && !itemForSave.contentRevision) {
+      if (!isAutoSave)
+        notify.error('Please reopen the editor to load the current content version.');
+      return;
+    }
 
     // Validate: Require title and content for publish/schedule (not draft)
     if (status !== 'draft') {
@@ -816,6 +824,13 @@ const PostEditor: React.FC<PostEditorProps> = ({
   };
 
   if (!item) return null;
+  if (isSeoRestoring) {
+    return (
+      <div role="status" className="p-6 text-sm text-gray-500 dark:text-gray-400">
+        Loading complete content...
+      </div>
+    );
+  }
 
   const postStatus = !isPage ? (item.status as PostStatus) : null;
   const isPendingReview = postStatus === 'pending_review';

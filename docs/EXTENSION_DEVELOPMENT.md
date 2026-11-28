@@ -1,6 +1,6 @@
-# VonCMS Extension Development Guide v1.28.4
+# VonCMS Extension Development Guide v1.28.5
 
-This guide describes the v1.28.4 "The BluePrint" baseline, carrying forward the existing extension contracts with a PHP 8.2 minimum and PHP 8.3+ recommended. Installer, bundled theme and built-in plugin labels remain 1.28. See the [Changelog](../CHANGELOG.md) for implemented runtime changes and release status; future extension features remain roadmap items.
+This guide covers the extension interfaces in VonCMS v1.28.5 "The BluePrint". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins retain the 1.28 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
 
 This guide is the public source of truth for VonCMS theme and plugin development in The BluePrint line. It is written for developers using VS Code, Cursor, Antigravity, Codex, CLI agents, or any AI-assisted IDE to customize the public runtime without weakening deployment, security, SEO, or visual output.
 

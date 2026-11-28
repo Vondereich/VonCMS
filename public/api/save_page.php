@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../core/DataBoundary.php';
 require_once __DIR__ . '/../core/ContentMetadata.php';
+require_once __DIR__ . '/../core/ContentRevision.php';
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/../seo_schema_helper.php';
 require_once __DIR__ . '/content_audit_helper.php';
@@ -72,6 +73,10 @@ foreach (
 }
 
 $clientUpdatedAt = trim((string) ($input['baseUpdatedAt'] ?? ''));
+$clientRevision = $input['baseRevision'] ?? null;
+if (array_key_exists('baseRevision', $input) && !ContentRevision::isValid($clientRevision)) {
+  ResponseHelper::sendError('Invalid content revision. Reload before saving again.', 400);
+}
 
 if (
   !isset($input['title']) ||
@@ -163,13 +168,6 @@ try {
   $isUpdate = $pageId && is_numeric($pageId);
   $existingPage = [];
 
-  // Ensure slug uniqueness (prevent SEO issues) - LOCKING READ
-  $checkSlug = $pdo->prepare('SELECT id FROM pages WHERE slug = ? AND id != ? FOR UPDATE');
-  $checkSlug->execute([$input['slug'], $pageId ?? 0]);
-  if ($checkSlug->fetch()) {
-    // Collision detected - append timestamp
-    $input['slug'] .= '-' . time();
-  }
   // Get meta description and keywords
   $metaDescription = $input['meta_description'] ?? '';
   $keywords = $input['keywords'] ?? '';
@@ -177,7 +175,7 @@ try {
   if ($isUpdate) {
     // SECURITY: Check ownership before update
     $checkOwner = $pdo->prepare(
-      "SELECT id, author_id, status, slug, meta_description, updated_at, {$publishedAtSelect} FROM pages WHERE id = ? FOR UPDATE",
+      "SELECT id, author_id, status, slug, meta_description, updated_at, title, content, excerpt, keywords, created_at, {$publishedAtSelect} FROM pages WHERE id = ? FOR UPDATE",
     );
     $checkOwner->execute([$pageId]);
     $existingPage = DataBoundary::row($checkOwner->fetch(PDO::FETCH_ASSOC));
@@ -209,7 +207,20 @@ try {
       );
     }
 
-    if ($clientUpdatedAt !== '' && !empty($existingPage['updated_at'])) {
+    if (
+      $clientRevision !== null &&
+      !hash_equals(ContentRevision::forRow('page', $existingPage), $clientRevision)
+    ) {
+      $pdo->rollBack();
+      ResponseHelper::sendError('Content changed in another tab. Reload before saving again.', 409);
+    }
+
+    // Timestamp fallback is only for older clients without a content revision.
+    if (
+      $clientRevision === null &&
+      $clientUpdatedAt !== '' &&
+      !empty($existingPage['updated_at'])
+    ) {
       $clientTimestamp = strtotime($clientUpdatedAt);
       $serverTimestamp = strtotime((string) $existingPage['updated_at']);
       if (
@@ -226,6 +237,26 @@ try {
         exit();
       }
     }
+  }
+
+  // Preserve unchanged saved slugs and the existing Unicode Page API contract.
+  if (
+    ($existingPage['slug'] ?? null) !== $rawSlug &&
+    preg_match('/^[\x00-\x7F]*$/D', $rawSlug) === 1
+  ) {
+    $input['slug'] = voncms_normalize_ascii_content_slug($rawSlug);
+    if ($input['slug'] === '') {
+      $pdo->rollBack();
+      $contentSlugLock->release();
+      ResponseHelper::sendError('A valid slug is required.', 400);
+    }
+  }
+
+  // Test the effective slug under the shared lock, including after normalization.
+  $checkSlug = $pdo->prepare('SELECT id FROM pages WHERE slug = ? AND id != ? FOR UPDATE');
+  $checkSlug->execute([$input['slug'], $pageId ?? 0]);
+  if ($checkSlug->fetch()) {
+    $input['slug'] .= '-' . time();
   }
 
   if (voncms_content_slug_conflicts($pdo, 'page', $input['slug'])) {
@@ -348,13 +379,14 @@ try {
     // Commit Transaction
     $savedUpdatedAt = date('Y-m-d H:i:s');
     $savedUpdatedAtStmt = $pdo->prepare(
-      "SELECT updated_at, {$publishedAtSelect} FROM pages WHERE id = ?",
+      "SELECT id, author_id, status, slug, meta_description, updated_at, title, content, excerpt, keywords, created_at, {$publishedAtSelect} FROM pages WHERE id = ?",
     );
     $savedUpdatedAtStmt->execute([$pageId]);
     $savedTimestamps = DataBoundary::row($savedUpdatedAtStmt->fetch(PDO::FETCH_ASSOC));
     $savedTimestamps = is_array($savedTimestamps) ? $savedTimestamps : [];
     $savedUpdatedAt = (string) ($savedTimestamps['updated_at'] ?? null ?: $savedUpdatedAt);
     $savedPublishedAt = $savedTimestamps['published_at'] ?? null;
+    $savedRevision = ContentRevision::forRow('page', $savedTimestamps);
 
     $pdo->commit();
     $contentSlugLock->release();
@@ -374,6 +406,7 @@ try {
       'publishedAt' => $savedPublishedAt,
       'updated_at' => $savedUpdatedAt,
       'updatedAt' => $savedUpdatedAt,
+      'contentRevision' => $savedRevision,
     ]);
   } else {
     if (!ContentMetadata::metaDescriptionAllowed($rawMeta, null, $metaDescriptionLimit)) {
@@ -438,13 +471,14 @@ try {
     // Commit Transaction
     $savedUpdatedAt = date('Y-m-d H:i:s');
     $savedUpdatedAtStmt = $pdo->prepare(
-      "SELECT updated_at, {$publishedAtSelect} FROM pages WHERE id = ?",
+      "SELECT id, author_id, status, slug, meta_description, updated_at, title, content, excerpt, keywords, created_at, {$publishedAtSelect} FROM pages WHERE id = ?",
     );
     $savedUpdatedAtStmt->execute([$newId]);
     $savedTimestamps = DataBoundary::row($savedUpdatedAtStmt->fetch(PDO::FETCH_ASSOC));
     $savedTimestamps = is_array($savedTimestamps) ? $savedTimestamps : [];
     $savedUpdatedAt = (string) ($savedTimestamps['updated_at'] ?? null ?: $savedUpdatedAt);
     $savedPublishedAt = $savedTimestamps['published_at'] ?? null;
+    $savedRevision = ContentRevision::forRow('page', $savedTimestamps);
 
     $pdo->commit();
     $contentSlugLock->release();
@@ -464,6 +498,7 @@ try {
       'publishedAt' => $savedPublishedAt,
       'updated_at' => $savedUpdatedAt,
       'updatedAt' => $savedUpdatedAt,
+      'contentRevision' => $savedRevision,
     ]);
   }
 } catch (Exception $e) {
