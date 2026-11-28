@@ -12,6 +12,23 @@ if ($seoRouteHelperPath !== false && $requestedScriptPath === $seoRouteHelperPat
 }
 unset($seoRouteHelperPath, $requestedScriptPath);
 
+/** Stop crawler endpoints before they load missing configuration or start a session. */
+function voncms_require_discovery_configuration(): void
+{
+  if (is_file(__DIR__ . '/von_config.php')) {
+    return;
+  }
+
+  $locked = file_exists(__DIR__ . '/install.lock');
+  http_response_code($locked ? 403 : 503);
+  header('Content-Type: text/plain; charset=utf-8');
+  header('Cache-Control: no-store');
+  if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') {
+    echo $locked ? 'Site unavailable.' : 'Installation required.';
+  }
+  exit();
+}
+
 require_once __DIR__ . '/api/publication_time_helper.php';
 require_once __DIR__ . '/api/post_query_helper.php';
 require_once __DIR__ . '/search_query_helper.php';
@@ -692,19 +709,29 @@ if (!function_exists('buildCanonicalContentPath')) {
         return '/' . $catSlug . '/' . $postSlug;
       case 'date':
       case 'day_name':
-        // Date-based permalinks deliberately retain creation time so upgrades never move existing URLs.
-        $postDate = new DateTime(!empty($content['created_at']) ? $content['created_at'] : 'now');
-        return '/' .
-          $postDate->format('Y') .
-          '/' .
-          $postDate->format('m') .
-          '/' .
-          $postDate->format('d') .
-          '/' .
-          $postSlug;
       case 'month_name':
-        $postDate = new DateTime(!empty($content['created_at']) ? $content['created_at'] : 'now');
-        return '/' . $postDate->format('Y') . '/' . $postDate->format('m') . '/' . $postSlug;
+        // Use the stored calendar date, not an edit timestamp or the current clock.
+        if (
+          preg_match(
+            '/^(\d{4})-(\d{2})-(\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/D',
+            trim((string) ($content['created_at'] ?? '')),
+            $parts,
+          ) === 1 &&
+          checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+        ) {
+          $datePath = $parts[1] . '/' . $parts[2];
+          if ($permalinkStyle !== 'month_name') {
+            $datePath .= '/' . $parts[3];
+          }
+          $datePath = '/' . $datePath . '/' . $postSlug;
+          if (voncms_is_safe_generated_content_path($datePath)) {
+            return $datePath;
+          }
+        }
+        // Fall back to the ordinary slug policy when the creation date is unavailable.
+        return voncms_is_safe_generated_content_path('/' . $postSlug)
+          ? '/' . $postSlug
+          : '/post/' . $content['id'];
       case 'post_name':
       case 'slug':
         return voncms_is_safe_generated_content_path('/' . $postSlug)

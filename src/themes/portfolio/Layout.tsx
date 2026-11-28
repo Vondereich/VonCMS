@@ -12,6 +12,7 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
+  isPublicHomeTarget,
   getPublicProfileHref,
   getSameSiteCategoryNavigation,
   normalizeSiteUrl,
@@ -963,7 +964,7 @@ const PortfolioNav = ({
 
   const handleNavigationItem = (nav: NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (nav.url === 'home') return onBackToHome();
+    if (isPublicHomeTarget(nav.url)) return onBackToHome();
     if (nav.url.startsWith('page:') && onPageClick) {
       const pageId = nav.url.split(':')[1];
       const page = pages?.find(
@@ -1178,6 +1179,7 @@ const PortfolioNav = ({
           {/* Dark mode toggle */}
           <button
             onClick={toggleDarkMode}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             className="p-2 rounded-full transition-colors"
             style={{ background: colors.bgTertiary }}
           >

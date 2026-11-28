@@ -28,6 +28,66 @@ const check = (condition, message) => {
   checks++;
 };
 const slash = (value) => value.replace(/\\/g, '/');
+function checkDiscoveryBeforeInstall(site, base) {
+  const endpoints = [
+    ['/rss', '/rss.php'],
+    ['/rss.xml', '/rss.php'],
+    ['/feed', '/rss.php'],
+    ['/feed.xml', '/rss.php'],
+    ['/sitemap.xml', '/sitemap.php'],
+    ['/sitemap-news.xml', '/sitemap.php'],
+    ['/robots.txt', '/robots.php'],
+    ['/llms.txt', '/llms.php'],
+  ];
+  const requests = new Map();
+  for (const [alias, direct] of endpoints) {
+    requests.set(alias, '/index.php');
+    requests.set(direct, direct);
+  }
+  for (const locked of [false, true]) {
+    const lock = path.join(site, 'install.lock');
+    if (locked) fs.writeFileSync(lock, 'QA lock', { flag: 'wx' });
+    try {
+      for (const [route, file] of requests) {
+        for (const method of ['GET', 'HEAD']) {
+          const result = spawnSync(cgi, ['-d', 'display_errors=1', '-d', 'log_errors=0'], {
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              REDIRECT_STATUS: '1',
+              SCRIPT_FILENAME: path.join(site, file.slice(1)),
+              SCRIPT_NAME: base + file,
+              REQUEST_URI: base + route,
+              REQUEST_METHOD: method,
+              HTTP_HOST: 'localhost',
+              SERVER_PROTOCOL: 'HTTP/1.1',
+              QUERY_STRING: '',
+            },
+          });
+          const [headers, body] = result.stdout.split(/\r?\n\r?\n/, 2);
+          check(
+            result.status === 0 &&
+              !result.stderr &&
+              headers.includes('Status: ' + (locked ? '403' : '503')) &&
+              /Cache-Control: no-store/i.test(headers) &&
+              /Content-Type: text\/plain/i.test(headers) &&
+              !/Set-Cookie:|Location:/i.test(headers) &&
+              (body || '') ===
+                (method === 'HEAD' ? '' : locked ? 'Site unavailable.' : 'Installation required.'),
+            `Unsafe discovery response: ${method} ${base}${route} lock=${locked}: ${result.stdout} ${result.stderr}`
+          );
+        }
+      }
+    } finally {
+      if (locked) fs.unlinkSync(lock);
+    }
+  }
+  check(
+    !fs.existsSync(path.join(site, 'data/install_setup.key.php')),
+    'Discovery allocated a setup key.'
+  );
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const port = () =>
   new Promise((resolve, reject) => {
@@ -102,8 +162,28 @@ async function run() {
     const site = path.join(www, base);
     fs.mkdirSync(path.join(site, 'data'), { recursive: true });
     fs.cpSync(path.join(root, 'public/core'), path.join(site, 'core'), { recursive: true });
-    fs.copyFileSync(path.join(root, 'public/security.php'), path.join(site, 'security.php'));
-    fs.copyFileSync(path.join(root, 'public/api.php'), path.join(site, 'api.php'));
+    fs.mkdirSync(path.join(site, 'api'));
+    fs.mkdirSync(path.join(site, 'api/activity'));
+    for (const file of [
+      'security.php',
+      'api.php',
+      'index.php',
+      'rss.php',
+      'sitemap.php',
+      'robots.php',
+      'llms.php',
+      'seo_route_helper.php',
+      'seo_response_helper.php',
+      'search_query_helper.php',
+      'api/post_query_helper.php',
+      'api/publication_time_helper.php',
+      'api/install.php',
+      'api/schema_repair_helper.php',
+      'api/activity/schema.php',
+    ]) {
+      fs.copyFileSync(path.join(root, 'public', file), path.join(site, file));
+    }
+    if (fs.existsSync(cgi)) checkDiscoveryBeforeInstall(site, base ? '/' + base : '');
     fs.writeFileSync(
       path.join(site, 'bootstrap.php'),
       `<?php define('VONCMS_CORE_LOADED',true); require __DIR__.'/core/InstallBootstrap.php'; header('Content-Type: application/json'); $input=json_decode(file_get_contents('php://input'),true); echo json_encode(['ok'=>InstallBootstrap::ensureKey(),'valid'=>isset($input['candidate'])?InstallBootstrap::validate($input['candidate']):null]);`
@@ -234,6 +314,41 @@ async function run() {
         token.status === 200 && /^[a-f0-9]{64}$/.test(JSON.parse(token.body).csrf_token),
         'Pre-install CSRF endpoint failed.'
       );
+      if (mode === 'private') {
+        const install = {
+          setupKey: key,
+          dbHost: '127.0.0.1:1',
+          dbName: 'qa_only',
+          dbUser: 'qa_only',
+          dbPass: 'qa-dummy-db',
+          adminUsername: 'owner_qa',
+          adminEmail: 'owner@example.test',
+          adminPass: 'Fixture!1234',
+        };
+        for (const [fields, expected] of [
+          [{ adminUsername: '<b>bad</b>' }, /^Admin username/],
+          [{ adminEmail: 'not-an-email' }, /^Please enter a valid admin email/],
+          [{}, /^Could not connect to the database/],
+        ]) {
+          const invalid = await request(prefix + '/api/install.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...install, ...fields }),
+          });
+          check(
+            invalid.status === 400 &&
+              expected.test(JSON.parse(invalid.body).error) &&
+              !/SQLSTATE|qa-dummy-db|qa_only/.test(invalid.body),
+            'Installer did not return a safe validation error.'
+          );
+        }
+        check(
+          !fs.existsSync(path.join(site, 'von_config.php')) &&
+            !fs.existsSync(path.join(site, 'install.lock')) &&
+            fs.existsSync(keyPath),
+          'Validation failure changed install state.'
+        );
+      }
       const unavailable = await request(prefix + '/api.php?action=get_settings');
       check(
         unavailable.status === 503 && JSON.parse(unavailable.body).code === 'INSTALL_REQUIRED',
@@ -272,8 +387,10 @@ async function run() {
     await stopChildren();
   }
   console.log(
-    `PASS Installer HTTP: ${checks} checks; ${useNginx ? 'real nginx/FastCGI' : 'PHP built-in server'}, root/subfolder, guarded setup key, legacy retirement, pre-install CSRF, actual generated/sample config and open_basedir warning controls. No DB or installed site.`
+    `PASS Installer HTTP: ${checks} checks; ${useNginx ? 'real nginx/FastCGI' : 'PHP built-in server'}, root/subfolder, input errors, guarded setup key, pre-install CSRF, config and open_basedir controls. No installed DB/site.`
   );
+  if (!fs.existsSync(cgi))
+    console.log('NOT_RUN pre-install discovery CGI checks: PHP CGI unavailable.');
   if (!useNginx)
     console.log('NOT_RUN nginx-specific transport: set NGINX_BIN and PHP_CGI_BIN to exercise it.');
 }

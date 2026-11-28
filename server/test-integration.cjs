@@ -2998,7 +2998,7 @@ assertIncludes(
     'initialItemIsComplete={Boolean(',
     'initialItemIsComplete?: boolean;',
     'initialItemIsComplete = false,',
-    'initialItem?.id && !isPage && !initialItemIsComplete',
+    'initialItem?.id && !initialItemIsComplete',
   ],
   'HourGlass Editor Exact Recovery Ownership: a hard-load exact response is marked complete so PostEditor does not download the same post twice.',
   'HourGlass Editor Exact Recovery Ownership: wrapper recovery and PostEditor restoration can still duplicate the exact post request.'
@@ -3297,7 +3297,7 @@ assertIncludes(
   [
     'initialItemRef.current = restoredSnapshot;',
     'itemRef.current = restoredSnapshot;',
-    "contentRef.current = data.post.content || '';",
+    "contentRef.current = fullItem.content || '';",
   ],
   'PostEditor Restore Baseline Timestamp Sync: old post full-content restore refreshes the autosave item/timestamp baseline immediately.',
   'PostEditor Restore Baseline Timestamp Sync: old post restore can leave autosave using a stale item/timestamp baseline.'
@@ -5685,7 +5685,7 @@ assertIncludes(
     "'voncms:public-categories-invalidated'",
     'const handlePublicCategoriesInvalidated = () => {',
     'void loadSettings(true);',
-    'SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE',
+    'SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, content, excerpt, keywords, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE',
     '$previousScheduledAt !== $savedScheduledAt',
     "'public_categories_changed' => $publicCategoriesChanged",
     "typeof data.public_categories_changed === 'boolean'",
@@ -6501,9 +6501,7 @@ if (
   ) &&
   postEditorContent.includes('handleSave(undefined, true, currentItem)') &&
   (postEditorContent + '\n' + postEditorSaveHelpersContent).includes('scheduledAt:') &&
-  postEditorContent.includes(
-    "data.post.scheduled_at || ('scheduledAt' in prev ? prev.scheduledAt || '' : '')"
-  ) &&
+  postEditorContent.includes("scheduledAt: fullItem.scheduled_at || fullItem.scheduledAt || ''") &&
   postEditorContent.includes('Publish Date & Time') &&
   useContentContent.includes("scheduledAt: p.scheduled_at || p.scheduledAt || ''")
 ) {
@@ -6700,8 +6698,12 @@ assertIncludes(
 );
 assertIncludes(
   'Post Slug Separator Normalization',
-  useContentContent + '\n' + savePostApiContent,
-  [".replace(/-+/g, '-')", "$input['slug'] = preg_replace('/-+/', '-', (string) $input['slug']);"],
+  useContentContent + '\n' + savePostApiContent + '\n' + read('public/api/content_slug_helper.php'),
+  [
+    ".replace(/-+/g, '-')",
+    "$input['slug'] = voncms_normalize_ascii_content_slug($rawSlug === '' ? $rawTitle : $rawSlug);",
+    "trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($value)), '-')",
+  ],
   'Post Slug Separator Normalization: frontend and backend collapse spaced dash separators into one canonical hyphen.',
   'Post Slug Separator Normalization: spaced dash title separators can still save as triple-hyphen slugs.'
 );
@@ -6753,7 +6755,8 @@ assertIncludes(
   'Page Editor Atomic Conflict Guard',
   savePageApiContent,
   [
-    'SELECT id, author_id, status, slug, meta_description, updated_at, {$publishedAtSelect} FROM pages WHERE id = ? FOR UPDATE',
+    'SELECT id, author_id, status, slug, meta_description, updated_at, title, content, excerpt, keywords, created_at, {$publishedAtSelect} FROM pages WHERE id = ? FOR UPDATE',
+    "!hash_equals(ContentRevision::forRow('page', $existingPage), $clientRevision)",
   ],
   'Page Editor Atomic Conflict Guard: page updates lock the current row before comparing updated_at.',
   'Page Editor Atomic Conflict Guard: simultaneous page saves can both pass the stale-content check before overwriting each other.'
@@ -11112,7 +11115,8 @@ assertIncludes(
     read('src/themes/corporate-pro/Layout.tsx'),
   [
     'title = `${decodeEntities(selectedPost.title)} | ${siteTitle}`;',
-    'title = `${decodeEntities(selectedPage.title)} | ${siteTitle}`;',
+    'pageName = decodeEntities(selectedPage.title);',
+    'title = `${pageName} | ${siteTitle}`;',
     'title = `${profileDisplayName} | ${siteTitle}`;',
     'const targetProfileForSEO = selectedProfile ? targetProfile : null;',
     'selectedProfile={targetProfile}',
@@ -15703,7 +15707,7 @@ if (mutatingMethodGuardMissing.length === 0) {
 }
 
 const postOwnerGuardIndex = savePostContent.indexOf(
-  'SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE'
+  'SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, content, excerpt, keywords, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE'
 );
 const postOwnershipDecisionIndex = savePostContent.indexOf(
   "ResponseHelper::sendError('Not authorized to edit this post', 403);"
@@ -15749,10 +15753,11 @@ assertIncludes(
   [
     'let cancelled = false;',
     'const needsFullContentRestore = Boolean(',
-    'initialItem?.id && !isPage && !initialItemIsComplete',
+    'initialItem?.id && !initialItemIsComplete',
     'if (!needsFullContentRestore || !restoreItemId) {',
     'if (cancelled) return;',
-    'if (!data.success || !data.post) {',
+    'const fullItem = isPage ? data.pages?.[0] : data.post;',
+    'if (!data.success || !fullItem?.contentRevision) {',
     '}, [initialItem, initialItemIsComplete, isPage]);',
     '}, [initialItem?.id, isPage, navigation]);',
   ],
@@ -15770,8 +15775,8 @@ assertIncludes(
     'setSeoResult(null);',
     'const result = analyzeSEO(',
     'setIsSeoRestoring(needsFullContentRestore);',
-    'Loading complete post details...',
-    'Could not load the complete post. Please reopen the editor.',
+    'Loading complete content...',
+    'Could not load the complete content. Please reopen the editor.',
   ],
   'Admin Editor SEO Restore Gate: partial admin list payloads do not flash misleading SEO scores while full content is loading.',
   'Admin Editor SEO Restore Gate: SEO health can still render from partial admin list payloads during restore.'
@@ -18343,7 +18348,7 @@ assertIncludes(
 );
 if (
   featuredImageSaveBranch.includes(
-    'scheduled_at, updated_at, image_url, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE'
+    'scheduled_at, updated_at, image_url, content, excerpt, keywords, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE'
   ) &&
   featuredImageSaveBranch.includes('voncms_resolve_featured_image_input(') &&
   featuredImageSaveBranch.indexOf('$ownerPost = $checkOwner->fetch(PDO::FETCH_ASSOC);') <
@@ -19095,6 +19100,7 @@ if (!phpBinary) {
       'security.php',
       ...coreSecurityModules.map((name) => 'core/' + name + '.php'),
       'core/ContentMetadata.php',
+      'core/ContentRevision.php',
       'core/SettingsStorage.php',
       'api/login.php',
       'api/save_comments.php',
@@ -19837,6 +19843,10 @@ echo 'included';`,
   fs.copyFileSync(
     resolveFromRoot('public/core/RateLimiter.php'),
     path.join(analyticsConsentFixture, 'core/RateLimiter.php')
+  );
+  fs.copyFileSync(
+    resolveFromRoot('public/core/ContentRevision.php'),
+    path.join(analyticsConsentFixture, 'core/ContentRevision.php')
   );
   for (const file of [
     'track_monolithic.php',
@@ -23736,7 +23746,8 @@ const cacheFiles = () => fs.existsSync(storage)
       "$expectedStatus = is_scalar($input['expectedStatus'] ?? null)",
       'Post status changed. Reload before applying this workflow action.',
       "$statusOnlyTransition = $workflow['status_only'];",
-      'SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE',
+      'SELECT id, author_id, title, status, slug, category, meta_description, created_at, scheduled_at, updated_at, image_url, content, excerpt, keywords, {$publishedAtSelect} FROM posts WHERE id = ? FOR UPDATE',
+      "!hash_equals(ContentRevision::forRow('post', $dbPost), $clientRevision)",
       '!voncms_is_post_workflow_action($requestedWorkflowAction)',
       'Post version is required for this legacy workflow action.',
       '$serverTimestamp !== $clientTimestamp',

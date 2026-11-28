@@ -373,8 +373,8 @@ try {
       'Original crawler document retains its renderer exclusion',
     );
     check(
-      voncms_tracking_document_meta(true) === '',
-      'Shared HTML must not vary tracking markers by User-Agent',
+      voncms_tracking_document_meta(true) === '<meta name="voncms-tracking" content="excluded">',
+      'Stateless crawler HTML must retain its renderer exclusion',
     );
     foreach (['strict', 'balanced', 'hybrid'] as $collection) {
       $outcome = voncms_record_native_visit($pdo, $collection, [], '/crawler', '', $agent, $now);

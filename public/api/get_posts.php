@@ -341,7 +341,8 @@ try {
     $authorUsername = $row['author_username'] ?? ($row['author'] ?? $authorDisplayName);
     $authorDisplayNameRaw = $row['author_display_name'] ?? '';
     $avatar = ResponseHelper::scrubAvatarUrl($row['author_avatar'] ?? '');
-    $createdAt = $row['created_at'] ?? date('Y-m-d H:i:s');
+    // Keep an absent creation date absent so clients can use the canonical slug fallback.
+    $createdAt = $row['created_at'] ?? '';
     $updatedAt = $row['updated_at'] ?? $createdAt;
     $scheduledAt = $row['scheduled_at'] ?? null;
     $publishedAt = $row['published_at'] ?? null;

@@ -32,6 +32,7 @@ require_once $root . '/public/content_metrics_helper.php';
 require_once $root . '/public/media_variants.php';
 require_once $root . '/public/public_render_helper.php';
 require_once $root . '/public/api/system/IndexNow.php';
+require_once $root . '/public/api/content_slug_helper.php';
 
 $source = (string) file_get_contents($root . '/public/index.php');
 $start = strpos($source, '// Parse URL to detect post/page slug');
@@ -187,6 +188,23 @@ $runRoute = static function (
 };
 
 $checks = 0;
+// A legacy row without a category must agree with both the public API and the canonical.
+$pdo->exec('UPDATE posts SET category = NULL WHERE id = 56');
+foreach (
+  ['/' => 'https://example.test', '/blog/' => 'https://example.test/blog']
+  as $base => $domain
+) {
+  $nullCategory = $runRoute($base . 'uncategorized/ordinary', $base, $domain, 'category');
+  if (
+    ($nullCategory['id'] ?? null) !== 56 ||
+    ($nullCategory['url'] ?? '') !== $domain . '/uncategorized/ordinary' ||
+    ($nullCategory['hydration']['post']['category'] ?? '') !== 'Uncategorized'
+  ) {
+    throw new RuntimeException('Legacy NULL category differs between canonical and hydration.');
+  }
+  $checks++;
+}
+$pdo->exec("UPDATE posts SET category = 'Technology' WHERE id = 56");
 foreach (
   [
     ['/', 'https://example.test'],

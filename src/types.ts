@@ -69,6 +69,7 @@ export interface Post {
   category: string;
   updatedAt: string;
   updated_at?: string; // Hybrid Contract
+  contentRevision?: string; // Exact persisted editor version; not a timestamp.
   author: string;
   author_data?: {
     username: string;
@@ -98,6 +99,7 @@ export interface Page {
   status: 'published' | 'draft';
   updatedAt: string;
   updated_at?: string; // Hybrid Contract
+  contentRevision?: string;
   slug: string;
   excerpt?: string;
   category?: string;

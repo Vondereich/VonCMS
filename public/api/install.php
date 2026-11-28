@@ -80,12 +80,22 @@ $dbName = DataBoundary::inputText($input['dbName'] ?? '');
 $dbUser = DataBoundary::inputText($input['dbUser'] ?? '');
 $dbPass = DataBoundary::inputText($input['dbPass'] ?? '');
 $siteTitle = $input['siteTitle'] ?? 'My Website';
-$adminUsername = $input['adminUsername'] ?? 'admin';
-$adminEmail = $input['adminEmail'] ?? '';
+$adminUsername = trim(DataBoundary::inputText($input['adminUsername'] ?? 'admin'));
+$adminEmail = trim(DataBoundary::inputText($input['adminEmail'] ?? ''));
 $adminPass = $input['adminPass'] ?? '';
 
 if (!$dbName || !$dbUser || !$adminUsername || !$adminEmail || !$adminPass) {
   ResponseHelper::sendError('Missing required fields.', 400);
+}
+
+if (preg_match('/^[A-Za-z0-9_]{3,50}$/D', $adminUsername) !== 1) {
+  ResponseHelper::sendError(
+    'Admin username must contain 3 to 50 letters, numbers or underscores.',
+    400,
+  );
+}
+if (strlen($adminEmail) > 100 || !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+  ResponseHelper::sendError('Please enter a valid admin email address.', 400);
 }
 
 // Password strength validation
@@ -109,8 +119,11 @@ try {
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
   ]);
-} catch (Exception $e) {
-  ResponseHelper::sendError($e);
+} catch (PDOException) {
+  ResponseHelper::sendError(
+    'Could not connect to the database. Check the host, database name, username and password.',
+    400,
+  );
 }
 
 // 3. Create Tables (Complete Schema)

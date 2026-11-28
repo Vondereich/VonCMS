@@ -25,12 +25,12 @@ function voncms_tracking_is_automated(string $userAgent): bool
   ) === 1;
 }
 
-/** Keep the original document classification when a crawler's renderer changes User-Agent. */
+/** Keep the original document classification when a crawler's renderer changes User-Agent.
+ * The legacy shared-document argument remains compatible with 1.28.4 callers.
+ * Stateless HTML is private/no-store; it must not suppress this measurement safeguard.
+ */
 function voncms_tracking_document_meta(bool $sharedPublicDocument = false): string
 {
-  if ($sharedPublicDocument) {
-    return '';
-  }
   return voncms_tracking_is_automated(DataBoundary::serverString('HTTP_USER_AGENT', ''))
     ? '<meta name="voncms-tracking" content="excluded">'
     : '';

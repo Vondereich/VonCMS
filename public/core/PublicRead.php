@@ -102,8 +102,15 @@ function voncms_register_public_cache_policy(bool $stateless): void
       session_status() === PHP_SESSION_NONE &&
       !isset($_SESSION['user']) &&
       http_response_code() === 200;
-    // Authentication status must never be reused by browsers or shared caches.
-    if (strtolower(basename(DataBoundary::serverString('SCRIPT_NAME'))) === 'check_auth.php') {
+    // Authentication status and UA-specific HTML must never enter shared caches.
+    // index.php normally uses PHP's default HTML type, absent from headers_list().
+    if (
+      in_array(
+        strtolower(basename(DataBoundary::serverString('SCRIPT_NAME'))),
+        ['check_auth.php', 'index.php'],
+        true,
+      )
+    ) {
       $cacheable = false;
     }
     $vary = ['Cookie', 'Origin'];
@@ -113,6 +120,7 @@ function voncms_register_public_cache_policy(bool $stateless): void
       }
       if (stripos($header, 'Content-Type: text/html') === 0) {
         // HTML carries crawler-specific measurement exclusion metadata.
+        $cacheable = false;
         $vary[] = 'User-Agent';
       }
       if (stripos($header, 'Vary:') === 0) {

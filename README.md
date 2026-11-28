@@ -8,6 +8,8 @@ VonCMS is a lightweight, self-hosted CMS built with PHP and React for publishers
 
 ## v1.28.x: The BluePrint
 
+**Current development: v1.28.5.** Work is in progress; this checkout is not a published 1.28.5 release. The latest published baseline below remains v1.28.4. Implemented development changes are recorded in [CHANGELOG.md](CHANGELOG.md).
+
 **The BluePrint** is the v1.28.x series, following v1.27.x "OverDrive", whose maintenance line closed at v1.27.12. The BluePrint line focuses on clearer editorial workflows, safer content recovery, leaner public settings, and better staff tools while retaining VonCMS's PHP/MySQL hosting model.
 
 > [!IMPORTANT]
@@ -59,10 +61,10 @@ Existing installations require Primary Admin **Database > Schema Repair** to ena
 | **1.28.2** | Lean Public Settings: smaller visitor-facing settings payloads while retaining saved inactive configuration | 11 November 2026  |
 | **1.28.3** | Private, self-only User Manager with encrypted personal AI keys and server-owned credential selection       | 14 November 2026  |
 | **1.28.4** | Staff Activity Log, bounded public quotas and discovery loading correction                                  | 21 November 2026  |
-| **1.28.5** | Gradual interface translation: English source, Malay first, and right-to-left layout foundations            | Planned           |
+| **1.28.5** | Editor Save reliability, crawler measurement, and targeted installer, permalink and theme corrections       | In development    |
 | **1.30.4** | Post/Page Trash and Restore: separate from the permanent-deletion previews introduced in 1.28.1             | Planned           |
 
-Each milestone is delivered and verified separately. Scope and order may change; this roadmap is not a release-date commitment. The 1.28.6 and later slots are reserved for maintenance, compatibility, security, and confirmed regression fixes. Interface translation does not automatically translate articles or create multilingual URLs.
+Each milestone is delivered and verified separately. Scope and order may change; this roadmap is not a release-date commitment. Later 1.28.x slots are reserved for maintenance, compatibility, security, and confirmed regression fixes.
 
 ## PHP: 8.2 minimum, 8.3+ recommended
 

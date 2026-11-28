@@ -334,6 +334,7 @@ const VonSEO: React.FC<VonSEOProps> = ({
 
     // --- 1. Construct Metadata ---
     let title = siteTitle;
+    let pageName = '';
     const siteDescription = normalizeSeoDescriptionCandidate(settings.siteDescription);
     let description = siteDescription;
     let routeSocialImage: SocialImageCandidate | null = null;
@@ -359,7 +360,8 @@ const VonSEO: React.FC<VonSEOProps> = ({
       type = 'article';
       canonical = canonicalUrl(getPermalink(selectedPost, settings, false, true));
     } else if (currentView === 'page' && selectedPage) {
-      title = `${decodeEntities(selectedPage.title)} | ${siteTitle}`;
+      pageName = decodeEntities(selectedPage.title);
+      title = `${pageName} | ${siteTitle}`;
       description =
         pickHydratedSeoDescription(
           selectedPage.metaDescription,
@@ -575,6 +577,30 @@ const VonSEO: React.FC<VonSEOProps> = ({
         ...(articleLanguage ? { inLanguage: articleLanguage } : {}),
       };
       jsonLd['@graph'].push(articleNode);
+    } else if (currentView === 'page' && selectedPage) {
+      const publishedAt = getPostPublishTimestamp(selectedPage);
+      const authorUsername = selectedPage.author_data?.username || selectedPage.author;
+      jsonLd['@graph'].push({
+        '@type': 'WebPage',
+        name: pageName,
+        headline: pageName,
+        description,
+        url: canonical,
+        datePublished: normalizeSchemaDateTime(publishedAt, settings.timeZone),
+        dateModified: normalizeSchemaDateTime(
+          selectedPage.updated_at || selectedPage.updatedAt || publishedAt,
+          settings.timeZone
+        ),
+        ...(selectedPage.author && authorUsername
+          ? {
+              author: {
+                '@type': 'Person',
+                name: selectedPage.author,
+                url: canonicalUrl(`profile/${encodeURIComponent(authorUsername)}`),
+              },
+            }
+          : {}),
+      });
     } else if (currentView === 'profile' && selectedProfile) {
       const profileDisplayName = selectedProfile.display_name || selectedProfile.username;
       const profileImage = toAbsolutePublicMediaUrl(selectedProfile.avatar, canonicalBase);

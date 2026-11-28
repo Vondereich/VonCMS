@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.28.4 feature baseline for The BluePrint line. Package date: 17 November 2026. Staff Activity Log adds a Primary-Admin-only Monitoring view, existing history projections and new Media deletion/purge records. Existing sites require Database Repair for its additive storage and Settings actor snapshots. Public submission storage remains bounded, and Page/Post-to-Home loading is corrected. Eligible staff retain encrypted personal Gemini keys in private, self-only User Manager. PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. See the [Changelog](../CHANGELOG.md) for implemented changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+> VonCMS v1.28.5 feature baseline for The BluePrint line. Development snapshot; published 1.28.4 remains the stable baseline. Staff Activity Log adds a Primary-Admin-only Monitoring view, existing history projections and new Media deletion/purge records. Existing sites require Database Repair for its additive storage and Settings actor snapshots. Public submission storage remains bounded, and Page/Post-to-Home loading is corrected. Eligible staff retain encrypted personal Gemini keys in private, self-only User Manager. PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. See the [Changelog](../CHANGELOG.md) for implemented changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.28.4 "The BluePrint"
+## Introduction to VonCMS v1.28.5 "The BluePrint"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -53,7 +53,7 @@ It's not trying to be everything. It's trying to be **the right thing** for peop
 
 _"The BluePrint" - the v1.28.x series, following the closed v1.27.x maintenance baseline._
 
-**The BluePrint** carries forward the v1.27.12 runtime with a PHP 8.2 minimum and PHP 8.3+ recommended. The current CMS package uses version 1.28.4; the installer, bundled themes and built-in plugins use the 1.28 series label. Calendar adds its own event/audit schema. Read the [Changelog](../CHANGELOG.md) for implemented changes and [Upgrade](UPGRADE.md) before applying an update.
+**The BluePrint** carries forward the v1.27.12 runtime with a PHP 8.2 minimum and PHP 8.3+ recommended. The current CMS development package uses version 1.28.5; the installer, bundled themes and built-in plugins use the 1.28 series label. Calendar adds its own event/audit schema. Read the [Changelog](../CHANGELOG.md) for implemented changes and [Upgrade](UPGRADE.md) before applying an update.
 
 Grouped admin navigation includes role-aware New Post/New Page/Event shortcuts and direct Plugins/Themes tab links. The internal Calendar provides Month/Agenda views, publication projections, event CRUD, content-author filters and responsive contextual details. Post/Page entries are read-only; event mutations require server-authorized Admin/Moderator access. Existing sites activate its new storage through Primary Admin Database Repair. Other roadmap modules remain planned.
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.28.4 "The BluePrint"`                 |
+| Package version | `v1.28.5 "The BluePrint"`                 |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |
@@ -170,7 +170,7 @@ The admin dashboard is where you'll spend most of your time. It should feel good
 - **Consistent admin dialogs** - editor previews, media lightboxes, extension settings, redirects, users, and updates share a blurred, keyboard-safe, viewport-bounded popup layer.
 - **Post manager** - create, edit, schedule, archive, and review Writer submissions without changing the original author.
 - **Page manager** - static pages with the same editor experience.
-- **Media manager** - upload, organize, search, regenerate thumbnails, clean orphaned files. WebP conversion built in.
+- **Media manager** - upload, organize and search images. Optional WebP conversion is built in.
 - **User manager** - Root/Admin ownership, Moderator review, Writer draft submission, and Member access use one fixed server-side capability policy.
 - **Comment moderation** - approve, reject, reply, track spam. Staff see pending comments, guests see only approved.
 - **Database manager** - inspect, export, import, and repair the active VonCMS database. See [Database Manager](DATABASE_MANAGER.md).
@@ -212,12 +212,11 @@ You shouldn't need an SEO degree to make your site visible. VonCMS handles the t
 - **Image upload pipeline** - drag and drop, multi-upload, progress tracking.
 - **WebP support** - smaller files, faster pages, automatic conversion.
 - **Responsive image variants** - auto-generates widths for srcset. Mobile gets small images, desktop gets large ones.
-- **Thumbnail regeneration** - fix aspect ratios across your entire library in one click.
-- **Orphan media cleanup** - find and delete files no post references.
+- **Untracked media cleanup** - preview and remove files in the uploads folder that are not registered in the Media Library. Unused but registered media is not targeted.
 - **CDN URL support** - point uploads to your CDN without changing upload workflow.
 - **Media sync tool** - scans the `uploads/` folder and indexes FTP/file manager uploads into the database.
 - **OTA updater** - one-click updates from the dashboard. No FTP. No manual file replacement.
-- **Integrity Check** - verifies core files haven't been corrupted or tampered with.
+- **Integrity Check** - checks the managed routing rules and Uploads Shield. It does not verify every core file.
 - **Repair .htaccess** - one-click fix for broken rewrite rules.
 - **Database repair utility** - a primary-admin maintenance action creates or reconciles known schema capabilities under a bounded advisory lock, verifies the result, preserves unsafe legacy rows for operator review, and can resume after interrupted MySQL DDL. Ordinary public and admin feature requests do not silently own permanent schema changes.
 - **WordPress XML migrator** - import from WordPress with auto media re-hosting, Gutenberg cleanup, embed conversion, and checkpoint resume.

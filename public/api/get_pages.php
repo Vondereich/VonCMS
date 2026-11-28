@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../core/DataBoundary.php';
+require_once __DIR__ . '/../core/ContentRevision.php';
 /**
  * VonCMS - Get Pages API
  */
@@ -131,7 +132,9 @@ try {
   $pages = DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC));
 
   // Transform for frontend compatibility (Page interface)
-  $result = array_map(function ($page) use ($isAdmin) {
+  $includeRevision = $isAdmin && (isset($params[':id']) || isset($params[':slug']));
+  $includeRevision = $includeRevision && DataBoundary::inputText($_GET['view'] ?? '') !== 'menu';
+  $result = array_map(function ($page) use ($isAdmin, $includeRevision) {
     $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', DataBoundary::serverString('HTTP_HOST', ''));
     $publicPage = [
       'id' => (string) $page['id'],
@@ -156,6 +159,9 @@ try {
       'author_id' => $isAdmin && isset($page['author_id']) ? (string) $page['author_id'] : null,
     ];
 
+    if ($includeRevision) {
+      $publicPage['contentRevision'] = ContentRevision::forRow('page', $page);
+    }
     return ResponseHelper::shapeContentPayload($publicPage, $isAdmin);
   }, $pages);
 

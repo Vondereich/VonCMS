@@ -737,6 +737,7 @@ async function saveCase(isPage, isAutoSave, edited) {
     status: 'draft',
     slug: 'before',
     updated_at: 'old',
+    contentRevision: 'r1:' + 'a'.repeat(64),
   };
   let resolve;
   const requests = [];
@@ -790,12 +791,23 @@ async function saveCase(isPage, isAutoSave, edited) {
     scope.itemRef.current = scope.state;
     scope.addToMenuRef.current = true;
   }
-  resolve({ id: '87', status: 'draft', updated_at: 'server-version-2' });
+  resolve({
+    id: '87',
+    status: 'draft',
+    updated_at: 'server-version-2',
+    contentRevision: 'r1:' + 'b'.repeat(64),
+  });
   await pending;
   assert.equal(scope.state.content, edited ? 'TYPED WHILE SAVING' : original.content);
   assert.equal(scope.contentRef.current, scope.state.content);
   assert.equal(scope.state.title, edited ? 'New title' : 'Before');
   assert.equal(scope.state.updated_at, 'server-version-2');
+  assert.equal(
+    scope.state.contentRevision,
+    'r1:' + 'b'.repeat(64),
+    'newer typing must retain the acknowledged server revision'
+  );
+  assert.equal(scope.initialItemRef.current.contentRevision, scope.state.contentRevision);
   assert.equal(
     scope.initialItemRef.current.content,
     original.content,
@@ -813,6 +825,116 @@ async function saveCase(isPage, isAutoSave, edited) {
     assert.equal(candidate.isChanged, true);
     assert.equal(candidate.currentItem.content, 'TYPED WHILE SAVING');
   }
+}
+async function checkEditorRevisions() {
+  for (const isPage of [false, true]) {
+    const first = 'r1:' + 'a'.repeat(64);
+    const next = 'r1:' + 'b'.repeat(64);
+    const original = {
+      id: '87',
+      title: 'Old list',
+      content: 'OLD',
+      status: 'draft',
+      excerpt: 'Old excerpt',
+      keywords: 'Old keyword',
+      metaDescription: 'Old meta',
+      image: 'old.webp',
+      category: 'Old category',
+    };
+    const detail = {
+      ...original,
+      title: 'Current',
+      content: 'CURRENT',
+      excerpt: '',
+      keywords: '',
+      meta_description: '',
+      metaDescription: '',
+      image: '',
+      category: 'Current category',
+      contentRevision: first,
+    };
+    let hydrated;
+    const restoreScope = {
+      initialItemRef: { current: original },
+      itemRef: { current: original },
+      contentRef: { current: 'OLD' },
+      restoreItemId: '87',
+      isPage,
+      cancelled: false,
+      API: { getPost: '/post', getPages: '/pages' },
+      getAuthHeader: () => '',
+      vonFetch: async (url) => {
+        assert.equal(url, `${isPage ? '/pages' : '/post'}?id=87`);
+        return { ok: true, json: async () => ({ success: true, post: detail, pages: [detail] }) };
+      },
+      setItem: (update) => (hydrated = update(original)),
+      setEditorContentRevision: noop,
+      setIsSeoRestoring: noop,
+      notify: { error: (message) => assert.fail(message) },
+      console,
+    };
+    await handler('src/components/PostEditor.tsx', 'fetchFullContent', restoreScope)();
+    assert.equal(hydrated.contentRevision, first);
+    assert.equal(hydrated.content, 'CURRENT');
+    assert.equal(hydrated.excerpt, '');
+    assert.equal(hydrated.keywords, '');
+    assert.equal(hydrated.metaDescription, '');
+    if (!isPage) {
+      assert.equal(hydrated.image, '');
+      assert.equal(hydrated.category, 'Current category');
+    }
+    let request;
+    const transport = handler('src/hooks/useContent.ts', 'handleSaveContent', {
+      useCallback: (fn) => fn,
+      invalidateContentLoadCoverage: noop,
+      isEditingPage: isPage,
+      API: { savePost: '/save-post', savePage: '/save-page' },
+      getAuthHeader: () => '',
+      extractVideoThumbnail: () => '',
+      vonFetch: async (url, options) => {
+        request = { url, body: JSON.parse(options.body) };
+        return {
+          ok: true,
+          json: async () => ({ id: '87', contentRevision: next, public_categories_changed: false }),
+        };
+      },
+      setPages: noop,
+      setPosts: noop,
+      console,
+    });
+    const saved = await transport(
+      hydrated,
+      false,
+      noop,
+      { navigation: [], categories: ['Current category'] },
+      noop,
+      true,
+      isPage
+    );
+    assert.equal(request.url, isPage ? '/save-page' : '/save-post');
+    assert.equal(request.body.baseRevision, first);
+    assert.equal(saved.contentRevision, next);
+    const baseline = helpers.buildSavedSnapshot(hydrated, saved);
+    assert.equal(baseline.contentRevision, next);
+    let calls = 0;
+    const missing = handler('src/components/PostEditor.tsx', 'handleSave', {
+      ...helpers,
+      item: original,
+      itemRef: { current: original },
+      contentRef: { current: original.content },
+      isSavingRef: { current: false },
+      initialItemRef: { current: original },
+      isPage,
+      normalizedRoleIsReviewer: false,
+      onSave: async () => calls++,
+      notify: { error: noop },
+    });
+    await missing();
+    assert.equal(calls, 0, 'An incomplete editor must not silently fall back to a timestamp Save');
+  }
+  console.log(
+    'PASS Editor Revision Transport: actual Post/Page detail restoration, empty-field refresh, Save request, acknowledgement and missing-version guard; deferred Save cases retain newer typing with the new revision. Controlled React/request fixtures, not an installed browser.'
+  );
 }
 async function checkSaveErrors() {
   const reason = 'Upload the image through the Media Library before saving.';
@@ -862,7 +984,13 @@ async function checkSaveErrors() {
         { error: { status: '409', message: 123 }, expectedReason: '', conflict: false },
         { error: null, expectedReason: '', conflict: false },
       ]) {
-        const original = { id: '87', title: 'Draft', content: 'UNSAVED TEXT', status: 'draft' };
+        const original = {
+          id: '87',
+          title: 'Draft',
+          content: 'UNSAVED TEXT',
+          status: 'draft',
+          contentRevision: 'r1:' + 'a'.repeat(64),
+        };
         const notices = [];
         const cleared = [];
         let rejectSave = true;
@@ -963,7 +1091,13 @@ async function checkSaveErrors() {
 async function checkWrapperRecovery() {
   for (const isPage of [false, true]) {
     for (const local of [false, true]) {
-      const original = { id: '87', title: 'Before', content: 'BEFORE REQUEST', status: 'draft' };
+      const original = {
+        id: '87',
+        title: 'Before',
+        content: 'BEFORE REQUEST',
+        status: 'draft',
+        contentRevision: 'r1:' + 'a'.repeat(64),
+      };
       const slots = [];
       const pending = [];
       let cursor = 0;
@@ -1063,6 +1197,7 @@ async function checkWrapperRecovery() {
       const seed = tree.props.initialItem;
       const complete = tree.props.initialItemIsComplete;
       assert.equal(seed.content, original.content);
+      assert.equal(seed.contentRevision, original.contentRevision);
       const saved = { ...original, updated_at: 'server-v2' };
       if (isPage) props.pages = [saved];
       else props.posts = [saved];
@@ -1972,6 +2107,7 @@ async function checkSavedAiReadiness() {
   );
   await checkInstallerErrors();
   await checkContactReceipts();
+  await checkEditorRevisions();
   const saveErrorCases = await checkSaveErrors();
   for (const isPage of [false, true])
     for (const isAutoSave of [false, true])

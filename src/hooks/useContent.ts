@@ -272,7 +272,12 @@ export function useContent() {
       const now = new Date().toISOString();
       const wasNewItem = !item.id;
       const baseUpdatedAt = item.updated_at || item.updatedAt || '';
-      const newItem = { ...item, baseUpdatedAt, updatedAt: now };
+      const newItem = {
+        ...item,
+        baseUpdatedAt,
+        baseRevision: item.contentRevision,
+        updatedAt: now,
+      };
       const normalizedCategory =
         !effectiveIsPage && 'category' in newItem
           ? String((newItem as Post).category || '')
@@ -284,13 +289,15 @@ export function useContent() {
         (newItem as Post).category = normalizedCategory || 'Uncategorized';
       }
 
-      // Clean slug
+      // Let the server compare existing Page slugs against the saved value before cleaning.
       if (newItem.slug) {
-        newItem.slug = newItem.slug
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, '-')
-          .replace(/-+/g, '-')
-          .replace(/^-+|-+$/g, '');
+        if (!effectiveIsPage || wasNewItem) {
+          newItem.slug = newItem.slug
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-+|-+$/g, '');
+        }
       } else {
         newItem.slug = newItem.title
           .toLowerCase()

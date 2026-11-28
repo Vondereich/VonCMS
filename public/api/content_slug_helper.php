@@ -9,6 +9,12 @@ if (
 }
 require_once __DIR__ . '/../core/DataBoundary.php';
 
+/** The existing ASCII editor slug policy, not a Unicode transliteration rule. */
+function voncms_normalize_ascii_content_slug(string $value): string
+{
+  return trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($value)), '-');
+}
+
 final class VonCmsContentSlugLock
 {
   private function __construct(private PDO $pdo, private ?string $name) {}

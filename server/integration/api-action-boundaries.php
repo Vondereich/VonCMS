@@ -2,6 +2,7 @@
 /** Isolated endpoint regressions: no CMS config, live database or real mail transport. */
 $root = dirname(__DIR__, 2);
 require_once __DIR__ . '/sqlite-compat.php';
+require_once $root . '/public/core/ContentRevision.php';
 
 function actionDeclaration(string $file, string $needle): string
 {
@@ -784,6 +785,7 @@ if (($argv[1] ?? '') === '--worker') {
     }
   } elseif (in_array($endpoint, ['save_post.php', 'save_page.php'], true)) {
     require_once $root . '/public/api/content_embed_helper.php';
+    require_once $root . '/public/api/content_slug_helper.php';
     $_SESSION['user'] =
       ($options['role'] ?? '') === 'moderator'
         ? ['id' => '3', 'role' => 'Moderator']
@@ -800,12 +802,27 @@ if (($argv[1] ?? '') === '--worker') {
     ];
     if (in_array($case, ['page-permalink', 'editor-inputs'], true)) {
       require_once $root . '/public/seo_schema_helper.php';
-      require_once $root . '/public/api/content_slug_helper.php';
       require_once $root . '/public/api/content_audit_helper.php';
       require_once $root . '/public/api/redirect_loop_helper.php';
     } else {
       // Validation-only cases must stop before the unavailable-database guard.
       unset($pdo);
+    }
+  } elseif (in_array($endpoint, ['get_post.php', 'get_pages.php'], true)) {
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    $_GET = $options['query'] ?? [];
+    $_SESSION['user'] = $options['actor'] ?? ['id' => '1', 'role' => 'Root'];
+    if (!empty($options['guest'])) {
+      unset($_SESSION['user']);
+    }
+    $input = [];
+    require_once $root . '/public/search_query_helper.php';
+    require_once $root . '/public/media_variants.php';
+    require_once $root . '/public/content_metrics_helper.php';
+    // Only suppress scheduled publishing: these reads must not write outside the owned QA DB.
+    function voncms_run_scheduler_if_due(PDO $pdo, string $lockFile): int
+    {
+      return 0;
     }
   } elseif ($endpoint === 'manage_categories.php') {
     require_once $root . '/public/api/settings_audit_helper.php';
@@ -1021,6 +1038,25 @@ if (($argv[1] ?? '') === '--worker') {
   $source = file_get_contents($root . '/public/api/' . $endpoint);
   $source = preg_replace('/^<\?php\s*/', '', $source, 1);
   $source = preg_replace('/^\s*require_once [^\r\n]+;\s*$/m', '', $source);
+  if (!empty($options['fixedEditTime'])) {
+    $source = str_replace(
+      "\$writeTime = date('Y-m-d H:i:s');",
+      "\$writeTime = '2026-11-22 12:34:56';",
+      $source,
+    );
+  }
+  if (!empty($options['withoutContentRevisionCheck'])) {
+    $source = preg_replace(
+      '/!hash_equals\(ContentRevision::forRow\([^;]+?\), \$clientRevision\)/',
+      'false',
+      $source,
+      -1,
+      $removed,
+    );
+    if ($removed !== 1) {
+      throw new RuntimeException('Missing content revision mutation point');
+    }
+  }
   if (!empty($options['withoutKeywordCleanup'])) {
     $source = str_replace('$rawKeywords = ContentMetadata::keywords($rawKeywords);', '', $source);
   }
@@ -1056,10 +1092,11 @@ if (($argv[1] ?? '') === '--worker') {
     }
   }
   if ($endpoint === 'save_page.php' && !empty($options['withoutPageIdentity'])) {
-    $source = str_replace(
-      'SELECT id, author_id, status, slug, meta_description, updated_at,',
-      'SELECT author_id, status, slug, meta_description, updated_at,',
+    $source = preg_replace(
+      '/SELECT id, (author_id, status, slug, meta_description, updated_at,[^\r\n]+FROM pages WHERE id = \? FOR UPDATE)/',
+      'SELECT $1',
       $source,
+      -1,
       $replaced,
     );
     if ($replaced !== 1) {
@@ -2850,7 +2887,7 @@ function actionPagePermalinkChecks(): void
           !str_contains($result['output'], 'Undefined array key'),
         'No PHP warning in Page save response',
       );
-      $input['slug'] = 'new-disclaimer';
+      $input['slug'] = 'New Disclaimer';
       unset($input['baseUpdatedAt']);
       $result = actionRun($directory, [
         [
@@ -2870,8 +2907,43 @@ function actionPagePermalinkChecks(): void
       );
       actionCheck(
         $db->query('SELECT slug FROM pages WHERE id=902')->fetchColumn() === 'new-disclaimer',
-        'Second Save retains the original Page identity',
+        'Second Save normalizes a changed ASCII slug and retains the Page identity',
       );
+      $db->exec("UPDATE pages SET slug = 'Legacy Page' WHERE id = 902");
+      $input['slug'] = 'Legacy Page';
+      $input['status'] = 'draft';
+      $save = static fn(array $fields): array => actionRun($directory, [
+        [
+          'endpoint' => 'save_page.php',
+          'case' => 'page-permalink',
+          'input' => $fields,
+          'stderrLogs' => true,
+        ],
+      ])[0];
+      $result = $save($input);
+      actionCheck(
+        $result['status'] === 200 &&
+          $db->query('SELECT slug FROM pages WHERE id=902')->fetchColumn() === 'Legacy Page',
+        'Unchanged legacy Page slug survives a content save',
+      );
+      unset($input['id']);
+      $db->exec("INSERT INTO posts VALUES(903, 'taken-slug')");
+      foreach (
+        [
+          ['Fresh Page', 200, 'fresh-page'],
+          ['0', 200, '0'],
+          ['فارسی', 200, 'فارسی'],
+          ['Taken Slug', 409, null],
+          ['!!!', 400, null],
+        ]
+        as [$slug, $status, $saved]
+      ) {
+        $result = $save(['slug' => $slug] + $input);
+        actionCheck(
+          $result['status'] === $status && ($result['body']['slug'] ?? null) === $saved,
+          'New Page slug normalization, compatibility, or conflict drifted: ' . $result['output'],
+        );
+      }
     }
   }
 }
@@ -3664,7 +3736,14 @@ function actionMaintenanceChecks(): void
   }
 }
 
+require_once __DIR__ . '/editor/revisions.php';
+
 try {
+  if (($argv[1] ?? '') === '--editor-revisions') {
+    actionEditorRevisionChecks();
+    echo "PASS Editor revisions: $checks checks; real controller bodies/disposable SQLite, same-second stale writes, public/staff reads, negative controls. Auth/session and scheduler are fixture boundaries. No installed data.\n";
+    return;
+  }
   if (($argv[1] ?? '') === '--mysql-editor-metadata') {
     actionMysqlEditorClockChecks();
     echo "PASS MySQL editor clocks: $checks checks; actual Save Post/Page controllers, native InnoDB/NOW(), three site zones, preserved timestamps and old-write counterexamples. Owned QA database removed.\n";
@@ -3681,6 +3760,7 @@ try {
     echo "PASS Editor metadata: $checks checks; actual Save Post/Page/category controllers, SQLite with a deliberately different DB clock, three site zones, keyword storage/response and ordinary controls. No installed data.\n";
     return;
   }
+  actionEditorRevisionChecks();
   actionEditorMetadataChecks();
   if (($argv[1] ?? '') === '--maintenance-qc') {
     actionMaintenanceChecks();

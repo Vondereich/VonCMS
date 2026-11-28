@@ -1,6 +1,6 @@
-# VonCMS User Manual v1.28.4
+# VonCMS User Manual v1.28.5
 
-This manual covers v1.28.4 "The BluePrint", dated 17 November 2026. Follow the [Changelog](../CHANGELOG.md) for exact changes and compatibility boundaries, and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+This manual covers the v1.28.5 "The BluePrint" development snapshot; published 1.28.4 remains the stable baseline. Follow the [Changelog](../CHANGELOG.md) for exact changes and compatibility boundaries, and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ### Personal AI key
 

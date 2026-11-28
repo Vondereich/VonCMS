@@ -332,11 +332,23 @@ async function browser() {
                 return next();
               const url = new URL(req.url, 'http://fixture');
               const base = url.pathname.startsWith('/blog/') ? '/blog/' : '/';
+              const promo = url.searchParams.get('promo');
               const settings = {
                 siteName: 'Routing QA',
                 domainUrl: 'http://127.0.0.1',
-                activeThemeId: 'theme-default',
-                activePlugins: [],
+                activeThemeId: promo ? 'theme-corporate-pro' : 'theme-default',
+                activePlugins: promo ? ['vp_promo_bar'] : [],
+                pluginConfig: promo
+                  ? {
+                      vp_promo_bar: {
+                        text:
+                          'Corporate QA ' +
+                          promo +
+                          ' announcement with text that may wrap on mobile.',
+                        allowDismiss: true,
+                      },
+                    }
+                  : {},
                 customPlugins: [],
                 categories: ['Business'],
                 navigation: [],
@@ -516,6 +528,58 @@ async function browser() {
       check(documentLoads > previousLoad, 'New fixture document did not finish loading');
       await wait('!!window.__qaFetches');
     };
+    if (process.argv.includes('--promo-header')) {
+      const header = '[data-corporate-theme] header';
+      const dismiss = 'button[aria-label="Dismiss announcement"]';
+      const geometry = `(() => {
+        const header = document.querySelector(${JSON.stringify(header)});
+        const promo = document.querySelector(${JSON.stringify(dismiss)})?.parentElement;
+        return {top: header?.getBoundingClientRect().top,
+          promoBottom: promo?.getBoundingClientRect().bottom, scroll: scrollY};
+      })()`;
+      for (const [width, prefix] of [
+        [375, '/blog'],
+        [1366, ''],
+      ]) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height: 780,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await navigate(prefix + '/?promo=' + width);
+        await wait(
+          `!!document.querySelector('${header}') && !!document.querySelector('${dismiss}')`
+        );
+        await evaluate(
+          `Promise.all(document.querySelector(${JSON.stringify(dismiss)}).parentElement.getAnimations().map(animation=>animation.finished))`
+        );
+        const visible = await evaluate(geometry);
+        check(
+          visible.promoBottom > 0 && Math.abs(visible.top - visible.promoBottom) < 1,
+          'Corporate header overlaps or leaves a gap beside the active bar: ' +
+            JSON.stringify(visible)
+        );
+        const old = await evaluate(`(() => {
+          const header = document.querySelector(${JSON.stringify(header)});
+          header.style.position = 'fixed';
+          const state = ${geometry};
+          header.style.removeProperty('position');
+          return state;
+        })()`);
+        check(old.top < old.promoBottom, 'Fixed-at-top negative control did not overlap');
+        await evaluate('window.scrollTo(0, 170)');
+        await wait(`(${geometry}).scroll >= 100 && Math.abs((${geometry}).top) < 1`);
+        check((await evaluate(geometry)).promoBottom <= 0, 'Promo should scroll out normally');
+        await evaluate('window.scrollTo(0, 0)');
+        await wait('scrollY === 0');
+        await evaluate('document.querySelector(' + JSON.stringify(dismiss) + ').click()');
+        await wait(`!document.querySelector('${dismiss}') && Math.abs((${geometry}).top) < 1`);
+        check((await evaluate(geometry)).top === 0, 'Dismissed bar left a header offset');
+      }
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
     for (const base of ['', '/blog']) {
       await navigate(base + '/');
       await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
@@ -992,13 +1056,14 @@ async function apache() {
 
 (async () => {
   if (process.argv.includes('--php')) phpPolicy();
-  if (process.argv.includes('--browser')) await browser();
+  if (process.argv.includes('--browser') || process.argv.includes('--promo-header'))
+    await browser();
   if (process.argv.includes('--apache')) await apache();
   console.log(
     'PASS Public routing: ' +
       checks +
       ' checks' +
-      (process.argv.includes('--browser')
+      (process.argv.includes('--browser') || process.argv.includes('--promo-header')
         ? ' (actual App, synthetic API, real Chrome)'
         : process.argv.includes('--apache')
           ? ' (actual Apache and generated templates, route policy)'

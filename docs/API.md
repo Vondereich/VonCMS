@@ -1,10 +1,16 @@
 # VonCMS API Guide
 
-Version: `1.28.4`
+Version: `1.28.5` (development)
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`
 System endpoints: `/api/system/*.php`
+
+### Post/Page editor revisions (v1.28.5 development)
+
+Authorized staff detail reads (`get_post.php?id=...` and `get_pages.php?id=...`, or their slug filters) return `contentRevision`. Send that value unchanged as `baseRevision` when updating content through `save_post.php` or `save_page.php`. Successful creates/updates return the new `contentRevision`; retain it as the baseline even when newer local typing is preserved. A stale version returns 409 without overwriting the row; malformed versions return 400. Reload the record before resolving a conflict rather than retrying with a guessed version.
+
+This is an optimistic concurrency check, not a credential or permission grant. Existing session, CSRF, ownership and workflow checks still apply. Explicit status-only Post actions retain their expected-status contract and preserve stored content; when a `baseRevision` is supplied, it must also match before the action can acknowledge a new version. Anonymous/Member reads, Page collections and menu projections omit editor revisions. The version is derived from raw persisted content fields, not counters or presentation labels, and requires no new database column. Legacy clients that omit `baseRevision` retain `baseUpdatedAt` compatibility, which cannot detect same-second edits. Current bundled editors require complete versioned content before saving; reload older open tabs after deploying updated assets.
 
 ### Staff Activity Log (v1.28.4)
 

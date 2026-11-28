@@ -69,6 +69,7 @@ const helpers = {
   ...shared,
   getBasePathPrefix: () => '/zangetsu',
   getPublicHomeHref: () => '/zangetsu/',
+  isPublicHomeTarget: (value) => ['home', '/'].includes(value?.trim()),
   getPublicCategoryHref: (value) => `/zangetsu/?category=${encodeURIComponent(value)}`,
   getPublicProfileHref: (value) => `/zangetsu/profile/${value}`,
   getPermalink: (post) => `/zangetsu/${post.slug}`,
@@ -4939,6 +4940,7 @@ function checkPortfolioNavigationResolver() {
   const calls = [];
   const runtime = {
     module: { exports: {} },
+    isPublicHomeTarget: load('src/utils/siteUtils.ts').isPublicHomeTarget,
     setIsMobileMenuOpen: (value) => calls.push(['menu', value]),
     onBackToHome: () => calls.push(['home']),
     onPageClick: (value) => calls.push(['page', value]),
@@ -4972,6 +4974,79 @@ function checkPortfolioNavigationResolver() {
   }
   console.log(
     'PASS Portfolio Navigation Runtime: 14 desktop/mobile resolver cases preserve home, page ID/slug/fallback, post, category and external delegation. Browser navigation is not exercised.'
+  );
+}
+
+function checkHomeMenuTargets() {
+  const names = {
+    default: 'handleNavigationItem',
+    prism: 'handleNavigationItem',
+    portfolio: 'handleNavigationItem',
+    'corporate-pro': 'handleNavigationItem',
+    digest: 'handleNavClick',
+    techpress: 'handleNavClick',
+  };
+  for (const base of ['/', '/zangetsu/']) {
+    const window = { location: { origin: 'https://example.test', href: 'unchanged' } };
+    const utils = load(
+      'src/utils/siteUtils.ts',
+      React,
+      { '../config/site.config': { BASE_PATH: base } },
+      { window, URL }
+    );
+    for (const [theme, handler] of Object.entries(names)) {
+      const file = 'src/themes/' + theme + '/Layout.tsx';
+      const ast = ts.createSourceFile(
+        file,
+        read(file),
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX
+      );
+      let declaration;
+      const visit = (node) => {
+        if (ts.isVariableDeclaration(node) && node.name.getText(ast) === handler) {
+          declaration = node.initializer;
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(ast);
+      assert.ok(declaration, 'Missing theme menu handler: ' + theme);
+      const code = ts.transpileModule('module.exports = ' + declaration.getText(ast), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      }).outputText;
+      const calls = [];
+      const home = () => calls.push('home');
+      const runtime = {
+        ...utils,
+        module: { exports: {} },
+        window,
+        goHome: home,
+        handleReturnHome: home,
+        onBackToHome: home,
+        setIsMobileMenuOpen: noop,
+        setMobileMenuOpen: noop,
+        onCategoryClick: (target) => calls.push(target),
+      };
+      vm.runInNewContext(code, runtime, { filename: file });
+      for (const [url, call, href] of [
+        ['home', 'home', 'unchanged'],
+        ['/', 'home', 'unchanged'],
+        [' / ', 'home', 'unchanged'],
+        ['/?category=World', 'World', 'unchanged'],
+        ['https://elsewhere.test/', null, 'https://elsewhere.test/'],
+      ]) {
+        calls.length = 0;
+        window.location.href = 'unchanged';
+        runtime.module.exports(theme === 'corporate-pro' ? url : { url });
+        assert.deepEqual(calls, call ? [call] : [], theme + ' ' + url);
+        assert.equal(window.location.href, href, theme + ' ' + url);
+        if (call === 'home') assert.equal(utils.getPublicNavigationHref({ url }, {}), base);
+      }
+    }
+  }
+  console.log(
+    'PASS Home menu targets: six actual handlers at root/subfolder with category and external-link controls.'
   );
 }
 
@@ -5278,7 +5353,9 @@ const checkMaintenanceCorrections = () =>
     renderToStaticMarkup,
   });
 
-if (process.argv.includes('--maintenance-qc')) {
+if (process.argv.includes('--home-menu')) {
+  checkHomeMenuTargets();
+} else if (process.argv.includes('--maintenance-qc')) {
   checkMaintenanceCorrections().catch((error) => {
     console.error(error);
     process.exitCode = 1;
@@ -5287,6 +5364,7 @@ if (process.argv.includes('--maintenance-qc')) {
   checkPromoBarOptionalCta();
   checkRelatedMemoOwnership();
   checkPortfolioNavigationResolver();
+  checkHomeMenuTargets();
   checkGoogleTrackingRuntime();
   checkThemeStartupMetadata();
   checkContentManagerActions();

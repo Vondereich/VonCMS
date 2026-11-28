@@ -808,7 +808,11 @@ foreach (['https://example.test', 'https://news.example.test', 'http://localhost
     $schema = [];
     voncms_apply_content_schema($schema, $page, 'page', $page['meta_description'], '', $url, $domain, 'NewsArticle', 'ms');
     $rows[] = ['domain' => $domain, 'page' => $page, 'url' => $url,
-      'graph' => ['@context' => 'https://schema.org', '@graph' => [$schema]]];
+      'graph' => voncms_build_public_schema_graph($schema, [
+        'path' => $slug, 'post' => $page, 'resolvedContentType' => 'page',
+        'domainUrl' => $domain, 'seoUrl' => $url, 'siteName' => 'Audit Site',
+        'seoTitle' => $page['title'] . ' | Audit Site',
+      ])];
   }
 }
 echo json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -834,15 +838,17 @@ for (const fixture of JSON.parse(pageSchemaProbe.stdout)) {
     });
     const first = runtime.render('', 'page', { selectedPage });
     const firstGraph = JSON.parse(script.textContent);
+    const firstPage = firstGraph['@graph'].find((node) => node['@type'] === 'WebPage');
+    const firstBreadcrumb = firstGraph['@graph'].find((node) => node['@type'] === 'BreadcrumbList');
     const repeated = runtime.render('', 'page', { selectedPage });
     check(
       'PHP WebPage graph survives fresh hydration/re-render:' + identity,
       JSON.stringify(firstGraph) === original &&
         script.textContent === original &&
-        firstGraph['@graph'][0]['@type'] === 'WebPage' &&
-        firstGraph['@graph'][0].description === fixture.page.meta_description &&
-        firstGraph['@graph'][0].datePublished === fixture.graph['@graph'][0].datePublished &&
-        firstGraph['@graph'][0].dateModified === fixture.graph['@graph'][0].dateModified &&
+        firstPage?.description === fixture.page.meta_description &&
+        Boolean(firstPage?.datePublished && firstPage?.dateModified) &&
+        firstBreadcrumb?.itemListElement.at(-1).item === fixture.url &&
+        firstBreadcrumb?.itemListElement.at(-1).name === fixture.page.title + ' | Audit Site' &&
         script.getAttribute('data-voncms-schema-source') === 'ssr' &&
         first.canonical === new URL(fixture.url).href &&
         first.ogUrl === first.canonical &&
@@ -852,12 +858,26 @@ for (const fixture of JSON.parse(pageSchemaProbe.stdout)) {
     const next = runtime.render('', 'page', {
       selectedPage: { ...selectedPage, slug: 'other', title: 'Other page' },
     });
+    const nextNodes = JSON.parse(script.textContent)['@graph'];
     check(
       'SPA page change does not retain previous SSR graph:' + identity,
       script.textContent !== original &&
         script.getAttribute('data-voncms-schema-source') === null &&
-        !JSON.parse(script.textContent)['@graph'].some(
+        !nextNodes.some(
           (node) => node['@type'] === 'WebPage' && node.name === fixture.page.title
+        ) &&
+        nextNodes.some(
+          (node) =>
+            node['@type'] === 'WebPage' &&
+            node.name === 'Other page' &&
+            node.url === next.canonical &&
+            Date.parse(node.datePublished) === Date.parse(firstPage?.datePublished)
+        ) &&
+        nextNodes.some(
+          (node) =>
+            node['@type'] === 'BreadcrumbList' &&
+            node.itemListElement.at(-1).item === next.canonical &&
+            node.itemListElement.at(-1).name === 'Other page | Audit Site'
         ) &&
         next.canonical === fixture.domain + '/other',
       { identity, next }
@@ -1001,6 +1021,81 @@ for (const [domain, base] of [
     }
   );
 }
+const datePermalinkVectors = ['date', 'day_name', 'month_name'].flatMap((mode) =>
+  [
+    [
+      '2024-02-29 23:59:59',
+      'ordinary',
+      '/2024/02' + (mode === 'month_name' ? '' : '/29') + '/ordinary',
+    ],
+    [
+      '2024-02-29T23:59:59-08:00',
+      'ordinary',
+      '/2024/02' + (mode === 'month_name' ? '' : '/29') + '/ordinary',
+    ],
+    [null, 'ordinary', '/ordinary'],
+    ['0001-02-03 00:00:00', 'ordinary', mode === 'month_name' ? '/0001/02/ordinary' : '/ordinary'],
+    ['2026-02-29 12:00:00', 'ordinary', '/ordinary'],
+    ['not-a-date', 'ordinary', '/ordinary'],
+    ['0000-00-00 00:00:00', '0', '/0'],
+    ['', 'docs', '/post/71'],
+  ].map(([created_at, slug, expected]) => ({ mode, created_at, slug, expected }))
+);
+const phpDatePermalinks = spawnSync(
+  phpBinary,
+  [
+    '-r',
+    `
+define('VONCMS_CORE_LOADED', true);
+$root = $argv[1];
+require $root . '/public/seo_schema_helper.php';
+require $root . '/public/core/ResponseHelper.php';
+require $root . '/public/media_variants.php';
+require $root . '/public/content_metrics_helper.php';
+$source = file_get_contents($root . '/public/api/get_posts.php');
+$start = strpos($source, '$result = array_map(function ($row) use ($isAdmin)');
+$end = $start === false ? false : strpos($source, '}, $rows);', $start);
+if ($end === false) throw new RuntimeException('Missing real Post list projection');
+$cases = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+$rows = array_map(static fn($case) => ['id' => 71, 'updated_at' => '2026-03-04 00:00:00'] + $case, $cases);
+$isAdmin = false;
+eval(substr($source, $start, $end + strlen('}, $rows);') - $start));
+echo json_encode(array_map(static fn($row, $payload) => [
+  'path' => buildCanonicalContentPath($row, $row['mode']),
+  'payload' => $payload,
+], $rows, $result), JSON_THROW_ON_ERROR);
+`,
+    root,
+  ],
+  { input: JSON.stringify(datePermalinkVectors), encoding: 'utf8' }
+);
+if (phpDatePermalinks.status !== 0 || phpDatePermalinks.stderr.trim()) {
+  throw new Error(phpDatePermalinks.stderr || phpDatePermalinks.stdout);
+}
+const phpDateRows = JSON.parse(phpDatePermalinks.stdout);
+for (const [domain, base] of [
+  ['https://example.test', '/'],
+  ['http://localhost/zangetsu', '/zangetsu/'],
+]) {
+  const runtime = makeRuntime(domain, base);
+  for (const [index, vector] of datePermalinkVectors.entries()) {
+    runtime.settings.permalinkStructure = vector.mode;
+    const { path: php, payload } = phpDateRows[index];
+    const selectedPost = {
+      ...payload,
+      title: 'Article',
+      slug: vector.slug,
+      category: 'News',
+    };
+    const { canonical } = runtime.render('', 'single-post', { selectedPost });
+    check(
+      'PHP/SPA creation date permalink parity: ' + domain + ':' + index,
+      php === vector.expected && canonical === domain + vector.expected,
+      { vector, php, canonical }
+    );
+  }
+}
+
 for (const [domain, base] of [
   ['https://example.test', '/'],
   ['http://localhost/zangetsu', '/zangetsu/'],
