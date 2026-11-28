@@ -1,6 +1,6 @@
 # VonCMS Features
 
-> This guide describes VonCMS v1.28.5. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.28.5 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
