@@ -1,6 +1,6 @@
 # Installation Guide
 
-> **VonCMS v1.28.5 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
+> **VonCMS v1.28.6 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
 
 PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. The dashboard recommendation does not block compatible PHP 8.2 sites. Use a supported, security-patched PHP build; CMS updates do not update PHP. See [PHP Runtime Baseline](SECURITY.md#php-runtime-baseline).
 
@@ -149,7 +149,7 @@ An external cron is optional when a site can remain completely idle around a sch
 
 For a subfolder install, include the subfolder in the URL, for example `https://example.com/news/api/cron_publish.php`. Some hosts place `curl` elsewhere, so use the path shown by the hosting provider if `/usr/bin/curl` is unavailable.
 
-Keep the key in the `X-Cron-Key` header. Query-string cron keys are not accepted because URLs are commonly stored in access logs. If you do not configure cPanel cron, leave `CRON_KEY` undefined and continue using VonCMS normally.
+Keep the key in the `X-Cron-Key` header. Query-string cron keys are not accepted because URLs are commonly stored in access logs. Use a long random secret; `0` cannot be used for unattended cron. If you do not configure cPanel cron, leave `CRON_KEY` undefined and continue using VonCMS normally.
 
 The endpoint contract and response fields are documented in [API Guide](API.md#scheduled-publishing-endpoint).
 
@@ -180,4 +180,4 @@ Or via FTP/File Manager: right-click the file → Permissions → set to `644`.
 
 ---
 
-_VonCMS v1.28.5 "The BluePrint"_
+_VonCMS v1.28.6 "The BluePrint"_

@@ -12,6 +12,20 @@ function updaterRollbackAssert(bool $condition, string $message): void
   }
 }
 
+if (($argv[1] ?? '') === '--logging-unavailable') {
+  $updater = new SystemUpdater();
+  (new ReflectionMethod(SystemUpdater::class, 'log'))->invoke($updater, 'QA progress retained');
+  $progress = (new ReflectionProperty(SystemUpdater::class, 'logMessages'))->getValue($updater);
+  updaterRollbackAssert(
+    !function_exists('error_log') &&
+      count($progress) === 1 &&
+      str_contains($progress[0], 'QA progress retained'),
+    'OTA progress failed when the hosting log function was disabled.',
+  );
+  echo 'ok';
+  exit();
+}
+
 function updaterRollbackRemove(string $path): void
 {
   if (is_file($path) || is_link($path)) {
@@ -40,6 +54,7 @@ function updaterRollbackWrite(string $path, string $contents): void
 }
 
 $basePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'voncms-updater-' . bin2hex(random_bytes(6));
+$previousErrorLog = (string) ini_get('error_log');
 
 try {
   // Even an explicitly false test flag must not enable fault configuration.
@@ -66,6 +81,8 @@ try {
   $sourcePath = $tempPath . '/extracted/VonCMS';
 
   updaterRollbackWrite($livePath . '/api/runtime.txt', 'old-api');
+  $legacyLog = $livePath . '/api/system/updater_debug.log';
+  updaterRollbackWrite($legacyLog, 'legacy-operator-log');
   updaterRollbackWrite($livePath . '/assets/runtime.txt', 'old-assets');
   updaterRollbackWrite($livePath . '/assets/index-retired.js', 'retired-asset');
   updaterRollbackWrite($livePath . '/docs/runtime.txt', 'old-docs');
@@ -84,6 +101,8 @@ try {
   updaterRollbackWrite($sourcePath . '/index.html', 'new-index');
   updaterRollbackWrite($sourcePath . '/metadata.json', '{"version":"9.9.9"}');
 
+  $errorLog = $basePath . '/host-php.log';
+  updaterRollbackAssert(ini_set('error_log', $errorLog) !== false, 'Cannot isolate PHP logging.');
   $updater = new SystemUpdater();
   $reflection = new ReflectionObject($updater);
   foreach (
@@ -91,13 +110,37 @@ try {
       'rootPath' => $livePath,
       'tempPath' => $tempPath,
       'backupPath' => $livePath . '/backups',
-      'logFile' => $basePath . '/updater.log',
     ]
     as $propertyName => $value
   ) {
     $property = $reflection->getProperty($propertyName);
     $property->setValue($updater, $value);
   }
+
+  $updater->checkPermissions();
+  $progress = $reflection->getProperty('logMessages')->getValue($updater);
+  updaterRollbackAssert(
+    is_file($errorLog) &&
+      str_contains((string) file_get_contents($errorLog), '[VonCMS OTA] Checking permissions...') &&
+      str_contains($progress[0], 'Checking permissions...') &&
+      file_get_contents($legacyLog) === 'legacy-operator-log',
+    'OTA diagnostics did not use the host PHP log, changed owner progress, or touched legacy logs.',
+  );
+
+  $logProcess = proc_open(
+    [PHP_BINARY, '-d', 'disable_functions=error_log', __FILE__, '--logging-unavailable'],
+    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    $logPipes,
+  );
+  updaterRollbackAssert(is_resource($logProcess), 'Could not run disabled log fixture.');
+  $logOutput = stream_get_contents($logPipes[1]);
+  $logError = stream_get_contents($logPipes[2]);
+  fclose($logPipes[1]);
+  fclose($logPipes[2]);
+  updaterRollbackAssert(
+    proc_close($logProcess) === 0 && $logOutput === 'ok' && $logError === '',
+    'Disabled host logging disrupted OTA progress: ' . $logError,
+  );
 
   $updater->configureTestFailures(afterActivations: 3);
   $swap = $reflection->getMethod('performSwap');
@@ -316,5 +359,6 @@ try {
 
   echo 'ok';
 } finally {
+  ini_set('error_log', $previousErrorLog);
   updaterRollbackRemove($basePath);
 }

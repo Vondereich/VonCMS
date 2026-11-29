@@ -39,9 +39,6 @@ class SystemUpdater
   /** @var string */
   private $backupPath;
 
-  /** @var string */
-  private $logFile;
-
   /** @var array<int, string> */
   private $logMessages = [];
 
@@ -90,7 +87,6 @@ class SystemUpdater
 
     $this->tempPath = $this->rootPath . '/temp_update';
     $this->backupPath = $this->rootPath . '/backups';
-    $this->logFile = __DIR__ . '/updater_debug.log'; // Local log file
 
     // Ensure paths exist
     if (!defined('VONCMS_UPDATER_TESTING') && !file_exists($this->backupPath)) {
@@ -120,7 +116,10 @@ class SystemUpdater
   {
     $entry = '[' . date('Y-m-d H:i:s') . '] ' . $msg;
     $this->logMessages[] = $entry;
-    @file_put_contents($this->logFile, $entry . PHP_EOL, FILE_APPEND);
+    // Use PHP's configured error log; never create a plaintext log beside the endpoint.
+    if (function_exists('error_log')) {
+      @error_log('[VonCMS OTA] ' . str_replace(["\r", "\n", "\0"], ' ', $msg));
+    }
   }
 
   /**

@@ -1,6 +1,6 @@
-# VonCMS User Manual v1.28.5
+# VonCMS User Manual v1.28.6
 
-This manual covers VonCMS v1.28.5 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+This manual covers VonCMS v1.28.6 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 ### Personal AI key
 
@@ -125,7 +125,7 @@ Apply actor ID, recorded role, action, target type or date filters, then use Pre
 
 New Media/purge records use a 90-day retention window. **Preview purge** shows the eligible count and cutoff; **Confirm purge** deletes at most 500 old rows and records a receipt. Cancel does nothing, and retrying the same confirmation does not delete another batch. Purged events cannot be restored here. Original Post/Page, Settings, Calendar and Security histories retain their existing owners and retention rules. No purge deletes posts, Pages, media files, users or credentials.
 
-For automatic bounded cleanup, configure the existing cron endpoint with a nonempty `CRON_KEY` and send it using `X-Cron-Key`; the manual Admin publish fallback does not clean Activity history. If cron is not configured, use the Primary Admin preview/confirm controls. Existing installations need **Database Repair** after updating. Audit storage failures do not block otherwise successful Media deletion, but missing events cannot be backfilled.
+For automatic bounded cleanup, configure the existing cron endpoint with a long random `CRON_KEY` and send it using `X-Cron-Key`. A key of `0` is not usable; manual Admin publishing does not clean Activity history. If cron is not configured, use the Primary Admin preview/confirm controls. Installations upgrading from before v1.28.4 need **Database Repair** to enable Activity Log. Audit storage failures do not block otherwise successful Media deletion, but missing events cannot be backfilled.
 
 ## Database backups and restores
 

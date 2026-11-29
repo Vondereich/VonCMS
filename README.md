@@ -8,9 +8,13 @@ VonCMS is a lightweight, self-hosted CMS built with PHP and React for publishers
 
 ## v1.28.x: The BluePrint
 
-**Package version: v1.28.5.** See the [changelog](CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+**Package version: v1.28.6 (in development).** See the [changelog](CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 **The BluePrint** is the v1.28.x series, following v1.27.x "OverDrive", whose maintenance line closed at v1.27.12. The BluePrint line focuses on clearer editorial workflows, safer content recovery, leaner public settings, and better staff tools while retaining VonCMS's PHP/MySQL hosting model.
+
+### v1.28.6 Maintenance
+
+OTA diagnostics now use the PHP error log while keeping updater progress in the admin panel. A `CRON_KEY` of `0` still permits only authenticated manual publishing and now returns a configuration warning to the admin. No new database repair or schema migration is required when upgrading from an up-to-date v1.28.5 installation.
 
 ### v1.28.5 Highlights
 
