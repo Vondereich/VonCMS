@@ -7,6 +7,8 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 - **OTA diagnostics**: Updater progress is still available to the Primary Admin. Server-side diagnostics use the configured PHP error log instead of creating a standalone log beside the API. Existing logs are not deleted.
 - **Cron configuration**: A `CRON_KEY` of `0` cannot authenticate automated requests. Authorized manual publishing still works without purging Activity history and now reports how to correct the configuration. Valid keys and the no-key fallback are unchanged.
 - **Gravatar compatibility**: New fallback lookups and owner-only comment projections use normalized SHA-256 identifiers and HTTPS. Avatar alternative text uses the display name instead of the lookup email. Older precomputed hashes remain readable without a data migration; custom avatar URLs, sizes and theme styling are unchanged.
+- **Comment validation**: Comments and replies outside the existing 10-5000-character limit show an error before appearing in the discussion, avoiding temporary pagination and footer shifts. All six themes use the same check; Unicode counting, valid submissions and server-side validation are preserved.
+- **Deleted author credit**: Deleting an account keeps its Posts and Pages with the author's last public name as text credit, without transferring ownership or linking to a removed profile. Existing content, publication status, URLs and edit dates are preserved. A role downgrade keeps the account and profile active.
 - **Dependency refresh**: Updates OpenRouter SDK to 1.5.145, Lucide React to 1.84.0 and Recharts to 3.11.3. The install-script policy and TypeScript compiler baseline are unchanged.
 
 ### [v1.28.5] - 2026-11-28

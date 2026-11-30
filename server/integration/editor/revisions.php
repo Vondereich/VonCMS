@@ -11,7 +11,7 @@ function actionEditorRevisionChecks(): void
       'CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,image_url TEXT,keywords TEXT,category TEXT,meta_description TEXT,author_id INTEGER,scheduled_at TEXT,published_at TEXT,created_at TEXT,updated_at TEXT,views INT DEFAULT 0)',
     );
     $db->exec(
-      'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
+      'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
     );
     $db->exec(
       'CREATE TABLE content_audit_logs(content_type TEXT,content_id INTEGER,action TEXT,actor_user_id INTEGER,actor_username TEXT,actor_role TEXT,summary TEXT,context_json TEXT)',

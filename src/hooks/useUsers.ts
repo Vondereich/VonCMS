@@ -9,6 +9,7 @@ import { vonFetch } from '../utils/api';
 import { getAuthHeader } from '../config/auth.config';
 import toast from 'react-hot-toast';
 import { getSavedProfileUpdates } from '../utils/profileUtils';
+import { invalidatePublicProfileCache } from './usePublicProfile';
 
 export function useUsers(
   currentUser: User | null = null,
@@ -118,6 +119,7 @@ export function useUsers(
         setUsers((prev) => [...prev, userToDelete]);
         return false;
       }
+      invalidatePublicProfileCache(userToDelete.username);
       toast.success('User deleted successfully.');
       return true;
     },

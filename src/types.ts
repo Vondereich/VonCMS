@@ -75,6 +75,7 @@ export interface Post {
     username: string;
     display_name?: string;
     avatar?: string;
+    hasProfile?: boolean;
   }; // Hybrid Contract
   author_id?: string | number | null;
   readTime?: string;
@@ -108,6 +109,7 @@ export interface Page {
     username: string;
     display_name?: string;
     avatar?: string;
+    hasProfile?: boolean;
     email?: string;
   }; // Hybrid Contract
   author_id?: string | number | null;

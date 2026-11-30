@@ -24,6 +24,10 @@ const useActivity = process.argv.includes('--activity');
 const useActivityLive = process.argv.includes('--activity-live');
 const useSvgLogo = process.argv.includes('--svg-logo');
 const useAvatars = process.argv.includes('--avatars');
+const useComments = process.argv.includes('--comments');
+const commentBrowser = useComments ? require('./integration/maintenance/comments.cjs') : null;
+const useAuthors = process.argv.includes('--authors');
+const authorBrowser = useAuthors ? require('./integration/users/authors.cjs') : null;
 const useAuthFeedback = process.argv.includes('--auth-feedback');
 const legacyAuthFeedback = useAuthFeedback && process.argv.includes('--legacy-auth-feedback');
 const useAuth = process.argv.includes('--auth') || useAuthFeedback;
@@ -1167,6 +1171,24 @@ async function main() {
         jsx: ts.JsxEmit.ReactJSX,
       },
     }).outputText;
+  if (useComments)
+    fixture = ts.transpileModule(commentBrowser.fixture, {
+      fileName: 'comments-fixture.tsx',
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
+  if (useAuthors)
+    fixture = ts.transpileModule(authorBrowser.fixture, {
+      fileName: 'authors-fixture.tsx',
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
   if (useMaintenanceUi)
     fixture = ts.transpileModule(require('./integration/maintenance/browser.cjs').fixture, {
       fileName: 'maintenance-fixture.tsx',
@@ -1611,9 +1633,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       if (message.method === 'Fetch.requestPaused') {
         const requestUrl = message.params.request.url;
-        if (useAvatars) {
+        if (useAvatars || useComments || useAuthors) {
           if (/\/api(?:\/|$)/.test(new URL(requestUrl).pathname)) {
-            errors.push('Avatar-only fixture attempted an API request');
+            errors.push('Isolated fixture attempted an API request');
             void send(
               'Fetch.failRequest',
               {
@@ -1624,9 +1646,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             );
             return;
           }
-          const response = require('./integration/maintenance/avatar-browser.cjs').responseFor(
-            requestUrl
-          );
+          const response = (
+            authorBrowser ||
+            commentBrowser ||
+            require('./integration/maintenance/avatar-browser.cjs')
+          ).responseFor(requestUrl);
           if (response) {
             avatarRequests.push(requestUrl);
             void send(
@@ -1828,8 +1852,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       });
       return;
     }
-    if (useAvatars) {
-      await require('./integration/maintenance/avatar-browser.cjs').verify({
+    if (useAvatars || useComments || useAuthors) {
+      await (
+        authorBrowser ||
+        commentBrowser ||
+        require('./integration/maintenance/avatar-browser.cjs')
+      ).verify({
         send,
         evaluate,
         evaluateFunction,

@@ -39,6 +39,8 @@ import {
   VonSEO,
   ContentRenderer,
   VpComments,
+  getContentAuthorUsername,
+  AuthorLink,
   VpSidebarWidget,
   StickySidebar,
   VonNewsletter,
@@ -1282,11 +1284,12 @@ const HomeView: React.FC<{
                         {decodeEntities(post.excerpt)}
                       </p>
                       <div className="mt-auto pt-6 border-t border-neutral-50 dark:border-neutral-800 flex items-center gap-3">
-                        <a
-                          href={getPublicProfileHref(post.author_data?.username || post.author)}
+                        <AuthorLink
+                          author={post}
+                          href={getPublicProfileHref(getContentAuthorUsername(post))}
                           onClick={(event) =>
                             handleCrawlableLinkClick(event, () =>
-                              onViewProfile(post.author_data?.username || post.author)
+                              onViewProfile(getContentAuthorUsername(post))
                             )
                           }
                           aria-label={`View ${post.author}'s profile`}
@@ -1295,31 +1298,30 @@ const HomeView: React.FC<{
                           <UserAvatar
                             name={post.author}
                             email={
-                              allUsers.find(
-                                (u) => u.username === (post.author_data?.username || post.author)
-                              )?.email
+                              allUsers.find((u) => u.username === getContentAuthorUsername(post))
+                                ?.email
                             }
                             url={
                               post.author_data?.avatar ||
-                              allUsers.find(
-                                (u) => u.username === (post.author_data?.username || post.author)
-                              )?.avatar
+                              allUsers.find((u) => u.username === getContentAuthorUsername(post))
+                                ?.avatar
                             }
                             size="w-8 h-8"
                           />
-                        </a>
+                        </AuthorLink>
                         <div className="text-xs">
-                          <a
-                            href={getPublicProfileHref(post.author_data?.username || post.author)}
+                          <AuthorLink
+                            author={post}
+                            href={getPublicProfileHref(getContentAuthorUsername(post))}
                             className="font-bold text-neutral-900 dark:text-white block hover:text-primary-600 transition-colors"
                             onClick={(event) =>
                               handleCrawlableLinkClick(event, () =>
-                                onViewProfile(post.author_data?.username || post.author)
+                                onViewProfile(getContentAuthorUsername(post))
                               )
                             }
                           >
                             {post.author}
-                          </a>
+                          </AuthorLink>
                           <span className="text-neutral-400">
                             {formatDate(
                               getPostPublishTimestamp(post),
@@ -1446,7 +1448,7 @@ const SinglePostView: React.FC<{
     textSecondary: isDarkMode ? '#9CA3AF' : '#64748b',
   });
 
-  const authorUsername = post.author_data?.username || post.author;
+  const authorUsername = getContentAuthorUsername(post);
   const authorEmail = allUsers.find((u) => u.username === authorUsername)?.email;
   const authorAvatar =
     post.author_data?.avatar || allUsers.find((u) => u.username === authorUsername)?.avatar;
@@ -1489,7 +1491,8 @@ const SinglePostView: React.FC<{
           </h1>
           <div className="flex flex-col sm:flex-row items:center justify-center lg:justify-start gap-6 pt-8 border-t border-neutral-100 dark:border-neutral-800">
             <div className="flex items-center gap-4">
-              <a
+              <AuthorLink
+                author={post}
                 href={getPublicProfileHref(authorUsername)}
                 onClick={(event) =>
                   handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
@@ -1503,9 +1506,10 @@ const SinglePostView: React.FC<{
                   size="w-12 h-12"
                   className="cursor-pointer hover:opacity-80 shadow-md border-2 border-white dark:border-neutral-800"
                 />
-              </a>
+              </AuthorLink>
               <div className="text-left">
-                <a
+                <AuthorLink
+                  author={post}
                   href={getPublicProfileHref(authorUsername)}
                   className="font-bold text-neutral-900 dark:text-white cursor-pointer hover:text-primary-600 transition-colors"
                   onClick={(event) =>
@@ -1513,7 +1517,7 @@ const SinglePostView: React.FC<{
                   }
                 >
                   {post.author}
-                </a>
+                </AuthorLink>
                 <p className="text-xs text-neutral-500 uppercase tracking-wide">Main Author</p>
               </div>
             </div>

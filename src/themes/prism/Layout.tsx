@@ -44,6 +44,7 @@ import {
   VonSEO,
   ContentRenderer,
   VpComments,
+  getContentAuthorUsername,
   VonNewsletter,
   ShareButtons,
   LoadMoreButton,
@@ -821,15 +822,13 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                                   name={post.author}
                                   email={
                                     allUsers.find(
-                                      (u) =>
-                                        u.username === (post.author_data?.username || post.author)
+                                      (u) => u.username === getContentAuthorUsername(post)
                                     )?.email
                                   }
                                   url={
                                     post.author_data?.avatar ||
                                     allUsers.find(
-                                      (u) =>
-                                        u.username === (post.author_data?.username || post.author)
+                                      (u) => u.username === getContentAuthorUsername(post)
                                     )?.avatar
                                   }
                                   size="w-6 h-6"
@@ -936,17 +935,13 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                         name={selectedPost.author}
                         email={
                           allUsers.find(
-                            (u) =>
-                              u.username ===
-                              (selectedPost.author_data?.username || selectedPost.author)
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
                           )?.email
                         }
                         url={
                           selectedPost.author_data?.avatar ||
                           allUsers.find(
-                            (u) =>
-                              u.username ===
-                              (selectedPost.author_data?.username || selectedPost.author)
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
                           )?.avatar
                         }
                         size="w-10 h-10"

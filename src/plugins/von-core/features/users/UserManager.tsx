@@ -975,7 +975,8 @@ const UserManagerView: React.FC<
               <strong className="text-slate-800 dark:text-white">
                 {deleteConfirmUser.username}
               </strong>
-              ? This action cannot be undone.
+              ? This action cannot be undone. Posts and pages are kept with this user's author
+              credit, without a profile link.
             </p>
             <div className="flex flex-col-reverse justify-center gap-3 sm:flex-row">
               <button

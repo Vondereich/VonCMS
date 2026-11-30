@@ -11,6 +11,8 @@ import {
   VonSEO,
   ContentRenderer,
   VpComments,
+  getContentAuthorUsername,
+  AuthorLink,
   VpSidebarWidget,
   StickySidebar,
   VonNewsletter,
@@ -1168,14 +1170,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                     className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
                     style={{ color: colors.textSecondary, borderColor: colors.border }}
                   >
-                    <a
-                      href={getPublicProfileHref(
-                        selectedPost.author_data?.username || selectedPost.author
-                      )}
+                    <AuthorLink
+                      author={selectedPost}
+                      href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
                       className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
                       onClick={(event) =>
                         handleCrawlableLinkClick(event, () =>
-                          onViewProfile(selectedPost.author_data?.username || selectedPost.author)
+                          onViewProfile(getContentAuthorUsername(selectedPost))
                         )
                       }
                     >
@@ -1183,17 +1184,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                         name={selectedPost.author}
                         email={
                           allUsers.find(
-                            (u) =>
-                              u.username ===
-                              (selectedPost.author_data?.username || selectedPost.author)
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
                           )?.email
                         }
                         url={
                           selectedPost.author_data?.avatar ||
                           allUsers.find(
-                            (u) =>
-                              u.username ===
-                              (selectedPost.author_data?.username || selectedPost.author)
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
                           )?.avatar
                         }
                         size="w-12 h-12"
@@ -1218,7 +1215,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                           </span>
                         </div>
                       </div>
-                    </a>
+                    </AuthorLink>
                   </div>
                 </header>
 
@@ -1699,17 +1696,11 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                 onClick={onPostClick}
                 onCategoryClick={onCategoryClick}
                 authorEmail={
-                  allUsers.find(
-                    (u) =>
-                      u.username === (heroArticle?.author_data?.username || heroArticle?.author)
-                  )?.email
+                  allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.email
                 }
                 authorAvatar={
                   heroArticle?.author_data?.avatar ||
-                  allUsers.find(
-                    (u) =>
-                      u.username === (heroArticle?.author_data?.username || heroArticle?.author)
-                  )?.avatar
+                  allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.avatar
                 }
               />
             </div>
@@ -1737,15 +1728,11 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                     onClick={onPostClick}
                     onCategoryClick={onCategoryClick}
                     authorEmail={
-                      allUsers.find(
-                        (u) => u.username === (article.author_data?.username || article.author)
-                      )?.email
+                      allUsers.find((u) => u.username === getContentAuthorUsername(article))?.email
                     }
                     authorAvatar={
                       article.author_data?.avatar ||
-                      allUsers.find(
-                        (u) => u.username === (article.author_data?.username || article.author)
-                      )?.avatar
+                      allUsers.find((u) => u.username === getContentAuthorUsername(article))?.avatar
                     }
                   />
                 ))}
@@ -1771,15 +1758,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                         onClick={onPostClick}
                         onCategoryClick={onCategoryClick}
                         authorEmail={
-                          allUsers.find(
-                            (u) => u.username === (article.author_data?.username || article.author)
-                          )?.email
+                          allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                            ?.email
                         }
                         authorAvatar={
                           article.author_data?.avatar ||
-                          allUsers.find(
-                            (u) => u.username === (article.author_data?.username || article.author)
-                          )?.avatar
+                          allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                            ?.avatar
                         }
                       />
                       {/* IN-FEED AD INJECTION - Every 6 posts */}

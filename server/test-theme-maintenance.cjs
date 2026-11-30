@@ -175,6 +175,8 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
 
 const apiErrorHelpers = load('src/utils/api.ts', React, { './security': { getCsrfToken: noop } });
 helpers.getErrorMessage = apiErrorHelpers.getErrorMessage;
+shared.AuthorLink = load('src/themes/shared/components/AuthorLink.tsx').default;
+shared.getContentAuthorUsername = load('src/utils/profileUtils.ts').getContentAuthorUsername;
 helpers.getSavedProfileUpdates = load('src/utils/profileUtils.ts').getSavedProfileUpdates;
 helpers.redirectAfterProfilePasswordChange = load(
   'src/utils/profileUtils.ts'
@@ -5513,7 +5515,28 @@ const checkMaintenanceCorrections = () =>
     renderToStaticMarkup,
   });
 
-if (process.argv.includes('--avatars')) {
+if (process.argv.includes('--authors')) {
+  require('./integration/users/authors.cjs')
+    .runtime({
+      load,
+      React,
+      shared,
+      base,
+      posts,
+      renderToStaticMarkup,
+    })
+    .catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+} else if (process.argv.includes('--comments')) {
+  require('./integration/maintenance/comments.cjs')
+    .runtime({ load, React })
+    .catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+} else if (process.argv.includes('--avatars')) {
   checkAvatarState().catch((error) => {
     console.error(error);
     process.exitCode = 1;
@@ -5557,6 +5580,17 @@ if (process.argv.includes('--avatars')) {
     .then(checkNewsletterSaveResult)
     .then(checkAvatarState)
     .then(checkDiscussionPostLinks)
+    .then(() => require('./integration/maintenance/comments.cjs').runtime({ load, React }))
+    .then(() =>
+      require('./integration/users/authors.cjs').runtime({
+        load,
+        React,
+        shared,
+        base,
+        posts,
+        renderToStaticMarkup,
+      })
+    )
     .then(checkMaintenanceCorrections)
     .then(() => {
       console.log(

@@ -917,8 +917,11 @@ if (!function_exists('voncms_apply_content_schema')) {
       $schemaData['author'] = [
         '@type' => 'Person',
         'name' => html_entity_decode($schemaAuthor, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
-        'url' => $domainUrl . '/profile/' . rawurlencode($schemaAuthorUsername),
       ];
+      if (($content['author_has_profile'] ?? true) && $schemaAuthorUsername !== '') {
+        $schemaData['author']['url'] =
+          $domainUrl . '/profile/' . rawurlencode($schemaAuthorUsername);
+      }
     }
 
     if ($contentType === 'post') {

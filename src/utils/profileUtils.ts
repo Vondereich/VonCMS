@@ -1,5 +1,13 @@
-import { User } from '../types';
+import { User, type Post } from '../types';
 import { BASE_PATH } from '../config/site.config';
+
+/** A historical credit is not a username belonging to a later account. */
+export const getContentAuthorUsername = (
+  content: Pick<Post, 'author' | 'author_data'> | null | undefined
+): string =>
+  content?.author_data?.hasProfile === false
+    ? ''
+    : content?.author_data?.username || content?.author || '';
 
 /** Password changes revoke the native session; never leave a successful form looking logged in. */
 export const redirectAfterProfilePasswordChange = (newPassword?: string): boolean => {

@@ -116,7 +116,7 @@ try {
   $contentSql =
     DataBoundary::inputText($_GET['view'] ?? '') === 'menu' ? "'' AS content" : 'p.content';
   $stmt = $pdo->prepare(
-    "SELECT p.id, p.title, p.slug, {$contentSql}, p.excerpt, p.status, p.keywords, p.meta_description, p.author_id, p.created_at, p.updated_at, {$publishedAtSql}, $authorNameSql as author_name, u.username as author_username, $authorDisplayNameSql as author_display_name
+    "SELECT p.id, p.title, p.slug, {$contentSql}, p.excerpt, p.status, p.keywords, p.meta_description, p.author, p.author_id, p.created_at, p.updated_at, {$publishedAtSql}, $authorNameSql as author_name, u.username as author_username, $authorDisplayNameSql as author_display_name
      FROM pages p
      LEFT JOIN users u ON p.author_id = u.id
      $statusClause
@@ -135,6 +135,7 @@ try {
   $includeRevision = $isAdmin && (isset($params[':id']) || isset($params[':slug']));
   $includeRevision = $includeRevision && DataBoundary::inputText($_GET['view'] ?? '') !== 'menu';
   $result = array_map(function ($page) use ($isAdmin, $includeRevision) {
+    $page = ResponseHelper::normalizeContentAuthor($page);
     $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', DataBoundary::serverString('HTTP_HOST', ''));
     $publicPage = [
       'id' => (string) $page['id'],
@@ -155,6 +156,7 @@ try {
       'author_data' => [
         'username' => $page['author_username'] ?? ($page['author_name'] ?? ''),
         'display_name' => $page['author_display_name'] ?? '',
+        'hasProfile' => $page['author_has_profile'],
       ],
       'author_id' => $isAdmin && isset($page['author_id']) ? (string) $page['author_id'] : null,
     ];

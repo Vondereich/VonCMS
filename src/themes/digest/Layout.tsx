@@ -44,6 +44,8 @@ import {
   VonSEO,
   ContentRenderer,
   VpComments,
+  getContentAuthorUsername,
+  AuthorLink,
   VpSidebarWidget,
   StickySidebar,
   VonNewsletter,
@@ -1670,7 +1672,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
 
   // ===== SINGLE POST VIEW =====
   if (currentView === 'single-post' && selectedPost) {
-    const authorUsername = selectedPost.author_data?.username || selectedPost.author;
+    const authorUsername = getContentAuthorUsername(selectedPost);
     const authorUser = allUsers.find((u) => u.username === authorUsername);
     const authorAvatar = selectedPost.author_data?.avatar || authorUser?.avatar;
     const authorEmail = authorUser?.email;
@@ -1731,7 +1733,8 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                     style={{ borderColor: colors.border }}
                   >
                     {/* Author & Date */}
-                    <a
+                    <AuthorLink
+                      author={selectedPost}
                       href={getPublicProfileHref(authorUsername)}
                       className="flex items-center gap-3 cursor-pointer hover:opacity-80"
                       onClick={(event) =>
@@ -1767,7 +1770,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                           </span>
                         </div>
                       </div>
-                    </a>
+                    </AuthorLink>
                   </div>
                 </header>
 
@@ -2153,15 +2156,11 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             onClick={onPostClick}
             onCategoryClick={onCategoryClick}
             authorEmail={
-              allUsers.find(
-                (u) => u.username === (heroArticle.author_data?.username || heroArticle.author)
-              )?.email
+              allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.email
             }
             authorAvatar={
               heroArticle.author_data?.avatar ||
-              allUsers.find(
-                (u) => u.username === (heroArticle.author_data?.username || heroArticle.author)
-              )?.avatar
+              allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.avatar
             }
           />
         )}
@@ -2193,13 +2192,11 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                         : 'gridTwoSm'
                   }
                   authorEmail={
-                    allUsers.find((u) => u.username === (post.author_data?.username || post.author))
-                      ?.email
+                    allUsers.find((u) => u.username === getContentAuthorUsername(post))?.email
                   }
                   authorAvatar={
                     post.author_data?.avatar ||
-                    allUsers.find((u) => u.username === (post.author_data?.username || post.author))
-                      ?.avatar
+                    allUsers.find((u) => u.username === getContentAuthorUsername(post))?.avatar
                   }
                 />
                 {/* In-Feed Ad - Dynamic: Grid 2/3 -> every 6, Grid 4 -> every 8 */}
