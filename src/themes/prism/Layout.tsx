@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import { Post } from '../../types';
 import {
   X,
@@ -108,7 +108,12 @@ const CyberAvatar: React.FC<{ url?: string; name: string; email?: string; size?:
           alt={name}
           className="w-full h-full object-cover"
           fallback={
-            <Gravatar email={email || name} size={100} className="w-full h-full object-cover" />
+            <Gravatar
+              email={email || name}
+              alt={name}
+              size={100}
+              className="w-full h-full object-cover"
+            />
           }
         />
       </div>

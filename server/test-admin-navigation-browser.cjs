@@ -23,6 +23,7 @@ const useToastLong = process.argv.includes('--toast-long');
 const useActivity = process.argv.includes('--activity');
 const useActivityLive = process.argv.includes('--activity-live');
 const useSvgLogo = process.argv.includes('--svg-logo');
+const useAvatars = process.argv.includes('--avatars');
 const useAuthFeedback = process.argv.includes('--auth-feedback');
 const legacyAuthFeedback = useAuthFeedback && process.argv.includes('--legacy-auth-feedback');
 const useAuth = process.argv.includes('--auth') || useAuthFeedback;
@@ -78,6 +79,7 @@ async function main() {
   let calendarDateProjection = null;
   let publicSettingsFixture = null;
   let prismBootShells = null;
+  const avatarRequests = [];
   const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
   const authModalWrapperClass = useAuth
     ? fs
@@ -1156,6 +1158,15 @@ async function main() {
       },
     }).outputText;
   if (useSvgLogo) fixture = require('./integration/media/svg-browser.cjs').fixture;
+  if (useAvatars)
+    fixture = ts.transpileModule(require('./integration/maintenance/avatar-browser.cjs').fixture, {
+      fileName: 'avatar-fixture.tsx',
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
   if (useMaintenanceUi)
     fixture = ts.transpileModule(require('./integration/maintenance/browser.cjs').fixture, {
       fileName: 'maintenance-fixture.tsx',
@@ -1600,6 +1611,32 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       if (message.method === 'Fetch.requestPaused') {
         const requestUrl = message.params.request.url;
+        if (useAvatars) {
+          if (/\/api(?:\/|$)/.test(new URL(requestUrl).pathname)) {
+            errors.push('Avatar-only fixture attempted an API request');
+            void send(
+              'Fetch.failRequest',
+              {
+                requestId: message.params.requestId,
+                errorReason: 'BlockedByClient',
+              },
+              message.sessionId
+            );
+            return;
+          }
+          const response = require('./integration/maintenance/avatar-browser.cjs').responseFor(
+            requestUrl
+          );
+          if (response) {
+            avatarRequests.push(requestUrl);
+            void send(
+              'Fetch.fulfillRequest',
+              { requestId: message.params.requestId, ...response },
+              message.sessionId
+            );
+            return;
+          }
+        }
         const isLocal =
           requestUrl.startsWith('http://127.0.0.1:') ||
           requestUrl.startsWith('data:') ||
@@ -1788,6 +1825,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         metrics,
         port,
         errors,
+      });
+      return;
+    }
+    if (useAvatars) {
+      await require('./integration/maintenance/avatar-browser.cjs').verify({
+        send,
+        evaluate,
+        evaluateFunction,
+        wait,
+        metrics,
+        port,
+        errors,
+        requests: avatarRequests,
       });
       return;
     }

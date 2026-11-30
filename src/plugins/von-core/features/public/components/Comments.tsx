@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../../../../components/Gravatar';
 import { SafeImage } from '../../../../../components/SafeImage';
 import toast from 'react-hot-toast';
 import { Comment, User, SiteSettings } from '../../../../../types';
@@ -28,6 +28,7 @@ const UserAvatar: React.FC<{
         fallback={
           <Gravatar
             email={email || name}
+            alt={name}
             md5={md5}
             size={100}
             className="w-full h-full object-cover"
@@ -261,7 +262,7 @@ export const VpComments: React.FC<CommentsProps> = ({
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 placeholder="Write your thoughts..."
-                className={`w-full p-6 border-none focus:ring-0 min-h-[140px] resize-none shadow-xs text-lg placeholder:font-light ${themeColors ? '' : 'bg-white dark:bg-slate-800 dark:text-white'}`}
+                className={`w-full p-6 border-none focus:ring-0 min-h-35 resize-none shadow-xs text-lg placeholder:font-light ${themeColors ? '' : 'bg-white dark:bg-slate-800 dark:text-white'}`}
                 style={{
                   borderRadius: settings.theme.borderRadius,
                   ...(themeColors

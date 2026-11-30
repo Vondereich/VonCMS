@@ -1,6 +1,6 @@
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useCallback, useRef } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import toast from 'react-hot-toast';
 import { Post, Page, User, Comment, SiteSettings } from '../../types';
 import type { ProfileUpdatePayload } from '../../hooks/useProfileEditor';
@@ -254,6 +254,7 @@ const CorporateProfile: React.FC<{
                 <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-white dark:border-neutral-800 shadow-lg bg-slate-200">
                   <Gravatar
                     email={displayUser.email || displayUser.username}
+                    alt={displayUser.display_name || displayUser.username}
                     size={200}
                     className="w-full h-full object-cover"
                     default="identicon"

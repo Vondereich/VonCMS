@@ -117,7 +117,8 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     if (name === 'react/jsx-runtime') return require(name);
     if (name === 'react-hot-toast')
       return { __esModule: true, default: { success: noop, error: noop } };
-    if (name === 'react-gravatar') return { __esModule: true, default: Blank };
+    if (name === 'react-gravatar' || name.endsWith('/Gravatar'))
+      return { __esModule: true, default: Blank };
     if (name === 'lucide-react') return new Proxy({}, { get: () => Blank });
     if (name.endsWith('/shared')) return new Proxy(shared, { get: (o, key) => o[key] ?? Blank });
     if (/settingsDraft(?:\.ts)?$/.test(name)) return load('src/utils/settingsDraft.ts');
@@ -3395,6 +3396,120 @@ function checkDiscussionPostLinks() {
 }
 
 async function checkAvatarState() {
+  const { createHash } = require('node:crypto');
+  const Gravatar = load('src/components/Gravatar.tsx', React, {
+    'react-gravatar': { __esModule: true, default: require('react-gravatar') },
+    '@noble/hashes/sha2.js': require('@noble/hashes/sha2.js'),
+    '@noble/hashes/utils.js': require('@noble/hashes/utils.js'),
+  }).default;
+  const avatarMarkup = (props) => renderToStaticMarkup(React.createElement(Gravatar, props));
+  const commentHashExpression = read('public/api/get_comments.php').match(/\$emailHash = (.+);/)[1];
+  const php = findPhpBinary();
+  assert.ok(php, 'NOT_RUN Comment avatar hash: set PHP_BIN to a supported 64-bit PHP runtime.');
+  const commentHashProbe = spawnSync(
+    php,
+    [
+      '-r',
+      [
+        'define("VONCMS_CORE_LOADED",true);require $argv[1];',
+        '$email=" User@Example.com ";',
+        '$emailHash=' + commentHashExpression + ';',
+        '$payload=["emailHash"=>$emailHash,"dbId"=>1,"userId"=>2,"status"=>"approved","username"=>"QA Reader","content"=>"Body"];',
+        'echo json_encode(["hash"=>$emailHash,"owner"=>ResponseHelper::shapeCommentPayload($payload,true,true),"staff"=>ResponseHelper::shapeCommentPayload($payload,true,false),"guest"=>ResponseHelper::shapeCommentPayload($payload,false,false)]);',
+      ].join('\n'),
+      path.join(root, 'public/core/ResponseHelper.php'),
+    ],
+    { encoding: 'utf8' }
+  );
+  assert.equal(commentHashProbe.status, 0, commentHashProbe.stderr);
+  assert.equal(commentHashProbe.stderr.trim(), '');
+  const commentHashResult = JSON.parse(commentHashProbe.stdout);
+  const expectedCommentHash = createHash('sha256').update('user@example.com').digest('hex');
+  assert.equal(commentHashResult.hash, expectedCommentHash);
+  assert.equal(commentHashResult.owner.emailHash, expectedCommentHash);
+  assert.equal(Object.hasOwn(commentHashResult.staff, 'emailHash'), false);
+  assert.equal(commentHashResult.staff.hasEmail, true);
+  for (const field of ['emailHash', 'dbId', 'userId', 'status'])
+    assert.equal(Object.hasOwn(commentHashResult.guest, field), false);
+  assert.equal(
+    new URL(
+      avatarMarkup({ md5: commentHashResult.hash })
+        .match(/\bsrc="([^"]+)"/)[1]
+        .replaceAll('&amp;', '&')
+    ).pathname,
+    '/avatar/' + expectedCommentHash
+  );
+  console.log(
+    'PASS Comment Avatar Hash: actual controller hash expression and real PHP payload guards retain owner-only disclosure; no endpoint, database or installed session.'
+  );
+  const avatarSource = (html) =>
+    new URL(html.match(/\bsrc="([^"]+)"/)[1].replaceAll('&amp;', '&'), 'http://fixture.invalid');
+  let gravatarCases = 0;
+  for (const email of [' User@Example.com ', 'ÜSÉR@example.com', '', 'QA Reader']) {
+    const expected = createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+    for (const size of [28, 32, 80, 100, 120, 200]) {
+      const html = avatarMarkup({
+        email,
+        size,
+        default: 'identicon',
+        alt: 'QA Reader',
+        className: 'w-8 h-8 rounded-full object-cover',
+      });
+      const url = avatarSource(html);
+      assert.equal(url.origin, 'https://www.gravatar.com');
+      assert.equal(url.pathname, '/avatar/' + expected);
+      assert.equal(url.searchParams.get('s'), String(size));
+      assert.equal(url.searchParams.get('d'), 'identicon');
+      assert.equal(url.searchParams.get('r'), 'g');
+      assert.ok(html.includes('s=' + size * 2 + ' 2x'));
+      assert.ok(html.includes('alt="QA Reader"'));
+      assert.ok(html.includes('height="' + size + '" width="' + size + '"'));
+      assert.ok(html.includes('rounded-full object-cover'));
+      if (email.includes('@')) assert.ok(!html.includes(email.trim().toLowerCase()));
+      gravatarCases++;
+    }
+  }
+  for (const hash of ['a'.repeat(32), 'b'.repeat(64)]) {
+    const html = avatarMarkup({ email: 'different@example.com', md5: hash.toUpperCase() });
+    assert.equal(avatarSource(html).pathname, '/avatar/' + hash);
+    assert.ok(html.includes('alt="User avatar"') && !html.includes('different@example.com'));
+    gravatarCases++;
+  }
+  const invalidHash = avatarMarkup({
+    email: 'user@example.com',
+    md5: '../wrong?injected=true',
+    protocol: 'http://',
+    src: 'http://wrong.invalid/',
+  });
+  assert.equal(
+    avatarSource(invalidHash).href,
+    'https://www.gravatar.com/avatar/' +
+      createHash('sha256').update('user@example.com').digest('hex') +
+      '?d=retro&r=g&s=50'
+  );
+  const originalGravatar = require('react-gravatar');
+  for (const email of [null, [], {}, 42]) {
+    assert.equal(
+      avatarSource(avatarMarkup({ email })).pathname,
+      '/avatar/' + createHash('sha256').update('').digest('hex'),
+      'Malformed identity must not crash the avatar renderer'
+    );
+  }
+  const originalHtml = renderToStaticMarkup(
+    React.createElement(originalGravatar, { email: 'user@example.com', size: 32 })
+  );
+  assert.notEqual(
+    avatarSource(originalHtml).pathname,
+    avatarSource(avatarMarkup({ email: 'user@example.com', size: 32 })).pathname,
+    'The legacy renderer must fail the new SHA-256 contract'
+  );
+  assert.ok(originalHtml.includes('alt="Gravatar for user@example.com"'));
+  assert.ok(!avatarMarkup({ email: 'user@example.com' }).includes('user@example.com'));
+  console.log(
+    'PASS Gravatar Runtime: ' +
+      gravatarCases +
+      ' lookup/size cases, UTF-8 normalization, forced HTTPS, non-email alt, Retina URLs, legacy hash compatibility and old-renderer counterexample.'
+  );
   const profileUtils = load('src/utils/profileUtils.ts');
   for (const basePath of ['/', '/zangetsu/']) {
     const redirects = [];
@@ -3505,6 +3620,36 @@ async function checkAvatarState() {
     assert.equal(drawImage().props.children, 'Gravatar fallback');
     src = '';
     assert.equal(drawImage().props.children, 'Gravatar fallback');
+
+    const fallbackState = harness();
+    const FallbackImage = load('src/components/SafeImage.tsx', fallbackState.hooks, {
+      '../utils/siteUtils': utils,
+    }).SafeImage;
+    let avatarUrl = 'https://avatar.example.invalid/custom.png';
+    const drawFallback = () =>
+      fallbackState.draw(() =>
+        FallbackImage({
+          src: avatarUrl,
+          alt: 'QA Reader',
+          fallback: React.createElement(Gravatar, {
+            email: 'user@example.com',
+            alt: 'QA Reader',
+            default: 'identicon',
+          }),
+        })
+      );
+    assert.equal(avatarSource(renderToStaticMarkup(drawFallback())).href, avatarUrl);
+    drawFallback().props.onError({});
+    assert.equal(avatarSource(renderToStaticMarkup(drawFallback())).hostname, 'www.gravatar.com');
+    for (const invalid of ['', 'javascript:bad()', 'data:text/html,bad', '//wrong.invalid/a.png']) {
+      avatarUrl = invalid;
+      assert.equal(avatarSource(renderToStaticMarkup(drawFallback())).hostname, 'www.gravatar.com');
+    }
+    avatarUrl = 'uploads/recovered.webp';
+    assert.equal(
+      avatarSource(renderToStaticMarkup(drawFallback())).pathname,
+      base + 'uploads/recovered.webp'
+    );
   }
   for (const file of [
     'src/components/layouts/AdminLayout.tsx',
@@ -3513,6 +3658,14 @@ async function checkAvatarState() {
     'src/plugins/von-core/features/public/components/Comments.tsx',
     'src/themes/corporate-pro/Layout.tsx',
     'src/themes/portfolio/Layout.tsx',
+    'src/themes/default/Layout.tsx',
+    'src/themes/digest/Layout.tsx',
+    'src/themes/prism/Layout.tsx',
+    'src/themes/prism/components/PrismProfile.tsx',
+    'src/themes/techpress/Layout.tsx',
+    'src/themes/techpress/Profile.tsx',
+    'src/plugins/von-core/features/users/UserProfile.tsx',
+    'src/plugins/von-core/features/public/components/Sidebar.tsx',
   ]) {
     const source = ts.createSourceFile(
       file,
@@ -3523,7 +3676,14 @@ async function checkAvatarState() {
     );
     let sharedSinks = 0;
     const visit = (node) => {
+      if (ts.isImportDeclaration(node) && node.moduleSpecifier.text === 'react-gravatar')
+        assert.fail(file + ' bypassed the shared Gravatar contract');
       if (ts.isJsxSelfClosingElement(node)) {
+        if (node.tagName.getText(source) === 'Gravatar') {
+          const alt = node.attributes.properties.find((p) => p.name?.text === 'alt');
+          assert.ok(alt, file + ' omitted its non-email avatar label');
+          assert.ok(!/\bemail\b/.test(alt.getText(source)), file + ' used email as alt');
+        }
         const src = node.attributes.properties.find((p) => p.name?.text === 'src');
         if (src && /avatar|\burl\b/i.test(src.getText(source))) {
           assert.equal(
@@ -5353,7 +5513,12 @@ const checkMaintenanceCorrections = () =>
     renderToStaticMarkup,
   });
 
-if (process.argv.includes('--home-menu')) {
+if (process.argv.includes('--avatars')) {
+  checkAvatarState().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+} else if (process.argv.includes('--home-menu')) {
   checkHomeMenuTargets();
 } else if (process.argv.includes('--maintenance-qc')) {
   checkMaintenanceCorrections().catch((error) => {

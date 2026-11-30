@@ -32,6 +32,7 @@
     "test:smoke": "node server/test-integration.cjs"
   },
   "dependencies": {
+    "@noble/hashes": "^2.4.0",
     "@openrouter/sdk": "^1.5.145",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",

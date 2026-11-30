@@ -1,6 +1,6 @@
 import { hasPasswordSpecialCharacter } from '../../../utils/security';
 import React from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../../components/Gravatar';
 import toast from 'react-hot-toast';
 import { User, Post, Comment, SiteSettings } from '../../../types';
 import type { ProfileUpdatePayload } from '../../../hooks/useProfileEditor';
@@ -396,6 +396,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                   fallback={
                     <Gravatar
                       email={displayUser.email || displayUser.username}
+                      alt={displayUser.display_name || displayUser.username}
                       size={200}
                       className="w-full h-full rounded-full object-cover bg-black relative z-10"
                       default="identicon"

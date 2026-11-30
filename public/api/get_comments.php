@@ -156,7 +156,7 @@ try {
     $id = (string) $c['id'];
     // Only a linked account's current avatar is eligible; legacy guest URLs are not emitted.
     $email = $isStaff && isset($c['user_email']) ? $c['user_email'] : '';
-    $emailHash = $email ? md5(strtolower(trim((string) $email))) : '';
+    $emailHash = $email ? hash('sha256', strtolower(trim((string) $email))) : '';
 
     $commentAvatar = $c['user_live_avatar'] ?? '';
 

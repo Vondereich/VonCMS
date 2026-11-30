@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../../../components/Gravatar';
 import { User, Post, Comment, SiteSettings } from '../../../../types';
 import {
   ArrowLeft,
@@ -59,6 +59,7 @@ const ProfileAvatar: React.FC<{ url?: string; name: string; email?: string; size
         fallback={
           <Gravatar
             email={email || name}
+            alt={name}
             size={200}
             className="w-full h-full object-cover"
             default="identicon"

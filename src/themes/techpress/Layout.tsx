@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import { Post, SiteSettings, NavItem } from '../../types';
 import { Menu, X, Moon, Sun, ChevronLeft } from 'lucide-react';
 import { ThemeLayoutProps } from '../types';
@@ -81,6 +81,7 @@ const TechPressAvatar: React.FC<{
         fallback={
           <Gravatar
             email={email || name}
+            alt={name}
             size={100}
             className="w-full h-full object-cover"
             default="identicon"
@@ -1235,7 +1236,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                   if (contentHasImage || contentHasVideo) return null;
                   return (
                     <div
-                      className="w-full h-[300px] md:h-[550px] overflow-hidden rounded-xl mb-8 shadow-md border"
+                      className="w-full h-75 md:h-137.5 overflow-hidden rounded-xl mb-8 shadow-md border"
                       style={{ borderColor: colors.border }}
                     >
                       <img
@@ -1351,7 +1352,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
 
             {/* Sidebar */}
             {hasSinglePostSidebar && (
-              <StickySidebar className="lg:w-[350px] shrink-0 space-y-8">
+              <StickySidebar className="lg:w-87.5 shrink-0 space-y-8">
                 {/* Newsletter Widget */}
                 {settings.newsletter?.enabled &&
                   (settings.newsletter?.position === 'sidebar' ||
@@ -1606,7 +1607,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
               <button
                 type="button"
                 onClick={handleClearSearch}
-                className="absolute inset-y-0 right-0 flex w-14 items-center justify-center rounded-r-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
+                className="absolute inset-y-0 right-0 flex w-14 items-center justify-center rounded-r-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:-outline-offset-4"
                 style={{ background: colors.primary, color: searchControlForeground }}
                 title="Clear Search"
                 aria-label="Clear search"
@@ -1810,7 +1811,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
               </div>
 
               {hasHomepageSidebar && (
-                <StickySidebar className="lg:w-[350px] shrink-0 space-y-6">
+                <StickySidebar className="lg:w-87.5 shrink-0 space-y-6">
                   {/* Dynamic Widgets */}
                   {settings.sidebarLayout
                     .filter((widget) => widget.isVisible !== false)

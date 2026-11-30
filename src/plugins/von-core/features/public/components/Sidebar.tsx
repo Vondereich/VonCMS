@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../../../../components/Gravatar';
 import { SidebarWidget, SiteSettings, Post } from '../../../../../types';
 import { API } from '../../../../../config/site.config';
 import { vonFetch } from '../../../../../utils/api';
@@ -311,6 +311,7 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
                   profile.email ? (
                     <Gravatar
                       email={profile.email}
+                      alt={profile.name || 'Profile avatar'}
                       size={80}
                       default="identicon"
                       className="h-full w-full object-cover"

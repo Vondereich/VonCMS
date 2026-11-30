@@ -1,6 +1,6 @@
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useMemo, useEffect } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import toast from 'react-hot-toast';
 import { Post, User, SiteSettings, NavItem } from '../../types';
 import type { ProfileUpdatePayload } from '../../hooks/useProfileEditor';
@@ -345,6 +345,7 @@ const DigestAvatar: React.FC<{
       fallback={
         <Gravatar
           email={email || name}
+          alt={name}
           size={100}
           className="w-full h-full object-cover"
           default="identicon"
