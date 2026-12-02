@@ -160,14 +160,15 @@ function responseFor(value) {
   };
 }
 
-async function verify({ send, evaluate, wait, port, errors }) {
+async function verify({ send, evaluate, evaluateFunction, wait, port, errors }) {
   let cases = 0;
   await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   const frame = () =>
     evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   const click = async (selector) => {
-    const point = await evaluate(
-      `(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`
+    const point = await evaluateFunction(
+      "function(selector){const e=document.querySelector(selector);e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};}",
+      selector
     );
     await send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
@@ -183,11 +184,18 @@ async function verify({ send, evaluate, wait, port, errors }) {
     });
   };
   const fill = async (selector, text) => {
-    await evaluate(
-      `(()=>{const input=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`
+    await evaluateFunction(
+      "function(selector,text){const input=document.querySelector(selector);Object.getOwnPropertyDescriptor(input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(input,text);input.dispatchEvent(new Event('input',{bubbles:true}));}",
+      selector,
+      text
     );
     await frame();
   };
+  const valueOf = (selector) =>
+    evaluateFunction(
+      'function(selector){return document.querySelector(selector).value;}',
+      selector
+    );
   const geometry = () =>
     evaluate(
       `({footer:document.querySelector('#qa-footer').getBoundingClientRect().top+scrollY,history:window.__history.length,requests:window.__requests.length,navigations:performance.getEntriesByType('navigation').length,retained:window.__form===document.querySelector('form')&&window.__form.isConnected})`
@@ -200,6 +208,18 @@ async function verify({ send, evaluate, wait, port, errors }) {
       await wait('Boolean(window.__ready&&document.querySelector("textarea"))');
       await frame();
       await evaluate('window.__form=document.querySelector("form");true');
+      const literalText =
+        '</script><script>window.__qaCodeInjection=true</script>\n' +
+        String.fromCharCode(39, 34, 96, 92, 0x2028, 0x2029) +
+        ' 😀';
+      await fill('textarea', literalText);
+      assert.equal(await valueOf('textarea'), literalText, 'Browser arguments retain literal text');
+      assert.equal(
+        await evaluate('window.__qaCodeInjection'),
+        undefined,
+        'Text cannot become code'
+      );
+      await fill('textarea', '');
       for (const kind of ['comment', 'reply']) {
         if (kind === 'reply') {
           await evaluate(
@@ -227,10 +247,7 @@ async function verify({ send, evaluate, wait, port, errors }) {
           assert.equal(after.footer, before.footer, 'Rejected text must not shift footer');
           assert.equal(after.navigations, before.navigations);
           assert.equal(after.retained, true);
-          assert.equal(
-            await evaluate(`document.querySelector(${JSON.stringify(input)}).value`),
-            text
-          );
+          assert.equal(await valueOf(input), text);
           cases++;
         }
         await fill(input, '😀'.repeat(10));
@@ -240,10 +257,7 @@ async function verify({ send, evaluate, wait, port, errors }) {
         await evaluate('window.__finish(false)');
         await wait('document.body.textContent.includes("Controlled server rejection")');
         await frame();
-        assert.equal(
-          await evaluate(`document.querySelector(${JSON.stringify(input)}).value`),
-          '😀'.repeat(10)
-        );
+        assert.equal(await valueOf(input), '😀'.repeat(10));
         assert.equal((await geometry()).footer, before.footer, 'Other failures restore geometry');
         await fill(input, '1234567890');
         await click(button);
