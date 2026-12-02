@@ -13,6 +13,7 @@ if (
 
 /**
  * Helper class for standard JSON responses
+ * @phpstan-import-type SqlRow from DataBoundary
  */
 class ResponseHelper
 {
@@ -149,8 +150,8 @@ class ResponseHelper
 
   /**
    * Keep a stored byline independent of whether its original account still exists.
-   * @param array<string, mixed> $row A content row with the optional users LEFT JOIN.
-   * @return array<string, mixed>
+   * @param SqlRow $row A content row with the optional users LEFT JOIN.
+   * @return SqlRow
    */
   public static function normalizeContentAuthor(array $row): array
   {

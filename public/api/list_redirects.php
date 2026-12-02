@@ -26,7 +26,7 @@ SessionManager::requireAdmin();
 $pdo = DataBoundary::database($GLOBALS['pdo'] ?? null);
 
 // Pagination
-$page = max(1, DataBoundary::inputInt($_GET['page'] ?? 1));
+$page = min(1000000, max(1, DataBoundary::inputInt($_GET['page'] ?? 1)));
 $limit = min(100, max(10, DataBoundary::inputInt($_GET['limit'] ?? 50)));
 $offset = ($page - 1) * $limit;
 

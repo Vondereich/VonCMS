@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "@openrouter/sdk": "^1.5.145",
+    "@openrouter/sdk": "^1.5.160",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",
@@ -50,7 +50,7 @@
     "express-rate-limit": "^8.7.5",
     "fflate": "^0.8.3",
     "fs-extra": "^11.4.1",
-    "lucide-react": "^1.84.0",
+    "lucide-react": "^1.85.0",
     "multer": "^2.5.0",
     "nprogress": "^0.2.0",
     "prop-types": "^15.8.1",
@@ -77,13 +77,13 @@
     "@vitejs/plugin-react": "^6.3.0",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "globals": "17.14.0",
+    "globals": "17.15.0",
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "8.72.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   },
   "allowScripts": {
     "@openrouter/sdk": false
@@ -93,6 +93,6 @@
       "postcss-selector-parser": "^7.1.6"
     },
     "rimraf": "^6.0.0",
-    "minimatch@^10.2.4": "11.0.3"
+    "minimatch@^10.2.4": "11.0.10"
   }
 }

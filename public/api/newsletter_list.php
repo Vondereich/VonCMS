@@ -31,7 +31,7 @@ $pdo = DataBoundary::database($GLOBALS['pdo'] ?? null);
 try {
   if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // Get pagination params
-    $page = max(1, DataBoundary::inputInt($_GET['page'] ?? 1));
+    $page = min(1000000, max(1, DataBoundary::inputInt($_GET['page'] ?? 1)));
     $limit = min(100, max(10, DataBoundary::inputInt($_GET['limit'] ?? 20)));
     $offset = ($page - 1) * $limit;
     $searchInput = $_GET['search'] ?? '';
