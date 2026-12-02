@@ -2,7 +2,7 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.28.6] - In development
+### [v1.28.6] - 2026-12-02
 
 - **OTA diagnostics**: Updater progress is still available to the Primary Admin. Server-side diagnostics use the configured PHP error log instead of creating a standalone log beside the API. Existing logs are not deleted.
 - **Cron configuration**: A `CRON_KEY` of `0` cannot authenticate automated requests. Authorized manual publishing still works without purging Activity history and now reports how to correct the configuration. Valid keys and the no-key fallback are unchanged.
