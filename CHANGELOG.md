@@ -2,6 +2,16 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.28.6] - In development
+
+- **OTA diagnostics**: Updater progress is still available to the Primary Admin. Server-side diagnostics use the configured PHP error log instead of creating a standalone log beside the API. Existing logs are not deleted.
+- **Cron configuration**: A `CRON_KEY` of `0` cannot authenticate automated requests. Authorized manual publishing still works without purging Activity history and now reports how to correct the configuration. Valid keys and the no-key fallback are unchanged.
+- **Gravatar compatibility**: New fallback lookups and owner-only comment projections use normalized SHA-256 identifiers and HTTPS. Avatar alternative text uses the display name instead of the lookup email. Older precomputed hashes remain readable without a data migration; custom avatar URLs, sizes and theme styling are unchanged.
+- **Comment validation**: Comments and replies outside the existing 10-5000-character limit show an error before appearing in the discussion, avoiding temporary pagination and footer shifts. All six themes use the same check; Unicode counting, valid submissions and server-side validation are preserved.
+- **Deleted author credit**: Deleting an account keeps its Posts and Pages with the author's last public name as text credit, without transferring ownership or linking to a removed profile. Existing content, publication status, URLs and edit dates are preserved. A role downgrade keeps the account and profile active.
+- **Admin maintenance edge cases**: Database Repair restores a missing Page author-credit column without inventing author names or changing saved content. Newsletter and Redirect list pagination bounds extreme page requests before calculating offsets; ordinary lists, searches and access controls are unchanged.
+- **Dependency refresh**: Updates OpenRouter SDK to 1.5.162, DOMPurify to 3.5.1, Lucide React to 1.86.0, Recharts to 3.11.3, Vite to 8.4.1, the Vite React plugin to 6.3.1 and Globals to 17.15.0. Text decoding handles DOMPurify's nullable fragment result without changing sanitizer rules. Development-only cross-spawn 7.1.2 and minimatch 11.0.10 address upstream command-escaping and pattern-processing advisories. The install-script policy and TypeScript compiler baseline are unchanged.
+
 ### [v1.28.5] - 2026-11-28
 
 - **Editor Save reliability**: Post and Page editors reject stale changes even when both saves occur in the same second. Autosave preserves newer typing, and view counts do not cause edit conflicts. No schema migration is needed. Older API clients can still use timestamps; reload any open editors after updating.

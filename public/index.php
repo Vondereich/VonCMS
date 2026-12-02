@@ -550,6 +550,7 @@ try {
             }
           }
 
+          $post = ResponseHelper::normalizeContentAuthor($post);
           $cleanTitle = html_entity_decode($post['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
           $seoTitle = $cleanTitle . ' | ' . $seoTitle;
 
@@ -683,6 +684,7 @@ try {
         }
 
         if ($post) {
+          $post = ResponseHelper::normalizeContentAuthor($post);
           $cleanTitle = html_entity_decode($post['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
           $seoTitle = $cleanTitle . ' | ' . $seoTitle;
 
@@ -771,6 +773,7 @@ try {
           $publicListingPageInRange = $publicListing['inRange'];
 
           foreach ($homepagePosts as &$hp) {
+            $hp = ResponseHelper::normalizeContentAuthor($hp);
             $responsiveImage = voncms_build_responsive_image_data($hp['image_url'] ?? '', __DIR__ . '/uploads/');
             $hp['image'] = !empty($hp['image_url']) ? ResponseHelper::scrubUrl($hp['image_url']) : '';
             $hp['imageSrcSet'] = $responsiveImage['srcSet'];
@@ -780,7 +783,8 @@ try {
             $hp['author_data'] = [
               'username' => $hp['author_username'] ?? ($hp['author'] ?? ''),
               'display_name' => $hp['author_display_name'] ?? '',
-              'avatar'   => ResponseHelper::scrubAvatarUrl($hp['author_avatar'] ?? '')
+              'avatar'   => ResponseHelper::scrubAvatarUrl($hp['author_avatar'] ?? ''),
+              'hasProfile' => $hp['author_has_profile'],
             ];
 
             $hp['readTime'] = voncms_format_read_time((int) ($hp['content_chars'] ?? 0));
@@ -1114,6 +1118,7 @@ $cssFile = $publicAssets['cssFile'];
           'username' => $post['author_username'] ?? ($post['author'] ?? ($post['author_name'] ?? '')),
           'display_name' => $post['author_display_name'] ?? '',
           'avatar'   => ResponseHelper::scrubAvatarUrl($post['author_avatar'] ?? ''),
+          'hasProfile' => $post['author_has_profile'],
         ],
         'author_id'        => isset($post['author_id']) ? (string) $post['author_id'] : null,
         'created_at'       => $post['created_at'] ?? '',
@@ -1147,6 +1152,7 @@ $cssFile = $publicAssets['cssFile'];
           'username' => $post['author_username'] ?? ($post['author'] ?? ($post['author_name'] ?? '')),
           'display_name' => $post['author_display_name'] ?? '',
           'avatar'   => ResponseHelper::scrubAvatarUrl($post['author_avatar'] ?? ''),
+          'hasProfile' => $post['author_has_profile'],
         ],
         'author_id'        => isset($post['author_id']) ? (string) $post['author_id'] : null,
         'created_at'       => $post['created_at']       ?? '',

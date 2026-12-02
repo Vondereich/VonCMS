@@ -1834,8 +1834,8 @@ try {
     }
   }
   $updater = new OfficialReleaseProbe();
-  $logProperty = new ReflectionProperty(SystemUpdater::class, 'logFile');
-  $logProperty->setValue($updater, $temp . '/updater.log');
+  $originalErrorLog = (string) ini_get('error_log');
+  check(ini_set('error_log', $temp . '/updater.log') !== false, 'Cannot isolate OTA logging.');
   $hashMethod = new ReflectionMethod(SystemUpdater::class, 'resolveExpectedHash');
   $digest = str_repeat('a', 64);
   foreach (['1.27.9', 'v1.27.9', 'v.1.27.9'] as $tag) {
@@ -1886,6 +1886,7 @@ try {
       'Non-official deployment accepted.',
     );
   }
+  ini_set('error_log', $originalErrorLog);
 
   set_error_handler(static function (
     int $severity,

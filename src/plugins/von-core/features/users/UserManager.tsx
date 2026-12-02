@@ -1,6 +1,6 @@
 import { hasPasswordSpecialCharacter } from '../../../../utils/security';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../../../components/Gravatar';
 import { SafeImage } from '../../../../components/SafeImage';
 import toast from 'react-hot-toast';
 import { User, UserRole } from '../../../../types';
@@ -735,6 +735,7 @@ const UserManagerView: React.FC<
                       fallback={
                         <Gravatar
                           email={editForm.email || editForm.username}
+                          alt={editForm.display_name || editForm.username}
                           size={100}
                           className="w-full h-full object-cover"
                           default="identicon"
@@ -974,7 +975,8 @@ const UserManagerView: React.FC<
               <strong className="text-slate-800 dark:text-white">
                 {deleteConfirmUser.username}
               </strong>
-              ? This action cannot be undone.
+              ? This action cannot be undone. Posts and pages are kept with this user's author
+              credit, without a profile link.
             </p>
             <div className="flex flex-col-reverse justify-center gap-3 sm:flex-row">
               <button
@@ -1015,6 +1017,7 @@ const UserManagerView: React.FC<
                         fallback={
                           <Gravatar
                             email={user.email || user.username}
+                            alt={user.display_name || user.username}
                             size={100}
                             className="h-full w-full object-cover"
                             default="identicon"
@@ -1063,7 +1066,7 @@ const UserManagerView: React.FC<
               ))}
             </div>
             <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full min-w-[720px] text-left">
+              <table className="w-full min-w-180 text-left">
                 <thead className="bg-slate-50 dark:bg-admin-canvas/50 text-xs uppercase text-slate-500 font-medium dark:text-gray-400">
                   <tr>
                     <th className="px-6 py-4">Profile</th>
@@ -1087,6 +1090,7 @@ const UserManagerView: React.FC<
                             fallback={
                               <Gravatar
                                 email={user.email || user.username}
+                                alt={user.display_name || user.username}
                                 size={100}
                                 className="w-full h-full object-cover"
                                 default="identicon"

@@ -1,4 +1,4 @@
-# VonCMS Security Policy v1.28.5
+# VonCMS Security Policy v1.28.6
 
 ## PHP Runtime Baseline
 

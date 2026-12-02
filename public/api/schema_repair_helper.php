@@ -908,6 +908,12 @@ function voncms_schema_core_column_specs(): array
       ],
     ],
     'pages' => [
+      'author' => [
+        'definition' => 'VARCHAR(100) DEFAULT NULL',
+        'type' => 'varchar(100)',
+        'nullable' => true,
+        'default' => null,
+      ],
       'published_at' => [
         'definition' => 'DATETIME DEFAULT NULL',
         'type' => 'datetime',

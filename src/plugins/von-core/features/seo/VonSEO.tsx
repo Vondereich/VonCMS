@@ -539,9 +539,10 @@ const VonSEO: React.FC<VonSEOProps> = ({
 
     if (currentView === 'single-post' && selectedPost) {
       const authorUsername = selectedPost.author_data?.username || selectedPost.author;
-      const authorProfileUrl = authorUsername
-        ? canonicalUrl(`profile/${encodeURIComponent(authorUsername)}`)
-        : '';
+      const authorProfileUrl =
+        selectedPost.author_data?.hasProfile !== false && authorUsername
+          ? canonicalUrl(`profile/${encodeURIComponent(authorUsername)}`)
+          : '';
       const articleSection = selectedPost.category?.trim();
       const articleLanguage = normalizeSchemaLanguage(settings.site_language);
       const articleNode = {
@@ -570,7 +571,11 @@ const VonSEO: React.FC<VonSEOProps> = ({
           selectedPost.updatedAt || getPostPublishTimestamp(selectedPost),
           settings.timeZone
         ),
-        author: { '@type': 'Person', name: selectedPost.author, url: authorProfileUrl },
+        author: {
+          '@type': 'Person',
+          name: selectedPost.author,
+          ...(authorProfileUrl ? { url: authorProfileUrl } : {}),
+        },
         publisher: { '@id': `${canonicalBase}/#organization` },
         mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
         ...(articleSection ? { articleSection } : {}),
@@ -591,12 +596,14 @@ const VonSEO: React.FC<VonSEOProps> = ({
           selectedPage.updated_at || selectedPage.updatedAt || publishedAt,
           settings.timeZone
         ),
-        ...(selectedPage.author && authorUsername
+        ...(selectedPage.author
           ? {
               author: {
                 '@type': 'Person',
                 name: selectedPage.author,
-                url: canonicalUrl(`profile/${encodeURIComponent(authorUsername)}`),
+                ...(selectedPage.author_data?.hasProfile !== false && authorUsername
+                  ? { url: canonicalUrl(`profile/${encodeURIComponent(authorUsername)}`) }
+                  : {}),
               },
             }
           : {}),

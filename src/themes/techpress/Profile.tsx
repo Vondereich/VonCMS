@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import { User, Post, Comment, SiteSettings } from '../../types';
 import {
   FileText,
@@ -59,6 +59,7 @@ const TechAvatar: React.FC<{
           fallback={
             <Gravatar
               email={email || name}
+              alt={name}
               size={200}
               className="w-full h-full object-cover"
               default="identicon"

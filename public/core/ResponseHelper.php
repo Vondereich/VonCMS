@@ -13,6 +13,7 @@ if (
 
 /**
  * Helper class for standard JSON responses
+ * @phpstan-import-type SqlRow from DataBoundary
  */
 class ResponseHelper
 {
@@ -145,6 +146,28 @@ class ResponseHelper
     }
 
     return '';
+  }
+
+  /**
+   * Keep a stored byline independent of whether its original account still exists.
+   * @param SqlRow $row A content row with the optional users LEFT JOIN.
+   * @return SqlRow
+   */
+  public static function normalizeContentAuthor(array $row): array
+  {
+    $text = static fn(mixed $value): string => is_scalar($value) ? trim((string) $value) : '';
+    $username = $text($row['author_username'] ?? null);
+    $hasProfile = $username !== '';
+    $name = $hasProfile
+      ? ($text($row['author_name'] ?? null) ?:
+      $username)
+      : $text($row['author'] ?? null);
+    $row['author_name'] = $name !== '' ? $name : 'Former author';
+    $row['author_username'] = $username;
+    $row['author_display_name'] = $hasProfile ? $text($row['author_display_name'] ?? null) : '';
+    $row['author_avatar'] = $hasProfile ? self::scrubAvatarUrl($row['author_avatar'] ?? '') : '';
+    $row['author_has_profile'] = $hasProfile;
+    return $row;
   }
 
   /**

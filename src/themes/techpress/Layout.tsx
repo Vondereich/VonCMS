@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import { Post, SiteSettings, NavItem } from '../../types';
 import { Menu, X, Moon, Sun, ChevronLeft } from 'lucide-react';
 import { ThemeLayoutProps } from '../types';
@@ -11,6 +11,8 @@ import {
   VonSEO,
   ContentRenderer,
   VpComments,
+  getContentAuthorUsername,
+  AuthorLink,
   VpSidebarWidget,
   StickySidebar,
   VonNewsletter,
@@ -81,6 +83,7 @@ const TechPressAvatar: React.FC<{
         fallback={
           <Gravatar
             email={email || name}
+            alt={name}
             size={100}
             className="w-full h-full object-cover"
             default="identicon"
@@ -1167,14 +1170,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                     className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
                     style={{ color: colors.textSecondary, borderColor: colors.border }}
                   >
-                    <a
-                      href={getPublicProfileHref(
-                        selectedPost.author_data?.username || selectedPost.author
-                      )}
+                    <AuthorLink
+                      author={selectedPost}
+                      href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
                       className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
                       onClick={(event) =>
                         handleCrawlableLinkClick(event, () =>
-                          onViewProfile(selectedPost.author_data?.username || selectedPost.author)
+                          onViewProfile(getContentAuthorUsername(selectedPost))
                         )
                       }
                     >
@@ -1182,17 +1184,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                         name={selectedPost.author}
                         email={
                           allUsers.find(
-                            (u) =>
-                              u.username ===
-                              (selectedPost.author_data?.username || selectedPost.author)
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
                           )?.email
                         }
                         url={
                           selectedPost.author_data?.avatar ||
                           allUsers.find(
-                            (u) =>
-                              u.username ===
-                              (selectedPost.author_data?.username || selectedPost.author)
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
                           )?.avatar
                         }
                         size="w-12 h-12"
@@ -1217,7 +1215,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                           </span>
                         </div>
                       </div>
-                    </a>
+                    </AuthorLink>
                   </div>
                 </header>
 
@@ -1235,7 +1233,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                   if (contentHasImage || contentHasVideo) return null;
                   return (
                     <div
-                      className="w-full h-[300px] md:h-[550px] overflow-hidden rounded-xl mb-8 shadow-md border"
+                      className="w-full h-75 md:h-137.5 overflow-hidden rounded-xl mb-8 shadow-md border"
                       style={{ borderColor: colors.border }}
                     >
                       <img
@@ -1351,7 +1349,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
 
             {/* Sidebar */}
             {hasSinglePostSidebar && (
-              <StickySidebar className="lg:w-[350px] shrink-0 space-y-8">
+              <StickySidebar className="lg:w-87.5 shrink-0 space-y-8">
                 {/* Newsletter Widget */}
                 {settings.newsletter?.enabled &&
                   (settings.newsletter?.position === 'sidebar' ||
@@ -1606,7 +1604,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
               <button
                 type="button"
                 onClick={handleClearSearch}
-                className="absolute inset-y-0 right-0 flex w-14 items-center justify-center rounded-r-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
+                className="absolute inset-y-0 right-0 flex w-14 items-center justify-center rounded-r-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:-outline-offset-4"
                 style={{ background: colors.primary, color: searchControlForeground }}
                 title="Clear Search"
                 aria-label="Clear search"
@@ -1698,17 +1696,11 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                 onClick={onPostClick}
                 onCategoryClick={onCategoryClick}
                 authorEmail={
-                  allUsers.find(
-                    (u) =>
-                      u.username === (heroArticle?.author_data?.username || heroArticle?.author)
-                  )?.email
+                  allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.email
                 }
                 authorAvatar={
                   heroArticle?.author_data?.avatar ||
-                  allUsers.find(
-                    (u) =>
-                      u.username === (heroArticle?.author_data?.username || heroArticle?.author)
-                  )?.avatar
+                  allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.avatar
                 }
               />
             </div>
@@ -1736,15 +1728,11 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                     onClick={onPostClick}
                     onCategoryClick={onCategoryClick}
                     authorEmail={
-                      allUsers.find(
-                        (u) => u.username === (article.author_data?.username || article.author)
-                      )?.email
+                      allUsers.find((u) => u.username === getContentAuthorUsername(article))?.email
                     }
                     authorAvatar={
                       article.author_data?.avatar ||
-                      allUsers.find(
-                        (u) => u.username === (article.author_data?.username || article.author)
-                      )?.avatar
+                      allUsers.find((u) => u.username === getContentAuthorUsername(article))?.avatar
                     }
                   />
                 ))}
@@ -1770,15 +1758,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                         onClick={onPostClick}
                         onCategoryClick={onCategoryClick}
                         authorEmail={
-                          allUsers.find(
-                            (u) => u.username === (article.author_data?.username || article.author)
-                          )?.email
+                          allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                            ?.email
                         }
                         authorAvatar={
                           article.author_data?.avatar ||
-                          allUsers.find(
-                            (u) => u.username === (article.author_data?.username || article.author)
-                          )?.avatar
+                          allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                            ?.avatar
                         }
                       />
                       {/* IN-FEED AD INJECTION - Every 6 posts */}
@@ -1810,7 +1796,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
               </div>
 
               {hasHomepageSidebar && (
-                <StickySidebar className="lg:w-[350px] shrink-0 space-y-6">
+                <StickySidebar className="lg:w-87.5 shrink-0 space-y-6">
                   {/* Dynamic Widgets */}
                   {settings.sidebarLayout
                     .filter((widget) => widget.isVisible !== false)

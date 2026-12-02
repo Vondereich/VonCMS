@@ -63,6 +63,19 @@ class ActionFixtureStatement extends PDOStatement
 // Only adapt dialect-specific locking/retention syntax. Business SQL is unchanged.
 class ActionFixturePDO extends VonCmsFixtureSqlitePDO
 {
+  public function query(
+    string $query,
+    ?int $fetchMode = null,
+    mixed ...$fetchModeArgs,
+  ): PDOStatement|false {
+    if ($query === "SHOW COLUMNS FROM users LIKE 'display_name'") {
+      $query = "SELECT name AS Field FROM pragma_table_info('users') WHERE name = 'display_name'";
+    }
+    return $fetchMode === null
+      ? parent::query($query)
+      : parent::query($query, $fetchMode, ...$fetchModeArgs);
+  }
+
   public function commit(): bool
   {
     if (!empty($GLOBALS['actionFailCommit'])) {
@@ -808,7 +821,9 @@ if (($argv[1] ?? '') === '--worker') {
       // Validation-only cases must stop before the unavailable-database guard.
       unset($pdo);
     }
-  } elseif (in_array($endpoint, ['get_post.php', 'get_pages.php'], true)) {
+  } elseif (
+    in_array($endpoint, ['get_post.php', 'get_pages.php', 'get_public_profile.php'], true)
+  ) {
     $_SERVER['REQUEST_METHOD'] = 'GET';
     $_GET = $options['query'] ?? [];
     $_SESSION['user'] = $options['actor'] ?? ['id' => '1', 'role' => 'Root'];
@@ -1528,8 +1543,9 @@ function actionLegacyRuntimeChecks(): void
     foreach ([1, '01', '1e0', 2, '02', '2e0', 999] as $id) {
       $directory = actionFixture('legacy-delete-' . bin2hex(random_bytes(4)));
       $db = actionDatabase($directory);
-      $db->exec('CREATE TABLE posts(id INT,author_id INT)');
-      $db->exec('INSERT INTO posts VALUES(42,2)');
+      $db->exec('CREATE TABLE posts(id INT,author_id INT,author TEXT,updated_at TEXT)');
+      $db->exec('CREATE TABLE pages(id INT,author_id INT,author TEXT,updated_at TEXT)');
+      $db->exec('INSERT INTO posts(id,author_id) VALUES(42,2)');
       $db->exec('ALTER TABLE comments ADD COLUMN likes INT DEFAULT 0');
       $db->exec('CREATE TABLE comment_likes(user_id INT,comment_id INT)');
       $db->exec('INSERT INTO comment_likes VALUES(2,12)');
@@ -1560,7 +1576,8 @@ function actionLegacyRuntimeChecks(): void
   $directory = actionFixture('legacy-root-self-negative-control');
   $db = actionDatabase($directory);
   $db->exec("UPDATE users SET role='Root' WHERE id=2");
-  $db->exec('CREATE TABLE posts(id INT,author_id INT)');
+  $db->exec('CREATE TABLE posts(id INT,author_id INT,author TEXT,updated_at TEXT)');
+  $db->exec('CREATE TABLE pages(id INT,author_id INT,author TEXT,updated_at TEXT)');
   $db->exec('CREATE TABLE comment_likes(user_id INT,comment_id INT)');
   $result = actionRun($directory, [
     [
@@ -1895,15 +1912,26 @@ function actionMysqlDeleteChecks(): void
     $created = true;
     $db = actionMysqlAuthConnection($database);
     $db->exec('SET SESSION innodb_lock_wait_timeout=1');
-    $db->exec('CREATE TABLE users(id INT PRIMARY KEY,role VARCHAR(32)) ENGINE=InnoDB');
-    $db->exec('CREATE TABLE posts(id INT PRIMARY KEY,author_id INT) ENGINE=InnoDB');
+    $db->exec(
+      'CREATE TABLE users(id INT PRIMARY KEY,role VARCHAR(32),username VARCHAR(64),display_name VARCHAR(100)) ENGINE=InnoDB',
+    );
+    $db->exec(
+      'CREATE TABLE posts(id INT PRIMARY KEY,author_id INT,author VARCHAR(100),updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB',
+    );
+    $db->exec(
+      'CREATE TABLE pages(id INT PRIMARY KEY,author_id INT,author VARCHAR(100),updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB',
+    );
     $db->exec('CREATE TABLE comments(id INT PRIMARY KEY,user_id INT,likes INT) ENGINE=InnoDB');
     $db->exec('CREATE TABLE comment_likes(user_id INT,comment_id INT) ENGINE=InnoDB');
     foreach ([false, true] as $withoutTargetLock) {
       $db->exec('DELETE FROM users');
-      $db->exec("INSERT INTO users VALUES(2,'Member')");
+      $db->exec(
+        "INSERT INTO users(id,role,username,display_name) VALUES(2,'Member','qa_member','QA Member')",
+      );
       $db->exec('DELETE FROM posts');
-      $db->exec('INSERT INTO posts VALUES(42,2)');
+      $db->exec("INSERT INTO posts(id,author_id,updated_at) VALUES(42,2,'2001-01-01 00:00:00')");
+      $db->exec('DELETE FROM pages');
+      $db->exec("INSERT INTO pages(id,author_id,updated_at) VALUES(42,2,'2001-01-01 00:00:00')");
       $directory = actionFixture('delete-mysql-' . (int) $withoutTargetLock);
       $promoted = false;
       $result = actionRun(
@@ -1942,9 +1970,22 @@ function actionMysqlDeleteChecks(): void
           $db->query('SELECT author_id FROM posts WHERE id=42')->fetchColumn() === null,
         'Successful deletion must retain content and clear only its author',
       );
+      foreach (['posts', 'pages'] as $contentTable) {
+        $credit = $db
+          ->query("SELECT author,author_id,updated_at FROM $contentTable WHERE id=42")
+          ->fetch(PDO::FETCH_ASSOC);
+        actionCheck(
+          $credit['author'] === 'QA Member' &&
+            $credit['author_id'] === null &&
+            $credit['updated_at'] === '2001-01-01 00:00:00',
+          'Native MySQL changed retained credit/ownership/edit clock: ' . $contentTable,
+        );
+      }
     }
     // Owner starts promotion first; the deletion must read the committed new role.
-    $db->exec("INSERT INTO users VALUES(2,'Member')");
+    $db->exec(
+      "INSERT INTO users(id,role,username,display_name) VALUES(2,'Member','qa_member','QA Member')",
+    );
     $db->exec('UPDATE posts SET author_id=2');
     $db->beginTransaction();
     $db->exec("UPDATE users SET role='Admin' WHERE id=2");
@@ -1989,7 +2030,9 @@ function actionMysqlDeleteChecks(): void
       $result['status'] === 200 && !empty($result['body']['success']),
       'Primary Admin must retain permission to delete another Admin',
     );
-    $db->exec("INSERT INTO users VALUES(2,'Member')");
+    $db->exec(
+      "INSERT INTO users(id,role,username,display_name) VALUES(2,'Member','qa_member','QA Member')",
+    );
     $db->exec('UPDATE posts SET author_id=2');
     $db->exec('INSERT INTO comments VALUES(10,2,1)');
     $db->exec('INSERT INTO comment_likes VALUES(2,10)');
@@ -2829,10 +2872,10 @@ function actionPagePermalinkChecks(): void
       $db = actionDatabase($directory);
       $db->exec('CREATE TABLE posts(id INTEGER PRIMARY KEY,slug TEXT)');
       $db->exec(
-        'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT UNIQUE,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author_id INTEGER,created_at TEXT,updated_at TEXT)',
+        'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT UNIQUE,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author TEXT,author_id INTEGER,created_at TEXT,updated_at TEXT)',
       );
       $db->exec(
-        "INSERT INTO pages VALUES(902,'Original Page','disclaimer','Original body','','published','','',1,'2026-01-01 00:00:00','2026-01-01 00:00:00')",
+        "INSERT INTO pages(id,title,slug,content,excerpt,status,keywords,meta_description,author_id,created_at,updated_at) VALUES(902,'Original Page','disclaimer','Original body','','published','','',1,'2026-01-01 00:00:00','2026-01-01 00:00:00')",
       );
       $db
         ->prepare(
@@ -2971,7 +3014,7 @@ function actionMysqlEditorClockChecks(): void
       'CREATE TABLE posts(id INT AUTO_INCREMENT PRIMARY KEY,title TEXT,slug VARCHAR(255),content LONGTEXT,excerpt TEXT,status VARCHAR(32),image_url TEXT,keywords TEXT,category TEXT,meta_description TEXT,author_id INT,scheduled_at DATETIME,published_at DATETIME,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
     );
     $db->exec(
-      'CREATE TABLE pages(id INT AUTO_INCREMENT PRIMARY KEY,title TEXT,slug VARCHAR(255),content LONGTEXT,excerpt TEXT,status VARCHAR(32),keywords TEXT,meta_description TEXT,author_id INT,published_at DATETIME,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+      'CREATE TABLE pages(id INT AUTO_INCREMENT PRIMARY KEY,title TEXT,slug VARCHAR(255),content LONGTEXT,excerpt TEXT,status VARCHAR(32),keywords TEXT,meta_description TEXT,author TEXT,author_id INT,published_at DATETIME,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
     );
     $db->exec('ALTER TABLE posts ADD UNIQUE KEY(slug)');
     $db->exec('ALTER TABLE pages ADD UNIQUE KEY(slug)');
@@ -3274,7 +3317,7 @@ function actionEditorMetadataChecks(): void
         'CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,image_url TEXT,keywords TEXT,category TEXT,meta_description TEXT,author_id INTEGER,scheduled_at TEXT,published_at TEXT,created_at TEXT,updated_at TEXT)',
       );
       $db->exec(
-        'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
+        'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
       );
       $db->exec(
         'CREATE TABLE content_audit_logs(content_type TEXT,content_id INTEGER,action TEXT,actor_user_id INTEGER,actor_username TEXT,actor_role TEXT,summary TEXT,context_json TEXT)',
@@ -3442,7 +3485,7 @@ function actionRoundThreeMetadataChecks(): void
     'CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,image_url TEXT,keywords TEXT,category TEXT,meta_description TEXT,author_id INTEGER,scheduled_at TEXT,published_at TEXT,created_at TEXT,updated_at TEXT)',
   );
   $db->exec(
-    'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
+    'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
   );
   $db->exec(
     'CREATE TABLE content_audit_logs(content_type TEXT,content_id INTEGER,action TEXT,actor_user_id INTEGER,actor_username TEXT,actor_role TEXT,summary TEXT,context_json TEXT)',
@@ -3737,8 +3780,14 @@ function actionMaintenanceChecks(): void
 }
 
 require_once __DIR__ . '/editor/revisions.php';
+require_once __DIR__ . '/users/author-lifecycle.php';
 
 try {
+  if (($argv[1] ?? '') === '--author-lifecycle') {
+    actionAuthorLifecycleChecks();
+    echo "PASS Author lifecycle: $checks checks; real Save User/Delete User/Post/Page/Profile controllers with disposable SQLite. Auth/session are fixture boundaries; no installed data.\n";
+    return;
+  }
   if (($argv[1] ?? '') === '--editor-revisions') {
     actionEditorRevisionChecks();
     echo "PASS Editor revisions: $checks checks; real controller bodies/disposable SQLite, same-second stale writes, public/staff reads, negative controls. Auth/session and scheduler are fixture boundaries. No installed data.\n";

@@ -4984,7 +4984,7 @@ try {
         react: hooks,
         'react/jsx-runtime': require('react/jsx-runtime'),
         'react-router': { useLocation: () => location, Link: 'a' },
-        'react-gravatar': 'img',
+        '../Gravatar': 'img',
         'react-hot-toast': {},
         'lucide-react': require('lucide-react'),
         '../../config/site.config': { API: {} },
@@ -5724,7 +5724,7 @@ assertIncludes(
   'Sidebar Profile Avatar Fallback Contract',
   read('src/plugins/von-core/features/public/components/Sidebar.tsx'),
   [
-    "import Gravatar from 'react-gravatar';",
+    "import Gravatar from '../../../../../components/Gravatar';",
     "src={profile.avatar || ''}",
     'profile.email ? (',
     '<Gravatar',
@@ -10985,8 +10985,10 @@ if (
   phpSeoSchemaHelperContent.includes("'@type' => $articleSchemaType") &&
   indexContent.includes("'articleSchemaType' => $articleSchemaType") &&
   phpSeoSchemaHelperContent.includes("$schemaData['name'] = $schemaTitle;") &&
+  phpSeoSchemaHelperContent.includes("$schemaData['author']['url'] =") &&
+  phpSeoSchemaHelperContent.includes("($content['author_has_profile'] ?? true)") &&
   phpSeoSchemaHelperContent.includes(
-    "'url' => $domainUrl . '/profile/' . rawurlencode($schemaAuthorUsername)"
+    "$domainUrl . '/profile/' . rawurlencode($schemaAuthorUsername)"
   ) &&
   phpSeoSchemaHelperContent.includes("$schemaData['url'] = $seoUrl;") &&
   phpSeoSchemaHelperContent.includes('function voncms_truncate_word_safe') &&
@@ -11019,7 +11021,8 @@ if (
   vonSeoContent.includes(
     'const authorUsername = selectedPost.author_data?.username || selectedPost.author;'
   ) &&
-  vonSeoContent.includes('const authorProfileUrl = authorUsername') &&
+  vonSeoContent.includes('const authorProfileUrl =') &&
+  vonSeoContent.includes('selectedPost.author_data?.hasProfile !== false && authorUsername') &&
   vonSeoContent.includes("'@type': normalizeArticleSchemaType(settings.seo?.articleSchemaType)") &&
   vonSeoContent.includes('datePublished: normalizeSchemaDateTime(') &&
   vonSeoContent.includes('getPostPublishTimestamp(selectedPost),') &&
@@ -11032,9 +11035,8 @@ if (
   ) &&
   vonSeoContent.includes('...(organizationLogoUrl') &&
   vonSeoContent.includes('url: canonicalUrl(),') &&
-  vonSeoContent.includes(
-    "author: { '@type': 'Person', name: selectedPost.author, url: authorProfileUrl },"
-  ) &&
+  vonSeoContent.includes('name: selectedPost.author,') &&
+  vonSeoContent.includes('...(authorProfileUrl ? { url: authorProfileUrl } : {}),') &&
   vonSeoContent.includes("mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },") &&
   vonSeoContent.includes('...(articleSection ? { articleSection } : {}),') &&
   vonSeoContent.includes('...(articleLanguage ? { inLanguage: articleLanguage } : {}),') &&
@@ -11144,7 +11146,9 @@ assertIncludes(
     '\n' +
     read('src/plugins/von-core/features/users/UserManager.tsx') +
     '\n' +
-    read('src/themes/default/Layout.tsx'),
+    read('src/themes/default/Layout.tsx') +
+    '\n' +
+    read('src/utils/profileUtils.ts'),
   [
     'display_name VARCHAR(100) DEFAULT NULL',
     "'definition' => 'VARCHAR(100) DEFAULT NULL'",
@@ -11155,7 +11159,8 @@ assertIncludes(
     "'username' => $authorUsername",
     'display_name?: string;',
     'Display name / Pen name',
-    'post.author_data?.username || post.author',
+    'getContentAuthorUsername(post)',
+    'content?.author_data?.hasProfile === false',
   ],
   'Public Author Display Name Contract: public bylines use display-name fallback while profile routing keeps username.',
   'Public Author Display Name Contract: display-name schema/API/theme route markers are missing.'
@@ -12477,7 +12482,7 @@ assertIncludes(
     '<div className="flex-1 min-w-0">',
     'className="w-full max-w-full overflow-hidden py-8 my-4 border-y ad-slot-flex"',
     '<AdBlock content={settings.ads.inFeedAd} slotId="infeed" />',
-    '<StickySidebar className="lg:w-[350px] shrink-0 space-y-6">',
+    '<StickySidebar className="lg:w-87.5 shrink-0 space-y-6">',
     'className={`w-full lg:self-start',
   ],
   'TechPress In-Feed Ad Container Cap: in-feed ads stay capped by the Latest Updates column without pushing the sidebar.',
@@ -13257,6 +13262,16 @@ if (themeMaintenanceSmoke.status === 0) {
     'Theme Maintenance Runtime: ' + (themeMaintenanceSmoke.stderr || themeMaintenanceSmoke.error)
   );
 }
+
+const authorRenderingSmoke = spawnSync(
+  process.execPath,
+  [resolveFromRoot('server/test-theme-maintenance.cjs'), '--authors'],
+  { cwd: root, encoding: 'utf8' }
+);
+if (authorRenderingSmoke.status === 0)
+  pass(authorRenderingSmoke.stdout.trim().replace(/^PASS /, ''));
+else
+  fail('Author credit rendering: ' + (authorRenderingSmoke.stderr || authorRenderingSmoke.stdout));
 
 const crawlableLoadMoreContent = read('src/components/LoadMoreButton.tsx');
 const crawlablePaginationThemeContents = [
@@ -16620,7 +16635,7 @@ assertIncludes(
     'aria-hidden="true"',
     'focus-visible:border-(--color-primary)',
     'focus-visible:outline-(--techpress-focus-outline)',
-    'focus-visible:outline-offset-[-4px]',
+    'focus-visible:-outline-offset-4',
   ],
   'TechPress Search Accent Control: the fixed theme-color end control remains contrast-aware, keyboard-visible, and clearable without input overlap.',
   'TechPress Search Accent Control: the search end control can lose contrast, semantics, focus visibility, or input clearance.'
@@ -17393,7 +17408,7 @@ assertIncludes(
 );
 
 const techPressHeroAvatarContent = read('src/themes/techpress/Layout.tsx');
-const techPressHeroUsernameLookup = 'heroArticle?.author_data?.username || heroArticle?.author';
+const techPressHeroUsernameLookup = 'getContentAuthorUsername(heroArticle)';
 if (techPressHeroAvatarContent.split(techPressHeroUsernameLookup).length - 1 >= 2) {
   pass(
     'TechPress Hero Gravatar Identity: hero email and avatar fallbacks use the stable author username.'
@@ -18758,6 +18773,31 @@ if (phpBinary) {
   warn('PHP Minimum Guard Runtime: PHP unavailable; simulated-version execution was not run.');
 }
 if (phpBinary) {
+  const authorLifecycleProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/api-action-boundaries.php'), '--author-lifecycle'],
+    { encoding: 'utf8' }
+  );
+  if (authorLifecycleProbe.status === 0 && authorLifecycleProbe.stdout.startsWith('PASS '))
+    pass(authorLifecycleProbe.stdout.trim().replace(/^PASS /, ''));
+  else
+    fail(
+      'Deleted author lifecycle: ' + (authorLifecycleProbe.stderr || authorLifecycleProbe.stdout)
+    );
+  const paginationProbe = spawnSync(
+    process.execPath,
+    [resolveFromRoot('server/integration/maintenance/admin-pagination.cjs')],
+    { encoding: 'utf8', env: { ...process.env, PHP_BIN: phpBinary } }
+  );
+  if (paginationProbe.status === 0 && paginationProbe.stdout.startsWith('PASS '))
+    pass(paginationProbe.stdout.trim().replace(/^PASS /, ''));
+  else
+    fail(
+      'Admin pagination and Page author repair: ' +
+        (paginationProbe.stderr || paginationProbe.stdout)
+    );
+}
+if (phpBinary) {
   const numericRoutesProbe = spawnSync(
     phpBinary,
     [resolveFromRoot('server/integration/public-numeric-routes.php')],
@@ -19848,6 +19888,10 @@ echo 'included';`,
     resolveFromRoot('public/core/ContentRevision.php'),
     path.join(analyticsConsentFixture, 'core/ContentRevision.php')
   );
+  fs.copyFileSync(
+    resolveFromRoot('public/core/ResponseHelper.php'),
+    path.join(analyticsConsentFixture, 'core/ResponseHelper.php')
+  );
   for (const file of [
     'track_monolithic.php',
     'track_visit.php',
@@ -19893,16 +19937,8 @@ class ContentViewDeduplicator {
     unset($_SESSION[self::SESSION_KEY][$type . ':' . $id]);
   }
 }
-class ResponseHelper {
-  public static function scrubAvatarUrl($url): string { return (string) $url; }
-  public static function scrubUrl($url): string { return (string) $url; }
-  public static function shapeContentPayload(array $post, bool $isAdmin): array { return $post; }
-  public static function sendError(string|Throwable $message, int $status = 400): never {
-    if ($message instanceof Throwable) $message = $message->getMessage();
-    echo json_encode(['success' => false, 'message' => $message, 'status' => $status]);
-    exit(1);
-  }
-}
+if (!defined('VONCMS_CORE_LOADED')) define('VONCMS_CORE_LOADED', true);
+require_once __DIR__ . '/core/ResponseHelper.php';
 class CSRFProtection {
   public static function requireToken(): void {}
   public static function getRequestBody(): string {
@@ -21273,7 +21309,7 @@ if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL, role TEXT NOT NULL, password TEXT NOT NULL)');
-$pdo->exec('CREATE TABLE pages (id INTEGER PRIMARY KEY, title TEXT, slug TEXT, content TEXT, excerpt TEXT, status TEXT, keywords TEXT, meta_description TEXT, author_id INTEGER, created_at TEXT, updated_at TEXT)');
+$pdo->exec('CREATE TABLE pages (id INTEGER PRIMARY KEY, title TEXT, slug TEXT, content TEXT, excerpt TEXT, status TEXT, keywords TEXT, meta_description TEXT, author TEXT, author_id INTEGER, created_at TEXT, updated_at TEXT)');
 $passwordHash = password_hash('Before1!', PASSWORD_BCRYPT);
 $pdo->prepare('INSERT INTO users (id, username, role, password) VALUES (7, ?, ?, ?)')->execute(['revoked-admin', 'root', $passwordHash]);
 $pdo->exec("INSERT INTO pages (id, title, slug, content, excerpt, status, keywords, meta_description, author_id, created_at, updated_at) VALUES (1, 'CONFIDENTIAL-DRAFT-QC', 'confidential-draft-qc', 'private body', '', 'draft', '', '', 7, '2026-08-01 00:00:00', '2026-08-01 00:00:00')");

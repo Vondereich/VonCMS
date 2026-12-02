@@ -133,7 +133,7 @@ try {
 
   // Fetching content is not a view event. track_monolithic.php owns post/page view counters.
 
-  $normalized = array_change_key_case($row, CASE_LOWER);
+  $normalized = ResponseHelper::normalizeContentAuthor(array_change_key_case($row, CASE_LOWER));
 
   $authorName = $normalized['author_name'] ?? ($normalized['author'] ?? '');
   $authorUsername = $normalized['author_username'] ?? ($normalized['author'] ?? $authorName);
@@ -172,6 +172,7 @@ try {
       'username' => $authorUsername,
       'display_name' => $authorDisplayName,
       'avatar' => $authorAvatar,
+      'hasProfile' => $normalized['author_has_profile'],
     ],
     'author_id' => $normalized['author_id'] ?? null,
 

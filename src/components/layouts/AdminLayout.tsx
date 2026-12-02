@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../Gravatar';
 import { SafeImage } from '../SafeImage';
 import { useLocation, Link } from 'react-router';
 import toast from 'react-hot-toast';
@@ -969,6 +969,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
               fallback={
                 <Gravatar
                   email={user?.email || user?.username}
+                  alt={user?.display_name || user?.username || 'User avatar'}
                   size={32}
                   default="identicon"
                   className="w-8 h-8 rounded-full ring-2 ring-white dark:ring-admin-sidebar shadow-md object-cover"

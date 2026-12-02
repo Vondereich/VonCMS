@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../../../components/Gravatar';
 import { SafeImage } from '../../../../components/SafeImage';
 import { Comment, Post, SiteSettings } from '../../../../types';
 import { getPermalink, normalizeSiteUrl } from '../../../../utils/siteUtils';
@@ -320,6 +320,7 @@ const CommentRow: React.FC<CommentRowProps> = ({
             fallback={
               <Gravatar
                 email={comment.username}
+                alt={comment.username}
                 md5={comment.emailHash}
                 size={80}
                 default="identicon"

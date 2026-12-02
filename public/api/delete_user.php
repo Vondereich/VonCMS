@@ -5,6 +5,7 @@ require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/public_cache_helper.php';
 require_once __DIR__ . '/schema_repair_helper.php';
 require_once __DIR__ . '/role_capability_helper.php';
+require_once __DIR__ . '/publication_time_helper.php';
 sendApiHeaders('POST, DELETE, OPTIONS');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -111,8 +112,28 @@ try {
     }
   }
 
-  // Cascade: Update posts and comments to NULL author (don't delete content)
-  $pdo->prepare('UPDATE posts SET author_id = NULL WHERE author_id = :id')->execute(['id' => $id]);
+  // The locked account's current public name becomes historical content credit, not ownership.
+  $displayNameColumn = voncms_has_display_name_column($pdo)
+    ? 'display_name'
+    : 'NULL AS display_name';
+  $creditStmt = $pdo->prepare("SELECT username, $displayNameColumn FROM users WHERE id = ?");
+  $creditStmt->execute([$id]);
+  $creditUser = DataBoundary::row($creditStmt->fetch(PDO::FETCH_ASSOC));
+  $credit = trim((string) ($creditUser['display_name'] ?? ''));
+  if ($credit === '') {
+    $credit = trim((string) ($creditUser['username'] ?? ''));
+  }
+  if ($credit === '') {
+    throw new RuntimeException('Could not preserve the deleted account author credit.');
+  }
+  foreach (['posts', 'pages'] as $contentTable) {
+    // Fixed table allowlist; preserve edit/publication clocks and every content field.
+    $pdo
+      ->prepare(
+        "UPDATE $contentTable SET author = :credit, author_id = NULL, updated_at = updated_at WHERE author_id = :id",
+      )
+      ->execute(['credit' => $credit, 'id' => $id]);
+  }
   $pdo->prepare('UPDATE comments SET user_id = NULL WHERE user_id = :id')->execute(['id' => $id]);
 
   // Now delete the user

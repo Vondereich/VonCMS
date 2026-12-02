@@ -30,13 +30,15 @@ voncms_apply_site_timezone($pdo ?? null);
 // Define CRON_KEY in von_config.php and send it only through X-Cron-Key.
 $providedKey = DataBoundary::serverString('HTTP_X_CRON_KEY', '');
 $configuredKey = defined('CRON_KEY') ? (string) constant('CRON_KEY') : '';
+$invalidCronKey = $configuredKey === '0';
+$hasCronKey = $configuredKey !== '' && !$invalidCronKey;
 
-if (!empty($configuredKey) && !hash_equals($configuredKey, $providedKey)) {
+if ($hasCronKey && !hash_equals($configuredKey, $providedKey)) {
   ResponseHelper::sendError('Unauthorized: Invalid Cron Key', 401);
 }
 
-// Fallback: If no key is set, require valid session for manual triggers
-if (empty($configuredKey)) {
+// Preserve Admin-only manual publishing when no usable key is configured.
+if (!$hasCronKey) {
   if (!SessionManager::isAdmin()) {
     ResponseHelper::sendError('Unauthorized: Admin access or CRON_KEY required', 403);
   }
@@ -49,17 +51,22 @@ try {
 
   $count = voncms_publish_scheduled_posts($pdo);
   // The old Admin manual-publish fallback is not permission to purge Activity history.
-  if (!empty($configuredKey)) {
+  if ($hasCronKey) {
     require_once __DIR__ . '/activity/ActivityLog.php';
     (new VonCmsActivityLog(DataBoundary::database($pdo)))->maintain();
   }
 
-  echo json_encode([
+  $response = [
     'success' => true,
     'message' => 'Publish job completed',
     'published_count' => $count,
     'timestamp' => date('Y-m-d H:i:s'),
-  ]);
+  ];
+  if ($invalidCronKey) {
+    $response['warning'] =
+      'Set CRON_KEY to a long random secret to enable scheduled cron requests.';
+  }
+  echo json_encode($response);
 } catch (Exception $e) {
   ResponseHelper::sendError($e);
 }

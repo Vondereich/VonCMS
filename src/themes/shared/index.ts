@@ -12,6 +12,8 @@ export { default as ShareButtons } from '../../components/ShareButtons';
 export { LoadMoreButton } from '../../components/LoadMoreButton';
 export { VonLogo } from '../../components/VonLogo';
 export { default as AdBlock } from './components/AdBlock';
+export { default as AuthorLink } from './components/AuthorLink';
+export { getContentAuthorUsername } from '../../utils/profileUtils';
 export { default as VonPopupAd } from './components/VonPopupAd';
 export { default as ThemeLogo } from './components/ThemeLogo';
 export { default as PublicDiscoverySkeleton } from './components/PublicDiscoverySkeleton';

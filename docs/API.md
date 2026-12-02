@@ -1,6 +1,6 @@
 # VonCMS API Guide
 
-Version: `1.28.5`
+Version: `1.28.6`
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`
@@ -216,6 +216,8 @@ Only newly imported, unchanged article bodies are eligible for the final interna
 `GET /api/cron_publish.php` publishes posts whose scheduled time has arrived. Normal site traffic already runs the shared scheduler at most once per minute, so this endpoint is only needed when an idle site requires more predictable timing.
 
 For unattended calls, define `CRON_KEY` in the installed `von_config.php` and send the same value in the `X-Cron-Key` request header. A configured but incorrect key returns `401`. If no key is configured, the endpoint requires a current admin session and returns `403` to anonymous calls.
+
+`0` is not a usable cron key. It permits only the same Admin-only manual publish, which returns a `warning` to replace it with a long random secret. Manual publishing does not clean Activity history.
 
 ```bash
 /usr/bin/curl --fail --silent --show-error --max-time 30 -H 'X-Cron-Key: your-random-secret' 'https://example.com/api/cron_publish.php'

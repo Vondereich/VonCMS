@@ -197,7 +197,8 @@ try {
   }
 
   if ($authorQuery && preg_match('/^[a-zA-Z0-9_.-]+$/', $authorQuery)) {
-    $statusClause .= ' AND (u.username = :authorName OR p.author = :authorName)';
+    $statusClause .=
+      ' AND (u.username = :authorName OR (p.author = :legacyAuthorName AND NOT EXISTS (SELECT 1 FROM users current_author WHERE current_author.username = :existingAuthorName)))';
   }
 
   $countStatusClause =
@@ -227,8 +228,10 @@ try {
     if (strpos($countSql, ':searchLike') !== false) {
       $totalStmt->bindValue(':searchLike', $searchLike);
     }
-    if (strpos($countSql, ':authorName') !== false) {
-      $totalStmt->bindValue(':authorName', $authorQuery);
+    foreach ([':authorName', ':legacyAuthorName', ':existingAuthorName'] as $authorParameter) {
+      if (strpos($countSql, $authorParameter) !== false) {
+        $totalStmt->bindValue($authorParameter, $authorQuery);
+      }
     }
     if (strpos($countSql, ':statusFilter') !== false) {
       $totalStmt->bindValue(':statusFilter', $statusFilter);
@@ -318,8 +321,10 @@ try {
   if (strpos($sql, ':searchLike') !== false) {
     $stmt->bindValue(':searchLike', $searchLike);
   }
-  if (strpos($sql, ':authorName') !== false) {
-    $stmt->bindValue(':authorName', $authorQuery);
+  foreach ([':authorName', ':legacyAuthorName', ':existingAuthorName'] as $authorParameter) {
+    if (strpos($sql, $authorParameter) !== false) {
+      $stmt->bindValue($authorParameter, $authorQuery);
+    }
   }
   if (strpos($sql, ':statusFilter') !== false) {
     $stmt->bindValue(':statusFilter', $statusFilter);
@@ -337,6 +342,7 @@ try {
 
   // --- DOUBLE CONTRACT PAYLOAD ---
   $result = array_map(function ($row) use ($isAdmin) {
+    $row = ResponseHelper::normalizeContentAuthor($row);
     $authorDisplayName = $row['author_name'] ?? ($row['author'] ?? '');
     $authorUsername = $row['author_username'] ?? ($row['author'] ?? $authorDisplayName);
     $authorDisplayNameRaw = $row['author_display_name'] ?? '';
@@ -390,6 +396,7 @@ try {
         'username' => $authorUsername,
         'display_name' => $authorDisplayNameRaw,
         'avatar' => $avatar,
+        'hasProfile' => $row['author_has_profile'],
       ],
       'author_id' => $isAdmin ? $row['author_id'] ?? null : null,
 

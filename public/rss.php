@@ -346,7 +346,8 @@ try {
 
   $postUrl = $buildPostUrl($post);
   $excerpt = voncms_pick_rss_description($post, $renderedContent);
-  $author = $post['author_name'] ?? ($post['author'] ?? 'Unknown');
+  $post = ResponseHelper::normalizeContentAuthor($post);
+  $author = $post['author_name'];
   $pubDate = date('r', strtotime($post['effective_publish_at'] ?? $post['created_at']));
   ?>
     <item>

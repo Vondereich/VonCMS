@@ -1,6 +1,6 @@
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useMemo, useEffect } from 'react';
-import Gravatar from 'react-gravatar';
+import Gravatar from '../../components/Gravatar';
 import toast from 'react-hot-toast';
 import { Post, Page, User, Comment, SiteSettings, NavItem } from '../../types';
 import type { ProfileUpdatePayload } from '../../hooks/useProfileEditor';
@@ -1113,7 +1113,14 @@ const PortfolioNav = ({
                   src={user.avatar}
                   alt={user.username}
                   className="w-7 h-7 rounded-full object-cover"
-                  fallback={<Gravatar email={user.email} size={28} className="rounded-full" />}
+                  fallback={
+                    <Gravatar
+                      email={user.email}
+                      alt={user.display_name || user.username}
+                      size={28}
+                      className="rounded-full"
+                    />
+                  }
                 />
                 <span
                   className="text-sm font-medium hidden sm:block"
@@ -1874,6 +1881,7 @@ const PortfolioProfile = ({
                 fallback={
                   <Gravatar
                     email={localUser.email || localUser.username}
+                    alt={localUser.display_name || localUser.username}
                     size={120}
                     className="rounded-full mx-auto mb-6 ring-4 ring-purple-500/30"
                   />

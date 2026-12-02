@@ -166,6 +166,7 @@ try {
       'Manual publish fallback broken',
     );
     endpointCheck($r['state']['remaining'] === 505, 'Manual publishing must not purge Activity');
+    endpointCheck(!isset($r['body']['warning']), 'Undefined cron key should not warn');
   }
   foreach ([1, 2] as $id) {
     foreach (['', 'wrong', '0'] as $providedKey) {
@@ -183,8 +184,25 @@ try {
           $r['state']['remaining'] === 505,
         'Falsey cron configuration must remain manual-publish-only',
       );
+      endpointCheck(
+        isset($r['body']['warning']) && str_contains($r['body']['warning'], 'long random secret'),
+        'Admin was not told how to correct the invalid cron configuration',
+      );
     }
   }
+  $db->exec("UPDATE posts SET status='scheduled'");
+  $r = $call([
+    'endpoint' => 'cron_publish.php',
+    'configuredKey' => '0',
+    'providedKey' => '0',
+  ]);
+  endpointCheck(
+    $r['state']['status'] === 403 &&
+      $r['state']['published'] === 0 &&
+      $r['state']['remaining'] === 505 &&
+      !isset($r['body']['warning']),
+    'Invalid cron configuration granted access, triggered work, or leaked the warning to guests',
+  );
   foreach (['', 'wrong'] as $providedKey) {
     $db->exec("UPDATE posts SET status='scheduled'");
     $r = $call([

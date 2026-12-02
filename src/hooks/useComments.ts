@@ -74,6 +74,17 @@ const EMPTY_PUBLIC_COMMENT_PAGINATION: PublicCommentPagination = {
 
 const PUBLIC_COMMENT_PAGE_SIZE = 50;
 
+const validateCommentContent = (content: string): void => {
+  // Match PHP mb_strlen on the raw submitted text, including Unicode code points.
+  const length = Array.from(content).length;
+  if (length < 10) {
+    throw new Error('Comment is too short. Please write at least 10 characters.');
+  }
+  if (length > 5000) {
+    throw new Error('Comment is too long. Maximum 5000 characters allowed.');
+  }
+};
+
 export function useComments(initialComments: Comment[] = []) {
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [publicCommentPagination, setPublicCommentPagination] = useState<PublicCommentPagination>(
@@ -112,6 +123,8 @@ export function useComments(initialComments: Comment[] = []) {
         onRequireAuth();
         throw new Error('Please sign in before commenting.');
       }
+
+      validateCommentContent(content);
 
       // Generate proper avatar URL
       // If user has a custom avatar URL, use it.
@@ -165,6 +178,8 @@ export function useComments(initialComments: Comment[] = []) {
         onRequireAuth();
         throw new Error('Please sign in before replying.');
       }
+
+      validateCommentContent(content);
 
       const parentIdNum = commentId.replace(/[^0-9]/g, '');
       const tempId = `r-${Date.now()}`;

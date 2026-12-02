@@ -11,6 +11,10 @@ interface AdminProfile {
 
 const publicProfileCache = new Map<string, User>();
 
+export const invalidatePublicProfileCache = (username: string): void => {
+  publicProfileCache.delete(username.trim());
+};
+
 export const updatePublicProfileCache = (username: string | undefined, updates: Partial<User>) => {
   const key = String(username || '').trim();
   if (!key) return;
