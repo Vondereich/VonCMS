@@ -16,7 +16,7 @@ export const decodeEntities = (text: string | undefined): string => {
     ALLOWED_ATTR: [],
     RETURN_DOM_FRAGMENT: true,
   });
-  return decoded.textContent ?? '';
+  return decoded?.textContent ?? '';
 };
 
 /**

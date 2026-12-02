@@ -1742,8 +1742,13 @@ try {
   Function('require','module','exports',${scriptJson(textModule)})(
     id => {if(id !== 'dompurify') throw Error('Unexpected fixture dependency');return window.DOMPurify},module,module.exports);
   const decode = module.exports.decodeEntities;
+  const nullModule = {exports:{}};
+  Function('require','module','exports',${scriptJson(textModule)})(
+    id => {if(id !== 'dompurify') throw Error('Unexpected fixture dependency');return {sanitize:()=>null}},nullModule,nullModule.exports);
   const samples = ${scriptJson(allTitleSamples)};
   const failures = [];
+  if(nullModule.exports.decodeEntities('Unavailable sanitized fragment') !== '')
+    failures.push({nullFragment:'Expected an empty text fallback'});
   const mutations = {missingDecode:0,doubleDecode:0,markupReparse:0};
   for (const [index,sample] of samples.entries()) {
     const actual = decode(sample.raw);
@@ -1762,7 +1767,7 @@ try {
     const expected = raw === '0' ? '0' : '';
     if(decode(raw) !== expected) failures.push({raw,expected,actual:decode(raw)});
   }
-  const result = {samples:samples.length+3,failures,mutations};
+  const result = {samples:samples.length+4,failures,mutations};
   document.getElementById('encoding-result').textContent = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(result))));
 } catch(error) {
   document.getElementById('encoding-result').textContent = btoa(JSON.stringify({error:String(error)}));
