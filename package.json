@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "@openrouter/sdk": "^1.5.160",
+    "@openrouter/sdk": "^1.5.161",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",
@@ -50,7 +50,7 @@
     "express-rate-limit": "^8.7.5",
     "fflate": "^0.8.3",
     "fs-extra": "^11.4.1",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.86.0",
     "multer": "^2.5.0",
     "nprogress": "^0.2.0",
     "prop-types": "^15.8.1",
