@@ -641,7 +641,7 @@ if (($argv[1] ?? '') === '--worker') {
   }
   class SecurityLogger
   {
-    public static function log(...$arguments): void
+    public static function log(mixed ...$arguments): void
     {
       $GLOBALS['actionSecurityEvents'][] = $arguments;
     }
