@@ -2,6 +2,12 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.28.7] - In development
+
+- **Prism startup**: Removes the global background gradient that could flash before the theme layout finished loading on a hard reload. Prism's own glow effects, grid and colours are preserved.
+- **Admin loading feedback**: Admin modules and Quick Edit use the existing delayed spinner instead of the article-shaped skeleton. Private loading indicators appear after 350 ms without delaying ready content; Quick Edit keeps the loader inside its panel. Session, role and settings checks are unchanged.
+- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.162 to 1.5.168 and Lucide React from 1.86.0 to 1.87.0. The compiler, lint baseline and install-script policy are preserved.
+
 ### [v1.28.6] - 2026-12-02
 
 - **OTA diagnostics**: Updater progress is still available to the Primary Admin. Server-side diagnostics use the configured PHP error log instead of creating a standalone log beside the API. Existing logs are not deleted.

@@ -13811,32 +13811,36 @@ if (
   !reactSkeletonContent.includes('style={{')
 ) {
   pass(
-    'Authenticated Admin Skeleton Contract: lazy admin content retains the shared responsive charcoal loader and reduced-motion behavior.'
+    'Legacy Skeleton Style Contract: the retained skeleton component keeps its responsive charcoal styles and accessibility markers.'
   );
 } else {
   fail(
-    'Authenticated Admin Skeleton Contract: the lazy admin fallback loader can drift from its shared responsive charcoal and accessibility contract.'
+    'Legacy Skeleton Style Contract: the retained skeleton component styles or accessibility markers can drift.'
   );
 }
 
 if (
   appContent.includes("import PrivateEntryLoader from './components/PrivateEntryLoader';") &&
   appContent.includes('return <PrivateEntryLoader />;') &&
-  appContent.includes('<Suspense fallback={<SkeletonLoader />}>') &&
+  appContent.includes('<PrivateEntryLoader label="Loading admin" />') &&
+  appContent.includes('<PrivateEntryLoader label="Loading editor" fullScreen={false} />') &&
+  !appContent.includes('SkeletonLoader') &&
   protectedRouteContent.includes("import PrivateEntryLoader from './PrivateEntryLoader';") &&
   protectedRouteContent.includes('<PrivateEntryLoader label="Verifying session" />') &&
-  privateEntryLoaderContent.includes('const PRIVATE_ENTRY_LOADER_DELAY_MS = 180;') &&
-  privateEntryLoaderContent.includes('dark:bg-admin-inset') &&
+  privateEntryLoaderContent.includes('const PRIVATE_ENTRY_LOADER_DELAY_MS = 350;') &&
+  privateEntryLoaderContent.includes('dark:bg-admin-canvas') &&
+  privateEntryLoaderContent.includes('fullScreen = true') &&
+  privateEntryLoaderContent.includes('min-h-48') &&
   privateEntryLoaderContent.includes('motion-reduce:animate-none') &&
   privateEntryLoaderContent.includes('aria-busy="true"') &&
   !privateEntryLoaderContent.includes('SkeletonLoader')
 ) {
   pass(
-    'Private Entry Loading Contract: initial private setup and session checks use one delayed neutral loader while authenticated lazy admin screens retain the content skeleton.'
+    'Private Entry Loading Contract: private setup, session checks, lazy admin screens and embedded Quick Edit use delayed accessible spinners without a content skeleton.'
   );
 } else {
   fail(
-    'Private Entry Loading Contract: login discovery can regress to a content skeleton or lose its delayed accessible session feedback.'
+    'Private Entry Loading Contract: private entry, admin or Quick Edit can regress to a content skeleton or lose delayed accessible feedback and embedded sizing.'
   );
 }
 

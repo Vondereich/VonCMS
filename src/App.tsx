@@ -110,7 +110,6 @@ const SecurityDashboard = lazy(
 
 import NotFoundPage from './components/NotFoundPage';
 import MaintenancePage from './components/MaintenancePage';
-import SkeletonLoader from './components/SkeletonLoader';
 import PrivateEntryLoader from './components/PrivateEntryLoader';
 import PublicRouteLoader from './components/PublicRouteLoader';
 import AdminModal from './components/admin/AdminModal';
@@ -739,7 +738,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 md:p-6">
-            <Suspense fallback={<SkeletonLoader />}>
+            <Suspense fallback={<PrivateEntryLoader label="Loading editor" fullScreen={false} />}>
               <PostEditor
                 initialItem={quickEditItem}
                 isPage={quickEditIsPage}
@@ -1092,7 +1091,7 @@ const App: React.FC = () => {
               <Route
                 path="/admin/*"
                 element={
-                  <Suspense fallback={<SkeletonLoader />}>
+                  <Suspense fallback={<PrivateEntryLoader label="Loading admin" />}>
                     <ProtectedRoute
                       user={user}
                       isAuthLoading={isAuthLoading}

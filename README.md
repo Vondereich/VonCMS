@@ -8,9 +8,13 @@ VonCMS is a lightweight, self-hosted CMS built with PHP and React for publishers
 
 ## v1.28.x: The BluePrint
 
-**Package version: v1.28.6 (released 2 December 2026).** See the [changelog](CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+**Package version: v1.28.7 (in development).** See the [changelog](CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 **The BluePrint** is the v1.28.x series, following v1.27.x "OverDrive", whose maintenance line closed at v1.27.12. The BluePrint line focuses on clearer editorial workflows, safer content recovery, leaner public settings, and better staff tools while retaining VonCMS's PHP/MySQL hosting model.
+
+### v1.28.7 Maintenance (in development)
+
+Removes the brief background gradient flash while Prism loads after a hard reload. The theme's own glow effects, grid and colours are preserved. Admin modules and Quick Edit use delayed spinners instead of the article-shaped skeleton, without delaying ready content. No new Database Repair or schema migration is required when upgrading from an up-to-date v1.28.6 installation.
 
 ### v1.28.6 Maintenance
 
@@ -75,6 +79,8 @@ Existing installations require Primary Admin **Database > Schema Repair** to ena
 | **1.28.3** | Private, self-only User Manager with encrypted personal AI keys and server-owned credential selection       | 14 November 2026              |
 | **1.28.4** | Staff Activity Log, bounded public quotas and discovery loading correction                                  | 21 November 2026              |
 | **1.28.5** | Editor Save reliability, crawler measurement, and targeted installer, permalink and theme corrections       | [Release notes](CHANGELOG.md) |
+| **1.28.6** | OTA diagnostics, cron configuration, comments, author credits and dependency maintenance                    | 2 December 2026               |
+| **1.28.7** | Prism startup and admin loading feedback                                                                    | In development                |
 | **1.30.4** | Post/Page Trash and Restore: separate from the permanent-deletion previews introduced in 1.28.1             | Planned                       |
 
 Each milestone is delivered and verified separately. Scope and order may change; this roadmap is not a release-date commitment. Later 1.28.x slots are reserved for maintenance, compatibility, security, and confirmed regression fixes.

@@ -2,6 +2,8 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
+**Upgrading to v1.28.7 (in development):** Removes the brief global background gradient flash while Prism loads after a hard reload. Prism's own glow effects, grid and colours are preserved. An up-to-date v1.28.6 installation needs no new Database Repair or schema migration.
+
 **Upgrading to v1.28.6:** An up-to-date v1.28.5 installation needs no new Database Repair or schema migration. OTA progress remains in the admin response, and new server-side diagnostics use the configured PHP error log. Keep that log private. A previous updater can leave an old `api/system/updater_debug.log` behind, including during this upgrade. It is not automatically removed; retain the server's deny rules and archive the old log privately if needed. If cron uses `0`, replace it with a long random secret in both the installed configuration and the cron job's `X-Cron-Key` header.
 
 **Upgrading to v1.28.5:** Apply the frontend and PHP files together, then reload any open Post or Page editor tabs. When saving existing content, the editor now sends its exact content revision. Integrations can follow the [editor revision contract](API.md#postpage-editor-revisions-v1285). An up-to-date v1.28.4 installation does not need another Database Repair or schema migration for this update. If upgrading from an earlier version, follow the applicable Repair steps below.
