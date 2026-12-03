@@ -7,6 +7,7 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 - **Prism startup**: Removes the global background gradient that could flash before the theme layout finished loading on a hard reload. Prism's own glow effects, grid and colours are preserved.
 - **Admin loading feedback**: Admin modules and Quick Edit use the existing delayed spinner instead of the article-shaped skeleton. Private loading indicators appear after 350 ms without delaying ready content; Quick Edit keeps the loader inside its panel. Session, role and settings checks are unchanged.
 - **Dependency maintenance**: Updates OpenRouter SDK from 1.5.162 to 1.5.168 and Lucide React from 1.86.0 to 1.87.0. The compiler, lint baseline and install-script policy are preserved.
+- **Integration runner**: Reuses the dummy password seed across isolated API fixtures and avoids repeating the settings group in the full gate. Standalone metadata checks retain settings coverage. Optional `--timing` output reports subprocess durations; production authentication and release checks are unchanged.
 
 ### [v1.28.6] - 2026-12-02
 

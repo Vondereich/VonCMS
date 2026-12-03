@@ -1,7 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync: runProcessSync } = require('child_process');
 const ts = require('typescript');
 const vm = require('vm');
 const { listZipEntries } = require('./zip-archive-helper.cjs');
@@ -12,6 +12,73 @@ const root = path.resolve(__dirname, '..');
 const resolveFromRoot = (file) => path.resolve(root, file);
 const exists = (file) => fs.existsSync(resolveFromRoot(file));
 const read = (file) => fs.readFileSync(resolveFromRoot(file), 'utf8');
+const probeTimingEnabled =
+  process.argv.includes('--timing') || process.env.VONCMS_TEST_TIMING === '1';
+const probeTimings = new Map();
+const integrationStartedAt = process.hrtime.bigint();
+
+function spawnSync(...args) {
+  if (!probeTimingEnabled) return runProcessSync(...args);
+  const startedAt = process.hrtime.bigint();
+  try {
+    return runProcessSync(...args);
+  } finally {
+    const milliseconds = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    const caller = new Error().stack?.split('\n')[2] || '';
+    const line = Number(caller.match(/:(\d+):\d+\)?$/)?.[1]) || 0;
+    const parameters = Array.isArray(args[1]) ? args[1] : [];
+    const first = typeof parameters[0] === 'string' ? parameters[0] : '';
+    const relative = first && path.isAbsolute(first) ? path.relative(root, first) : '';
+    const target =
+      relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+        ? relative.split(path.sep).join('/')
+        : first === '-l'
+          ? 'PHP lint'
+          : first === '-r' || first === '-n'
+            ? 'inline PHP'
+            : 'fixture probe';
+    const mode =
+      parameters.find(
+        (value) => typeof value === 'string' && /^--[a-z]+(?:-[a-z]+)*$/.test(value)
+      ) || '';
+    const command = typeof args[0] === 'string' ? path.basename(args[0]) : 'invalid command';
+    const label = `${command} ${target} ${mode}`.trim();
+    const key = `${line}:${label}`;
+    const timing = probeTimings.get(key) || { line, label, calls: 0, milliseconds: 0, maxMs: 0 };
+    timing.calls += 1;
+    timing.milliseconds += milliseconds;
+    timing.maxMs = Math.max(timing.maxMs, milliseconds);
+    probeTimings.set(key, timing);
+  }
+}
+
+if (probeTimingEnabled) {
+  process.once('exit', () => {
+    const timings = [...probeTimings.values()].sort((a, b) => b.milliseconds - a.milliseconds);
+    for (const timing of timings) {
+      console.log(
+        `PROBE_TIMING ${JSON.stringify({
+          line: timing.line,
+          label: timing.label,
+          calls: timing.calls,
+          seconds: Number((timing.milliseconds / 1000).toFixed(3)),
+          maxSeconds: Number((timing.maxMs / 1000).toFixed(3)),
+        })}`
+      );
+    }
+    console.log(
+      `PROBE_TIMING_TOTAL ${JSON.stringify({
+        calls: timings.reduce((sum, timing) => sum + timing.calls, 0),
+        subprocessSeconds: Number(
+          (timings.reduce((sum, timing) => sum + timing.milliseconds, 0) / 1000).toFixed(3)
+        ),
+        testBodySeconds: Number(
+          (Number(process.hrtime.bigint() - integrationStartedAt) / 1e9).toFixed(3)
+        ),
+      })}`
+    );
+  });
+}
 const coreSecurityModules = [
   'DataBoundary',
   'InstallBootstrap',
@@ -18993,7 +19060,7 @@ if (phpBinary) {
   else fail('Public read sessions: ' + (publicReadProbe.stderr || publicReadProbe.stdout).trim());
   const metadataProbe = spawnSync(
     phpBinary,
-    [resolveFromRoot('server/integration/api-action-boundaries.php'), '--round3-metadata'],
+    [resolveFromRoot('server/integration/api-action-boundaries.php'), '--round3-metadata-only'],
     { encoding: 'utf8' }
   );
   if (metadataProbe.status === 0) pass(metadataProbe.stdout.trim().replace(/^PASS /, ''));
