@@ -2,7 +2,7 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.28.7 (in development):** Removes the brief global background gradient flash while Prism loads after a hard reload. Prism's own glow effects, grid and colours are preserved. An up-to-date v1.28.6 installation needs no new Database Repair or schema migration.
+**Upgrading to v1.28.7 (4 December 2026):** Removes the brief global background gradient flash while Prism loads after a hard reload. Prism's own glow effects, grid and colours are preserved. An up-to-date v1.28.6 installation needs no new Database Repair or schema migration.
 
 Bundled themes now keep the public menu and account controls mounted during in-site article, Page and profile loads, with a content-area loader and pending-footer space. Route scroll resets before paint. Admin modules and Quick Edit use delayed spinners without delaying ready content. Apply the frontend and PHP files together and reload open browser tabs after replacing them. The initial hard-reload header is still rendered by React.
 
