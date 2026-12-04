@@ -5314,7 +5314,10 @@ async function checkDiscoveryRouteFetch() {
       'src/hooks/usePublicPostsQuery.ts',
       hooks,
       {
-        'react-router': { useSearchParams: () => [query] },
+        'react-router': {
+          useSearchParams: () => [query],
+          useLocation: () => ({ pathname: `${prefix}/`, search: query.toString(), state: null }),
+        },
         '../config/site.config': { API: { getPosts: `${prefix}/api/get_posts.php` } },
         '../utils/siteUtils': { normalizeSiteUrl: (value) => `${prefix}${value}` },
         '../utils/api': {

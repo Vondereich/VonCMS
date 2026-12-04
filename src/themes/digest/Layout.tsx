@@ -1,3 +1,4 @@
+import PublicRouteLoader from '../../components/PublicRouteLoader';
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useMemo, useEffect } from 'react';
 import Gravatar from '../../components/Gravatar';
@@ -1269,6 +1270,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   onPageClick,
   user,
   isAuthLoading = false,
+  isRoutePending = false,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -1300,7 +1302,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     '--color-primary': string;
     '--digest-accent': string;
   };
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   // State
   const searchQuery = publicSearchQuery;
@@ -1401,7 +1403,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   const headerIdentity = getHeaderIdentityState(settings);
 
   // ===== HEADER =====
-  const Header = () => (
+  const header = (
     <header
       className="sticky top-0 z-50 backdrop-blur-lg border-b transition-colors"
       style={{
@@ -1670,6 +1672,29 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     }
   );
 
+  const renderLayout = (content: React.ReactNode, showHomePopup = false) => (
+    <div
+      className={`min-h-screen flex flex-col transition-colors ${isDarkMode ? 'dark' : ''}`}
+      style={digestRootStyle}
+    >
+      <DigestThemeStyles />
+      {header}
+      {content}
+      <DigestFooter settings={settings} colors={colors} />
+      {showHomePopup && (
+        <VonPopupAd show={showPopup} onClose={closePopup} content={settings.ads.popupAd} />
+      )}
+    </div>
+  );
+
+  if (isRoutePending) {
+    return renderLayout(
+      <main className="flex-1">
+        <PublicRouteLoader />
+      </main>
+    );
+  }
+
   // ===== SINGLE POST VIEW =====
   if (currentView === 'single-post' && selectedPost) {
     const authorUsername = getContentAuthorUsername(selectedPost);
@@ -1677,16 +1702,11 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     const authorAvatar = selectedPost.author_data?.avatar || authorUser?.avatar;
     const authorEmail = authorUser?.email;
     const hasSinglePostSidebar = digestSettings.showSidebar && hasActiveSidebarContent(settings);
-    return (
-      <div
-        className={`min-h-screen flex flex-col transition-colors ${isDarkMode ? 'dark' : ''}`}
-        style={digestRootStyle}
-      >
-        <DigestThemeStyles />
+    return renderLayout(
+      <>
         {shouldRenderVonSEO && (
           <VonSEO settings={settings} currentView={currentView} selectedPost={selectedPost} />
         )}
-        <Header />
 
         {/* Header Ad */}
         {settings.ads?.adsEnabled && settings.ads?.headerAd && (
@@ -1930,24 +1950,17 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             )}
           </div>
         </div>
-
-        <DigestFooter settings={settings} colors={colors} />
-      </div>
+      </>
     );
   }
 
   // ===== PAGE VIEW =====
   if (currentView === 'page' && selectedPage) {
-    return (
-      <div
-        className={`min-h-screen flex flex-col ${isDarkMode ? 'dark' : ''}`}
-        style={digestRootStyle}
-      >
-        <DigestThemeStyles />
+    return renderLayout(
+      <>
         {shouldRenderVonSEO && (
           <VonSEO settings={settings} currentView={currentView} selectedPage={selectedPage} />
         )}
-        <Header />
 
         {/* Header Ad */}
         {settings.ads?.adsEnabled && settings.ads?.headerAd && (
@@ -1981,24 +1994,17 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             style={{ color: colors.text }}
           />
         </main>
-
-        <DigestFooter settings={settings} colors={colors} />
-      </div>
+      </>
     );
   }
 
   // ===== PROFILE VIEW =====
   if (currentView === 'profile' && targetProfile) {
-    return (
-      <div
-        className={`min-h-screen flex flex-col ${isDarkMode ? 'dark' : ''}`}
-        style={digestRootStyle}
-      >
-        <DigestThemeStyles />
+    return renderLayout(
+      <>
         {shouldRenderVonSEO && (
           <VonSEO settings={settings} currentView={currentView} selectedProfile={targetProfile} />
         )}
-        <Header />
 
         <main className="flex-1 max-w-6xl mx-auto px-5 py-12 w-full">
           <a
@@ -2025,19 +2031,13 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             postsPerPage={settings.postsPerPage || 6}
           />
         </main>
-
-        <DigestFooter settings={settings} colors={colors} />
-      </div>
+      </>
     );
   }
 
   // ===== HOME / CATEGORY VIEW =====
-  return (
-    <div
-      className={`min-h-screen flex flex-col ${isDarkMode ? 'dark' : ''}`}
-      style={digestRootStyle}
-    >
-      <DigestThemeStyles />
+  return renderLayout(
+    <>
       {shouldRenderVonSEO && (
         <VonSEO settings={settings} currentView={currentView} selectedCategory={selectedCategory} />
       )}
@@ -2052,8 +2052,6 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
           enableMarquee={digestSettings.enableMarquee !== false}
         />
       )}
-
-      <Header />
 
       <div className="max-w-7xl mx-auto px-5 py-8 border-b" style={{ borderColor: colors.border }}>
         <div className="relative group mx-auto w-full max-w-full md:w-2xl lg:w-208 xl:w-232">
@@ -2246,12 +2244,8 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
           style={{ background: colors.accent }}
         />
       </main>
-
-      <DigestFooter settings={settings} colors={colors} />
-
-      {/* Popup Ad */}
-      <VonPopupAd show={showPopup} onClose={closePopup} content={settings.ads.popupAd} />
-    </div>
+    </>,
+    true
   );
 };
 

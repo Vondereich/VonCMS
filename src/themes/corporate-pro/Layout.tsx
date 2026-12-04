@@ -1,3 +1,4 @@
+import PublicRouteLoader from '../../components/PublicRouteLoader';
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useCallback, useRef } from 'react';
 import Gravatar from '../../components/Gravatar';
@@ -90,6 +91,7 @@ interface ThemeLayoutProps {
   onLogout: () => void;
   isDarkMode: boolean;
   toggleDarkMode: () => void;
+  isRoutePending?: boolean;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
   selectedPage?: Page | null;
@@ -510,6 +512,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     selectedPage,
     user,
     isAuthLoading = false,
+    isRoutePending = false,
     onNavigateAdmin,
     onLogin,
     onLogout,
@@ -526,7 +529,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     onCategoryClick,
     onUpdateUser,
   } = props;
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   // Plugin Hooks
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
@@ -638,7 +641,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
 
   const headerIdentity = getHeaderIdentityState(settings);
 
-  const Header = () => (
+  const header = (
     <header
       className={`absolute top-0 w-full transition-all duration-300 ${scrolled ? 'bg-white/90 backdrop-blur-md shadow-md py-2 dark:bg-neutral-900/90' : 'bg-transparent py-4'}`}
     >
@@ -871,13 +874,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     </header>
   );
 
-  // Start below the in-flow header plugin slot, then pin after it scrolls away.
-  const StickyHeader = () => (
-    <div className="sticky top-0 z-50 h-0">
-      <Header />
-    </div>
-  );
-
   const HeaderAd = () =>
     settings.ads.adsEnabled && settings.ads.headerAd ? (
       <div className="pt-24 pb-4">
@@ -1037,7 +1033,19 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
       <div className="font-sans antialiased text-slate-900 dark:text-neutral-300 bg-white dark:bg-neutral-950 selection:bg-(--corporate-accent-soft) selection:text-(--corporate-link) min-h-screen">
         <VonPopupAd show={showPopup} onClose={closePopup} content={settings.ads.popupAd} />
 
+        <ProseDarkModeStyles />
+        {/* Pin below the in-flow global header slot. */}
+        <div className="sticky top-0 z-50 h-0">{header}</div>
+
         {(() => {
+          if (isRoutePending) {
+            return (
+              <main className="pt-24">
+                <PublicRouteLoader />
+              </main>
+            );
+          }
+
           // 1. Single Post View
           if (currentView === 'single-post' && selectedPost) {
             return (
@@ -1049,8 +1057,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                     selectedPost={selectedPost}
                   />
                 )}
-                <ProseDarkModeStyles />
-                <StickyHeader />
                 <HeaderAd />
                 <main className="pt-32 pb-20 max-w-4xl mx-auto px-5">
                   <article>
@@ -1183,8 +1189,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                     selectedPage={selectedPage}
                   />
                 )}
-                <ProseDarkModeStyles />
-                <StickyHeader />
                 <HeaderAd />
                 <div className="bg-slate-50 dark:bg-neutral-900 py-32 mt-0 text-center border-b border-slate-100 dark:border-neutral-800">
                   <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 dark:text-white">
@@ -1212,8 +1216,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                     selectedProfile={targetProfile}
                   />
                 )}
-                <ProseDarkModeStyles />
-                <StickyHeader />
                 <CorporateProfile
                   key={targetProfile.username}
                   targetUser={targetProfile}
@@ -1238,8 +1240,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   selectedCategory={selectedCategory}
                 />
               )}
-              <ProseDarkModeStyles />
-              <StickyHeader />
               <HeaderAd />
               <main
                 className={selectedCategory || homeSectionIds[0] !== 'hero' ? 'pt-24' : undefined}

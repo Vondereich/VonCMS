@@ -58,6 +58,7 @@ export const usePublicProfile = (
   const [settledProfile, setSettledProfile] = useState<string | null>(() =>
     selectedProfile && publicProfileCache.has(selectedProfile) ? selectedProfile : null
   );
+  const cachedProfile = selectedProfile ? publicProfileCache.get(selectedProfile) : undefined;
   const requestIdRef = useRef(0);
 
   // Fetch from public API if not found in allUsers
@@ -154,6 +155,7 @@ export const usePublicProfile = (
 
     // 2. Check fetched profile
     if (fetchedProfile?.username === selectedProfile) return fetchedProfile;
+    if (cachedProfile?.username === selectedProfile) return cachedProfile;
 
     // 3. Check admin profile settings
     if (adminProfile && (selectedProfile === 'Admin' || selectedProfile === adminProfile.name)) {
@@ -169,7 +171,7 @@ export const usePublicProfile = (
 
     // 4. Invalid profile should stay unresolved so the route can become a real 404.
     return null;
-  }, [selectedProfile, allUsers, fetchedProfile, adminProfile]);
+  }, [selectedProfile, allUsers, fetchedProfile, cachedProfile, adminProfile]);
 
   const isPendingProfileFetch = useMemo(() => {
     if (!selectedProfile || targetProfile) return false;

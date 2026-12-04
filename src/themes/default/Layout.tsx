@@ -1,3 +1,4 @@
+import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import Gravatar from '../../components/Gravatar';
 import { Post, User, Comment, SiteSettings, NavItem } from '../../types';
@@ -200,6 +201,7 @@ const DefaultLayout: React.FC<
   pages = [],
   user,
   isAuthLoading = false,
+  isRoutePending = false,
   comments,
   settings,
   onAddComment,
@@ -240,7 +242,7 @@ const DefaultLayout: React.FC<
   // Shared Hooks
   const { showPopup, closePopup } = useAdsPopup(settings.ads); // No currentView = show popup on any view
   const { targetProfile } = usePublicProfile(selectedProfile, allUsers, settings.adminProfile);
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
   useClickOutside(
     dropdownRef,
     useCallback(() => setShowUserDropdown(false), []),
@@ -805,7 +807,9 @@ const DefaultLayout: React.FC<
         )}
 
         <main className="grow w-full px-6 lg:px-12 py-8 bg-white dark:bg-neutral-950">
-          {currentView === 'home' || currentView === 'category' ? (
+          {isRoutePending ? (
+            <PublicRouteLoader />
+          ) : currentView === 'home' || currentView === 'category' ? (
             <HomeView
               posts={publishedPosts}
               onViewPost={onPostClick || viewPost}

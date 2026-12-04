@@ -45,8 +45,12 @@ const useNativeTracking = process.argv.includes('--native-tracking');
 const usePrismBoot = process.argv.includes('--prism-boot');
 const legacyPrismBoot = usePrismBoot && process.argv.includes('--legacy-prism-boot');
 const useDiscoveryStress = process.argv.includes('--discovery-stress');
+const usePublicRouteLoading = process.argv.includes('--public-route-loading');
 const useDiscoveryLayout =
-  process.argv.includes('--discovery-layout') || usePrismBoot || useDiscoveryStress;
+  process.argv.includes('--discovery-layout') ||
+  usePrismBoot ||
+  useDiscoveryStress ||
+  usePublicRouteLoading;
 const legacyDiscoveryLayout =
   useDiscoveryLayout && process.argv.includes('--legacy-discovery-layout');
 const useDeletePreview = process.argv.includes('--delete-preview');
@@ -1042,6 +1046,7 @@ async function main() {
       import React from 'react';
       import {createRoot} from 'react-dom/client';
       import {BrowserRouter,useLocation,useNavigate} from 'react-router';
+      import ScrollToTop from '/src/components/ScrollToTop.tsx';
       import {ThemeProvider} from '/src/plugins/von-core/features/themes/ThemeContext.tsx';
       import PublicSite from '/src/plugins/von-core/features/public/PublicSite.tsx';
       import '/src/index.css';
@@ -1054,13 +1059,13 @@ async function main() {
       const settings={_settingsScope:'public',siteName:'Discovery layout QA',domainUrl:location.origin+base,siteDescription:'Isolated layout fixture',activeThemeId:theme,postsPerPage:15,permalinkStructure:'category',timeZone:'UTC',theme:{},activePlugins:[],pluginConfig:{},analytics:{cookieConsent:false},navigation:[{id:'home',label:'Home',url:'home',type:'internal'}],sidebarLayout:[],ads:{adsEnabled:false,popupEnabled:false},newsletter:{enabled:false},discussionEnabled:false};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
       ${useDiscoveryStress ? "settings.sidebarLayout=[{id:'stress-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3}];" : ''}
-      window.__discovery={calls:[],pending:[],hold:false,outcome:'ok'};
+      window.__discovery={calls:[],pending:[],hold:false,holdRoute:false,outcome:'ok'};
       const qa=window.__discovery;
       window.fetch=async(input,options={})=>{
         const url=new URL(input,location.href),method=options.method||'GET';
         if(url.origin!==location.origin||method!=='GET')throw Error('Discovery fixture forbids external requests and writes');
         qa.calls.push(url.pathname+url.search);
-        if(${useDiscoveryStress ? 'true' : 'false'}&&url.pathname.endsWith('/get_comments.php'))return new Response(JSON.stringify({success:true,comments:[],meta:{page:1,limit:6,total:0,hasMore:false}}));
+        if((${useDiscoveryStress ? 'true' : 'false'}||${usePublicRouteLoading ? 'true' : 'false'})&&url.pathname.endsWith('/get_comments.php'))return new Response(JSON.stringify({success:true,comments:[],meta:{page:1,limit:6,total:0,hasMore:false}}));
         if(!url.pathname.endsWith('/get_posts.php'))throw Error('Unexpected discovery request: '+url.pathname);
         if(qa.hold)await new Promise(resolve=>qa.pending.push(resolve));
         if(qa.outcome==='error')return new Response('Unavailable',{status:503});
@@ -1071,17 +1076,21 @@ async function main() {
       function Fixture(){
         const location=useLocation(),navigate=useNavigate();
         const [visible,setVisible]=React.useState(true);
+        const [readyRoute,setReadyRoute]=React.useState(location.pathname);
+        const routePending=qa.holdRoute&&location.pathname!=='/'&&location.pathname!==readyRoute;
+        qa.finishRoute=()=>setReadyRoute(location.pathname);
         qa.exit=()=>setVisible(false);
         const view=location.pathname.endsWith('/qa-article')?'single-post':location.pathname.endsWith('/qa-page')?'page':location.pathname.endsWith('/qa-profile')?'profile':'home';
         qa.view=view;qa.navigate=next=>navigate(next+location.search);
         if(!visible)return React.createElement('div',{id:'qa-private-state'},'Private route fixture');
-        const profile=view==='profile'?{id:'9',username:'QA',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
-        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user:null,isAuthLoading:false,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedPost:view==='single-post'?posts[0]:null,selectedPage:view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:()=>qa.navigate('/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:noop,onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
+        const profile=view==='profile'?{id:'9',username:'QA',display_name:'QA profile target',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
+        const user=params.get('auth')==='root'?{id:'1',username:'qa-owner',email:'qa@example.invalid',role:'Root',avatar:image}:null;
+        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedPost:!routePending&&view==='single-post'?posts[0]:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:()=>qa.navigate('/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
       }
       function ThemeHarness(){
         const [themeId,setThemeId]=React.useState(theme);
         qa.switchTheme=id=>{settings.activeThemeId=id;setThemeId(id)};
-        return React.createElement(ThemeProvider,{initialThemeId:themeId},React.createElement(Fixture));
+        return React.createElement(ThemeProvider,{initialThemeId:themeId},React.createElement(React.Fragment,null,React.createElement(ScrollToTop),React.createElement(Fixture)));
       }
       ${usePrismBoot ? 'await new Promise(resolve=>{window.__qaStart=resolve});' : ''}
       createRoot(document.getElementById('root')).render(React.createElement(React.StrictMode,null,React.createElement(BrowserRouter,{basename:base==='/'?undefined:base.slice(0,-1)},React.createElement(ThemeHarness))));
@@ -3913,6 +3922,166 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               : useGallerySpacing
                 ? `PASS Gallery spacing: ${cases * 2} grid/list checks retain a 24px gap above pagination at root/subfolder, 390/1440px and light/dark; page changes and hover remain functional. Read-only fixture, no installed data changed.`
                 : `PASS Admin surfaces browser: ${cases} actual Gallery/Media Settings/Contact Forms comparisons and ${settingsCases} General/Google/Profile/Permalinks/Categories/Ads/API panels at root/subfolder and 390/1440px; near-white light panels, neutral dark backgrounds/borders and retained foreground accents. Read-only fixture transport; no installed data changed.`
+      );
+      return;
+    }
+    if (usePublicRouteLoading) {
+      const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
+      let cases = 0;
+      for (const base of ['', '/zangetsu']) {
+        for (const width of [1440, 390]) {
+          const height = width === 390 ? 844 : 900;
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          for (const theme of themes) {
+            for (const auth of ['guest', 'root']) {
+              await send('Page.navigate', {
+                url:
+                  'http://127.0.0.1:' +
+                  port +
+                  base +
+                  '/?theme=theme-' +
+                  theme +
+                  '&start=warm&auth=' +
+                  auth +
+                  '&dark=' +
+                  (width === 390 ? '1' : '0'),
+              });
+              await send('Page.bringToFront');
+              await wait(
+                '!!window.__discovery && !!document.querySelector("footer") && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+              );
+              await evaluateFunction(
+                `function(base) {
+                  const home = [...document.querySelectorAll('a[href]')].find(link =>
+                    link.getAttribute('href') === base + '/' && link.closest('header,nav'));
+                  const qa = window.__discovery;
+                  qa.routeOriginalHeader = home?.closest('header,nav');
+                  if (!qa.routeOriginalHeader) throw Error('Expected the actual theme navigation');
+                  qa.routeOriginalHeight = qa.routeOriginalHeader.getBoundingClientRect().height;
+                }`,
+                base
+              );
+              for (const [route, expected] of [
+                ['/qa-article', 'QA story 0'],
+                ['/qa-page', 'QA page'],
+                ['/qa-profile', 'QA profile target'],
+              ]) {
+                const label = theme + '/' + auth + '/' + width + '/' + (base || '/') + route;
+                await evaluate(
+                  "window.scrollTo({top:document.documentElement.scrollHeight,left:0,behavior:'instant'})"
+                );
+                await evaluate(
+                  'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+                );
+                assert.ok(
+                  (await evaluate('document.scrollingElement.scrollTop')) > 0,
+                  label + ': begin navigation from a genuinely scrolled page'
+                );
+                await evaluateFunction(
+                  `function(input) {
+                    const qa = window.__discovery;
+                    qa.routeHeader = qa.routeOriginalHeader;
+                    if (!qa.routeHeader) throw Error('Expected the actual theme navigation');
+                    qa.routeHeaderText = qa.routeHeader.textContent;
+                    qa.routeHeaderHeight = qa.routeOriginalHeight;
+                    qa.routeFrames = [];
+                    const token = (qa.captureToken || 0) + 1;
+                    qa.captureToken = token;
+                    const sample = () => {
+                      if (qa.captureToken !== token) return;
+                      const loader = document.querySelector('.voncms-public-route-loader');
+                      if (loader) {
+                        const header = qa.routeHeader.getBoundingClientRect();
+                        qa.routeFrames.push({
+                          viewport: document.documentElement.clientHeight,
+                          scrollTop: document.scrollingElement?.scrollTop || 0,
+                          scrollBehavior: getComputedStyle(document.scrollingElement).scrollBehavior,
+                          loader: loader.getBoundingClientRect().height,
+                          headerConnected: qa.routeHeader.isConnected,
+                          headerTop: header.top,
+                          headerHeight: header.height,
+                          accountUnchanged: qa.routeHeader.textContent === qa.routeHeaderText,
+                          footers: [...document.querySelectorAll('footer')]
+                            .filter(node => node.getBoundingClientRect().height > 0)
+                            .map(node => node.getBoundingClientRect().top),
+                        });
+                      }
+                      requestAnimationFrame(sample);
+                    };
+                    qa.holdRoute = true;
+                    qa.navigate(input.route);
+                    sample();
+                  }`,
+                  { base, route }
+                );
+                await wait('!!document.querySelector(".voncms-public-route-loader")');
+                await wait('window.__discovery.routeFrames.length >= 2');
+                await pause(380);
+                const frames = await evaluate(
+                  '(window.__discovery.captureToken++, window.__discovery.routeFrames)'
+                );
+                assert.ok(frames.length > 0, label + ': pending frames must be observed');
+                for (const frame of frames) {
+                  assert.ok(frame.headerConnected, label + ': preserve the original header');
+                  assert.ok(frame.accountUnchanged, label + ': preserve account controls');
+                  assert.ok(Math.abs(frame.headerTop) <= 1, label + ': keep navigation at the top');
+                  assert.ok(
+                    frame.loader >= frame.viewport - 1,
+                    label +
+                      ': reserve one viewport while content is pending: ' +
+                      JSON.stringify(frame)
+                  );
+                  assert.ok(
+                    frame.footers.every((top) => top >= frame.viewport - 1),
+                    label + ': footer must not enter the pending viewport: ' + JSON.stringify(frame)
+                  );
+                }
+                await evaluate('window.__discovery.finishRoute()');
+                try {
+                  await wait(
+                    '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1,h2,h3")].some(node => node.textContent.includes(' +
+                      JSON.stringify(expected) +
+                      '))'
+                  );
+                } catch (error) {
+                  throw new Error(
+                    label +
+                      ': ready content missing; ' +
+                      (await evaluate('document.body.innerText.slice(0,250)')),
+                    { cause: error }
+                  );
+                }
+                const ready = await evaluate(
+                  '({connected:window.__discovery.routeHeader.isConnected,header:window.__discovery.routeHeader.getBoundingClientRect().height,original:window.__discovery.routeHeaderHeight,text:document.body.textContent})'
+                );
+                assert.ok(ready.connected, label + ': ready content must retain the header');
+                assert.equal(ready.header, ready.original, label + ': retain header height');
+                assert.ok(ready.text.includes(expected), label + ': show the requested content');
+                cases++;
+              }
+            }
+            console.log(
+              'PASS Public route pending ' +
+                (base || '/') +
+                ' ' +
+                theme +
+                ' ' +
+                width +
+                'px: guest/root Post/Page/Profile'
+            );
+          }
+        }
+      }
+      assert.deepEqual(errors, []);
+      console.log(
+        'PASS Public route loading: ' +
+          cases +
+          ' real-theme Chrome cases, six themes, root/subfolder, desktop/phone, guest/root props, Post/Page/Profile; rAF pending frames retain the header/account and keep the footer below the viewport, then release the loader. Controlled route completion, no installed-site mutations.'
       );
       return;
     }

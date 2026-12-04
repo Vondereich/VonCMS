@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.28.6 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.28.7 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.28.6 "The BluePrint"
+## Introduction to VonCMS v1.28.7 "The BluePrint"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.28.6 "The BluePrint"`                 |
+| Package version | `v1.28.7 "The BluePrint"`                 |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |
@@ -355,7 +355,7 @@ Because the important promise is architectural: when traffic climbs, VonCMS alre
 
 ### What's behind the posture?
 
-- **94 PHP API and helper files** - under `public/api/`, with 121 public PHP files covered by the lint gate across the public runtime, including the protected core modules. Internal helpers are not callable endpoints.
+- **PHP API and helper modules** - under `public/api/`, with the public runtime and protected core modules covered by the PHP lint gate. Internal helpers are not callable endpoints.
 - **Release audit coverage** - routing hardening, response contracts, host-header risk reduction, importer SSRF blocking, and race-condition fixes have regression coverage. Source checks, isolated runtime fixtures and local staging tests are separate evidence; they do not certify every hosting setup, payload or production load.
 - **Light package surface** - the release packages keep installer, docs, bundled themes, and self-hosted Inter font files together. Deploy contains the built application; Source includes development tools and tests without installing them on production hosting.
 - **Direct API calls** - React talks to PHP. PHP talks to MySQL. Done.

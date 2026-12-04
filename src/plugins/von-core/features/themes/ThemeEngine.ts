@@ -79,11 +79,6 @@ export const ThemeEngine = {
                 .dark .von-card {
                     background: linear-gradient(145deg, var(--bg-card), rgba(0,0,0,0.2));
                 }
-                body {
-                    background-image: radial-gradient(circle at 50% 0%, var(--color-primary) 0%, transparent 25%),
-                                      radial-gradient(circle at 100% 0%, var(--color-secondary) 0%, transparent 25%);
-                    background-attachment: fixed;
-                }
             `;
     }
 

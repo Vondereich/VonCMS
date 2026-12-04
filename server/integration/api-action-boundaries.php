@@ -641,7 +641,7 @@ if (($argv[1] ?? '') === '--worker') {
   }
   class SecurityLogger
   {
-    public static function log(...$arguments): void
+    public static function log(mixed ...$arguments): void
     {
       $GLOBALS['actionSecurityEvents'][] = $arguments;
     }
@@ -1318,6 +1318,8 @@ mkdir($fixtureRoot, 0700, true);
 function actionFixture(string $label): string
 {
   global $fixtureRoot;
+  // Each fixture owns its database; only the immutable dummy password seed is shared.
+  static $fixturePasswordHash = null;
   $directory = $fixtureRoot . '/' . $label;
   mkdir($directory, 0700);
   mkdir($directory . '/rates', 0700);
@@ -1347,7 +1349,7 @@ function actionFixture(string $label): string
     ->execute([
       'qa_member',
       'qa@example.invalid',
-      password_hash('Old1!Password', PASSWORD_BCRYPT),
+      ($fixturePasswordHash ??= password_hash('Old1!Password', PASSWORD_BCRYPT)),
       'QA',
       '',
       '',
@@ -3798,11 +3800,14 @@ try {
     echo "PASS MySQL editor clocks: $checks checks; actual Save Post/Page controllers, native InnoDB/NOW(), three site zones, preserved timestamps and old-write counterexamples. Owned QA database removed.\n";
     return;
   }
-  if (($argv[1] ?? '') === '--round3-metadata') {
+  if (in_array($argv[1] ?? '', ['--round3-metadata', '--round3-metadata-only'], true)) {
     actionRoundThreeMetadataChecks();
-    actionSettingsChecks();
+    // The full gate covers settings in the default API suite; standalone mode retains it.
+    if (($argv[1] ?? '') === '--round3-metadata') {
+      actionSettingsChecks();
+    }
     echo "PASS Round-3 metadata: $checks checks; actual Save Post/Page controllers in disposable SQLite.\n";
-    exit();
+    return;
   }
   if (($argv[1] ?? '') === '--editor-metadata') {
     actionEditorMetadataChecks();

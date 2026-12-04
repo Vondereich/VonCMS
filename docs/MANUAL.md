@@ -1,6 +1,6 @@
-# VonCMS User Manual v1.28.6
+# VonCMS User Manual v1.28.7
 
-This manual covers VonCMS v1.28.6 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+This manual covers VonCMS v1.28.7 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 ### Personal AI key
 
@@ -61,7 +61,7 @@ Writing and editing requests, including the existing model-not-found fallback, e
 
 The Primary Admin's saved global Gemini key is masked in Settings. On an upgraded site, a **legacy storage** notice means the existing key has not been rewritten yet: click Save Settings once to encrypt it, preserving its existing expiry. New or replaced keys are encrypted on Save. An expired key stays masked and cannot be used until explicitly replaced/re-entered or the owner changes the expiry policy; unrelated Saves do not renew or erase it. Clear the key field and Save to remove it deliberately.
 
-Back up the installation's private `data/credential_master.key.php` separately from the SQL backup. It is not included in release ZIPs or SQL exports, and OTA keeps the existing file. A restore or hosting move needs the matching file; if it is missing or corrupt, Settings shows an unavailable-key notice instead of erasing the saved value. See [credential recovery and advanced deployment](SECURITY.md#global-gemini-credential-encryption). This is global owner-key storage, not the planned personal key section for individual staff.
+Back up the installation's private `data/credential_master.key.php` separately from the SQL backup. It is not included in release ZIPs or SQL exports, and OTA keeps the existing file. A restore or hosting move needs the matching file; if it is missing or corrupt, Settings shows an unavailable-key notice instead of erasing the saved value. See [credential recovery and advanced deployment](SECURITY.md#shared-and-personal-gemini-credential-encryption). This section covers the shared owner key; staff manage their own key under [Personal AI key](#personal-ai-key).
 
 To replace the private encryption key, save/discard outstanding Settings edits, then choose **Rotate Encryption Key** and confirm as Primary Admin. The panel shows status and the last successful rotation time, not the master key. No manual file deletion, SQL editing or provider-key re-entry is needed. The saved Gemini key and its expiry do not change. Back up the private file again afterward. If rotation cannot be confirmed, reload Settings before retrying; the transition keeps the old/pending credential readable. A missing/corrupt key still needs recovery, and a read-only/mounted secret location may require server-operator management.
 

@@ -1,3 +1,4 @@
+import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useMemo, useRef, useCallback } from 'react';
 import Gravatar from '../../components/Gravatar';
 import { Post, SiteSettings, NavItem } from '../../types';
@@ -564,6 +565,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   selectedPage,
   user,
   isAuthLoading = false,
+  isRoutePending = false,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -1086,17 +1088,40 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
     }
   );
 
+  const renderLayout = (content: React.ReactNode, showHomePopup = false) => (
+    <div
+      className={`min-h-screen flex flex-col transition-colors duration-300 ${isDark ? 'dark' : ''}`}
+      style={techPressRootStyle}
+    >
+      {header}
+      {content}
+      <TechPressFooter
+        settings={settings}
+        colors={isDark ? colors : footerColors}
+        onBackToHome={handleReturnHome}
+      />
+      {showHomePopup && (
+        <VonPopupAd show={showPopup} onClose={closePopup} content={settings.ads.popupAd} />
+      )}
+    </div>
+  );
+
+  if (isRoutePending) {
+    return renderLayout(
+      <main className="flex-1">
+        <PublicRouteLoader />
+      </main>
+    );
+  }
+
   // Single Post View
   // Derive targetProfile for VonSEO (same logic as used for profile view)
   const targetProfileForSEO = selectedProfile ? targetProfile : null;
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   if (currentView === 'single-post' && selectedPost) {
-    return (
-      <div
-        className={`min-h-screen flex flex-col transition-colors duration-300 ${isDark ? 'dark' : ''}`}
-        style={techPressRootStyle}
-      >
+    return renderLayout(
+      <>
         {shouldRenderVonSEO && (
           <VonSEO
             settings={settings}
@@ -1106,7 +1131,6 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             selectedProfile={targetProfileForSEO}
           />
         )}
-        {header}
         {/* HEADER AD SLOT */}
         {settings.ads.adsEnabled && settings.ads.headerAd && (
           <div
@@ -1390,24 +1414,14 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             )}
           </div>
         </div>
-
-        {/* Footer */}
-        <TechPressFooter
-          settings={settings}
-          colors={isDark ? colors : footerColors}
-          onBackToHome={handleReturnHome}
-        />
-      </div>
+      </>
     );
   }
 
   // Page View
   if (currentView === 'page' && selectedPage) {
-    return (
-      <div
-        className={`min-h-screen flex flex-col transition-colors duration-300 ${isDark ? 'dark' : ''}`}
-        style={techPressRootStyle}
-      >
+    return renderLayout(
+      <>
         {shouldRenderVonSEO && (
           <VonSEO
             settings={settings}
@@ -1417,7 +1431,6 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             selectedProfile={targetProfileForSEO}
           />
         )}
-        {header}
         {/* HEADER AD SLOT */}
         {settings.ads.adsEnabled && settings.ads.headerAd && (
           <div
@@ -1457,24 +1470,14 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             </main>
           </div>
         </div>
-
-        {/* Footer */}
-        <TechPressFooter
-          settings={settings}
-          colors={isDark ? colors : footerColors}
-          onBackToHome={handleReturnHome}
-        />
-      </div>
+      </>
     );
   }
 
   // Profile View
   if (currentView === 'profile' && targetProfile) {
-    return (
-      <div
-        className={`min-h-screen flex flex-col transition-colors duration-300 ${isDark ? 'dark' : ''}`}
-        style={techPressRootStyle}
-      >
+    return renderLayout(
+      <>
         {shouldRenderVonSEO && (
           <VonSEO
             settings={settings}
@@ -1484,7 +1487,6 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             selectedProfile={targetProfileForSEO}
           />
         )}
-        {header}
         <main className="max-w-5xl mx-auto px-5 py-12 flex-1 w-full">
           <a
             href={getPublicHomeHref()}
@@ -1509,22 +1511,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             settings={settings}
           />
         </main>
-        {/* Footer */}
-        <TechPressFooter
-          settings={settings}
-          colors={isDark ? colors : footerColors}
-          onBackToHome={handleReturnHome}
-        />
-      </div>
+      </>
     );
   }
 
   // Home View OR Category View
-  return (
-    <div
-      className={`min-h-screen flex flex-col transition-colors duration-300 ${isDark ? 'dark' : ''}`}
-      style={techPressRootStyle}
-    >
+  return renderLayout(
+    <>
       {/* SEO Injector */}
       {shouldRenderVonSEO && (
         <VonSEO
@@ -1545,8 +1538,6 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
           enableMarquee={config.enableMarquee}
         />
       )}
-
-      {header}
 
       {selectedCategory && (
         <div
@@ -1823,16 +1814,8 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
           </>
         )}
       </main>
-
-      <TechPressFooter
-        settings={settings}
-        colors={isDark ? colors : footerColors}
-        onBackToHome={handleReturnHome}
-      />
-
-      {/* Popup Ad */}
-      <VonPopupAd show={showPopup} onClose={closePopup} content={settings.ads.popupAd} />
-    </div>
+    </>,
+    true
   );
 };
 

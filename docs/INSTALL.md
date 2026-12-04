@@ -1,6 +1,6 @@
 # Installation Guide
 
-> **VonCMS v1.28.6 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
+> **VonCMS v1.28.7 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
 
 PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. The dashboard recommendation does not block compatible PHP 8.2 sites. Use a supported, security-patched PHP build; CMS updates do not update PHP. See [PHP Runtime Baseline](SECURITY.md#php-runtime-baseline).
 
@@ -24,7 +24,7 @@ Enable the PHP DOM extension for Post/Page HTML saves and WordPress HTML imports
 
 WordPress Bridge additionally requires XMLReader and SimpleXML to validate and read WXR exports. Remote image localization requires cURL. Its XML upload limit is 64 MiB; configure PHP/server request-size limits accordingly. These optional import prerequisites do not change the CMS PHP minimum.
 
-Saving a global Gemini API key requires PHP OpenSSL with AES-256-GCM. VonCMS stores the installation's private encryption key separately from SQL backups and release ZIPs; preserve that private file for hosting moves/restores. Existing legacy API keys migrate on an explicit Primary Admin Settings save, not a guest visit or normal read. See [credential storage and recovery](SECURITY.md#global-gemini-credential-encryption). Other CMS features do not require this optional AI capability.
+Saving a global Gemini API key requires PHP OpenSSL with AES-256-GCM. VonCMS stores the installation's private encryption key separately from SQL backups and release ZIPs; preserve that private file for hosting moves/restores. Existing legacy API keys migrate on an explicit Primary Admin Settings save, not a guest visit or normal read. See [credential storage and recovery](SECURITY.md#shared-and-personal-gemini-credential-encryption). Other CMS features do not require this optional AI capability.
 
 **Server:** Apache or LiteSpeed Enterprise with `.htaccess` support
 
@@ -180,4 +180,4 @@ Or via FTP/File Manager: right-click the file → Permissions → set to `644`.
 
 ---
 
-_VonCMS v1.28.6 "The BluePrint"_
+_VonCMS v1.28.7 "The BluePrint"_

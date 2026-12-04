@@ -1,3 +1,4 @@
+import PublicRouteLoader from '../../components/PublicRouteLoader';
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useMemo, useEffect } from 'react';
 import Gravatar from '../../components/Gravatar';
@@ -2110,6 +2111,7 @@ const PortfolioLayout = ({
   onBackToHome,
   user,
   isAuthLoading = false,
+  isRoutePending = false,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -2143,7 +2145,7 @@ const PortfolioLayout = ({
     () => getColors(isDarkMode, portfolioSettings.accentColor),
     [isDarkMode, portfolioSettings.accentColor]
   );
-  const shouldRenderVonSEO = isSystemPluginActive(siteSettings, 'vp_von_seo');
+  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(siteSettings, 'vp_von_seo');
 
   // Filter published posts as projects
   const projects = useMemo(() => posts.filter((p) => p.status === 'published'), [posts]);
@@ -2187,7 +2189,35 @@ const PortfolioLayout = ({
         </div>
       )}
 
+      <PortfolioNav
+        colors={colors}
+        siteName={siteName}
+        isDark={isDarkMode}
+        toggleDarkMode={toggleDarkMode}
+        user={user}
+        isAuthLoading={isAuthLoading}
+        onLogin={onLogin}
+        onLogout={onLogout}
+        onNavigateAdmin={onNavigateAdmin}
+        onViewProfile={onViewProfile}
+        onBackToHome={handleGoHome}
+        posts={posts}
+        pages={pages}
+        onPageClick={onPageClick}
+        onPostClick={onPostClick}
+        onCategoryClick={onCategoryClick}
+        settings={siteSettings}
+      />
+
       {(() => {
+        if (isRoutePending) {
+          return (
+            <main className="flex-1 pt-24">
+              <PublicRouteLoader />
+            </main>
+          );
+        }
+
         // Render based on current view
         if (currentView === 'single-post' && selectedPost) {
           return (
@@ -2206,24 +2236,6 @@ const PortfolioLayout = ({
                   selectedCategory={selectedCategory}
                 />
               )}
-              <PortfolioNav
-                colors={colors}
-                siteName={siteName}
-                isDark={isDarkMode}
-                toggleDarkMode={toggleDarkMode}
-                user={user}
-                isAuthLoading={isAuthLoading}
-                onLogin={onLogin}
-                onLogout={onLogout}
-                onNavigateAdmin={onNavigateAdmin}
-                onViewProfile={onViewProfile}
-                onBackToHome={handleGoHome}
-                posts={posts}
-                pages={pages}
-                onPageClick={onPageClick}
-                onPostClick={onPostClick}
-                settings={siteSettings}
-              />
               <div className="flex-1">
                 <SingleProject
                   project={selectedPost}
@@ -2267,24 +2279,6 @@ const PortfolioLayout = ({
                   selectedCategory={selectedCategory}
                 />
               )}
-              <PortfolioNav
-                colors={colors}
-                siteName={siteName}
-                isDark={isDarkMode}
-                toggleDarkMode={toggleDarkMode}
-                user={user}
-                isAuthLoading={isAuthLoading}
-                onLogin={onLogin}
-                onLogout={onLogout}
-                onNavigateAdmin={onNavigateAdmin}
-                onViewProfile={onViewProfile}
-                onBackToHome={handleGoHome}
-                posts={posts}
-                pages={pages}
-                onPageClick={onPageClick}
-                onPostClick={onPostClick}
-                settings={siteSettings}
-              />
               <div className="flex-1">
                 <SinglePage page={selectedPage} colors={colors} onBack={onBackToHome} />
               </div>
@@ -2310,24 +2304,6 @@ const PortfolioLayout = ({
                   selectedCategory={selectedCategory}
                 />
               )}
-              <PortfolioNav
-                colors={colors}
-                siteName={siteName}
-                isDark={isDarkMode}
-                toggleDarkMode={toggleDarkMode}
-                user={user}
-                isAuthLoading={isAuthLoading}
-                onLogin={onLogin}
-                onLogout={onLogout}
-                onNavigateAdmin={onNavigateAdmin}
-                onViewProfile={onViewProfile}
-                onBackToHome={handleGoHome}
-                posts={posts}
-                pages={pages}
-                onPageClick={onPageClick}
-                onPostClick={onPostClick}
-                settings={siteSettings}
-              />
 
               <PortfolioProfile
                 key={targetProfile.id}
@@ -2370,26 +2346,6 @@ const PortfolioLayout = ({
                 selectedCategory={selectedCategory}
               />
             )}
-
-            <PortfolioNav
-              colors={colors}
-              siteName={siteName}
-              isDark={isDarkMode}
-              toggleDarkMode={toggleDarkMode}
-              user={user}
-              isAuthLoading={isAuthLoading}
-              onLogin={onLogin}
-              onLogout={onLogout}
-              onNavigateAdmin={onNavigateAdmin}
-              onViewProfile={onViewProfile}
-              onBackToHome={handleGoHome}
-              posts={posts}
-              pages={pages}
-              onPageClick={onPageClick}
-              onPostClick={onPostClick}
-              onCategoryClick={onCategoryClick}
-              settings={siteSettings}
-            />
 
             <div className="flex-1">
               <HeroComponent

@@ -110,9 +110,7 @@ const SecurityDashboard = lazy(
 
 import NotFoundPage from './components/NotFoundPage';
 import MaintenancePage from './components/MaintenancePage';
-import SkeletonLoader from './components/SkeletonLoader';
 import PrivateEntryLoader from './components/PrivateEntryLoader';
-import PublicRouteLoader from './components/PublicRouteLoader';
 import AdminModal from './components/admin/AdminModal';
 import AdminNotFoundPage from './components/admin/AdminNotFoundPage';
 
@@ -245,6 +243,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   let selectedProfile = null;
   let selectedCategory = null;
   let isNotFound = false;
+  let isAmbiguousRoutePending = false;
   let postIdToFetch: string | null = null;
   let postSlugToFetch: string | null = null;
   let pageSlugToFetch: string | null = null;
@@ -406,7 +405,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     } else if (fullPostMatchesCurrentRoute) {
       currentView = 'single-post';
     } else if (isLoadingPage || isLoadingPost) {
-      return <PublicRouteLoader />;
+      isAmbiguousRoutePending = true;
     } else {
       isNotFound = true;
     }
@@ -436,24 +435,14 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     if (!selectedPage && !isLoadingPage) isNotFound = true;
   }
 
-  if (currentView === 'profile' && selectedProfile) {
-    if (isLoadingProfile) {
-      return <PublicRouteLoader />;
-    }
-    if (!resolvedPublicProfile) {
-      return <NotFoundPage isDarkMode={props.isDarkMode} />;
-    }
-  }
+  const isProfileView = currentView === 'profile' && Boolean(selectedProfile);
+  const isRoutePending =
+    isAmbiguousRoutePending ||
+    (isProfileView && isLoadingProfile) ||
+    (currentView === 'single-post' && !selectedPost && isLoadingPost) ||
+    (currentView === 'page' && !selectedPage && isLoadingPage);
 
-  if (currentView === 'single-post' && !selectedPost && isLoadingPost) {
-    return <PublicRouteLoader />;
-  }
-
-  if (currentView === 'page' && !selectedPage && isLoadingPage) {
-    return <PublicRouteLoader />;
-  }
-
-  if (isNotFound) {
+  if (!isRoutePending && (isNotFound || (isProfileView && !resolvedPublicProfile))) {
     return <NotFoundPage isDarkMode={props.isDarkMode} />;
   }
 
@@ -467,6 +456,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
         normalizedFrontendRole === 'moderator' ||
         (isPostWriter(props.user?.role) && selectedPost?.status === 'draft');
   const canFrontendEdit =
+    !isRoutePending &&
     !!props.user &&
     ((currentView === 'single-post' && !!selectedPost?.id) ||
       (currentView === 'page' && !!selectedPage?.id)) &&
@@ -598,12 +588,13 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   return (
     <>
       <PublicSite
-        key={
+        routeEffectsKey={
           currentView === 'category' && location.state?.publicDiscoveryResetKey
             ? location.state.publicDiscoveryResetKey
             : 'public-site'
         }
         {...props}
+        isRoutePending={isRoutePending}
         posts={posts}
         pages={pages}
         currentView={currentView}
@@ -739,7 +730,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 md:p-6">
-            <Suspense fallback={<SkeletonLoader />}>
+            <Suspense fallback={<PrivateEntryLoader label="Loading editor" fullScreen={false} />}>
               <PostEditor
                 initialItem={quickEditItem}
                 isPage={quickEditIsPage}
@@ -1092,7 +1083,7 @@ const App: React.FC = () => {
               <Route
                 path="/admin/*"
                 element={
-                  <Suspense fallback={<SkeletonLoader />}>
+                  <Suspense fallback={<PrivateEntryLoader label="Loading admin" />}>
                     <ProtectedRoute
                       user={user}
                       isAuthLoading={isAuthLoading}

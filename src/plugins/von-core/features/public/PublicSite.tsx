@@ -40,6 +40,8 @@ interface PublicSiteProps {
   isDarkMode: boolean;
   toggleDarkMode: () => void;
   // New Props for Controlled Navigation
+  isRoutePending?: boolean;
+  routeEffectsKey?: string;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
   selectedPage?: Page | null;
@@ -129,7 +131,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
 
   // Fallback Title Sync: Fixes "stuck" tab titles when VonSEO is disabled
   useEffect(() => {
-    if (isSystemPluginActive(props.settings, 'vp_von_seo')) return;
+    if (props.isRoutePending || isSystemPluginActive(props.settings, 'vp_von_seo')) return;
     const profileTitle =
       props.currentView === 'profile'
         ? props.resolvedProfile?.display_name || props.resolvedProfile?.username
@@ -152,6 +154,8 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
         : '';
     document.title = discoveryTitle || (sub ? `${sub} | ${siteTitle}` : siteTitle);
   }, [
+    props.isRoutePending,
+    props.routeEffectsKey,
     props.currentView,
     props.selectedPost?.title,
     props.selectedPage?.title,
@@ -169,6 +173,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
 
   // Track page views (Monolithic Tracking)
   useEffect(() => {
+    if (props.isRoutePending) return;
     // The PHP document remembers a declared crawler even if its renderer uses a browser UA.
     // This is measurement hygiene, not an authentication or anti-fraud signal.
     if (
@@ -231,6 +236,8 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
       cancelled = true;
     };
   }, [
+    props.isRoutePending,
+    props.routeEffectsKey,
     currentView,
     selectedPostId,
     selectedPageId,
@@ -258,6 +265,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
         <LayoutComponent
           {...props}
           settings={themeSettings}
+          selectedProfile={props.isRoutePending ? null : props.selectedProfile}
           onPageClick={props.onPageClick || (() => {})}
         />
       ) : (

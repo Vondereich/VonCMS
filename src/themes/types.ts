@@ -27,6 +27,7 @@ export interface ThemeLayoutProps {
   toggleDarkMode: () => void;
 
   // Navigation State
+  isRoutePending?: boolean;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
   selectedPage?: Page | null;

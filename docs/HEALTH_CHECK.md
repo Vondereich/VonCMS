@@ -62,6 +62,12 @@ Run `npm run test:editor-navigation` for the same isolated browser driver with t
 
 Run `npm run test:ads-workspace` for the same driver with the real Settings and Ads components, fixture settings and a disabled Save callback. It checks code-field height, phone stacking, native vertical resizing, exact code input and independent switches/frequency. No installed settings or ad-provider scripts are accessed. Optional screenshots use the same directory variable; this mode retains one desktop image.
 
+## Isolated public navigation loading checks
+
+Run `node server/test-admin-navigation-browser.cjs --public-route-loading` to exercise the actual public layouts and scroll owner across all six themes, root/subfolder paths, desktop/phone widths and guest/Root user props. It verifies a nonzero scroll position before entering Post, Page and profile routes, holds route completion, samples pending frames for retained header/account controls and an offscreen footer, then checks the requested content after release.
+
+Run `node server/test-admin-navigation-browser.cjs --discovery-layout` for the separate Home discovery footer reservation and return-to-Home checks, including held, empty and failed list responses. These modes use controlled transport in a disposable Chrome/Vite fixture. They do not prove full App routing, real authentication, installed-theme behavior or hosting; no installed data is changed.
+
 ## Isolated MySQL backup check
 
 With a local MySQL fixture server available, run `php server/integration/maintenance-boundaries.php --backup-mysql` after setting `VONCMS_TEST_MYSQL_DSN` to `mysql:host=127.0.0.1;port=3306;charset=utf8mb4`. Optional test credentials use `VONCMS_TEST_MYSQL_USER` and `VONCMS_TEST_MYSQL_PASSWORD`; no installed configuration is read. The fixture creates uniquely named `voncms_backup_qa_` schemas, executes the real Backup controller with stubbed session/CSRF transport, restores its generated SQL into a second owned schema and compares row bytes. It checks a greater-than-5MB download, empty tables, Unicode, quotes, zero/null values, unbuffered table reads, controlled count/row failures, connection reuse and unchanged source rows. Both schemas and fixture files are removed afterward. A missing MySQL server is not a pass. The ordinary integration gate checks cursor source contracts but does not claim this optional MySQL execution ran.

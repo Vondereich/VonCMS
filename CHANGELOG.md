@@ -2,6 +2,16 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.28.7] - 2026-12-04
+
+- **Prism startup**: Removes the global background gradient that could flash before the theme layout finished loading on a hard reload. Prism's own glow effects, grid and colours are preserved.
+- **Admin loading feedback**: Admin modules and Quick Edit use the existing delayed spinner instead of the article-shaped skeleton. Private loading indicators appear after 350 ms without delaying ready content; Quick Edit keeps the loader inside its panel. Session, role and settings checks are unchanged.
+- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.162 to 1.5.177, Lucide React from 1.86.0 to 1.87.0 and Prettier from 3.10.1 to 3.10.2. The compiler, lint baseline and install-script policy are preserved.
+- **Integration runner**: Reuses the dummy password seed across isolated API fixtures and avoids repeating the settings group in the full gate. Standalone metadata checks retain settings coverage. Optional `--timing` output reports subprocess durations; production authentication and release checks are unchanged.
+- **Public navigation**: Keeps the menu and account controls mounted while articles, pages, and profiles load in all bundled themes. The spinner stays in the content area. TechPress and Digest show their homepage tickers below the header so it keeps its position across routes.
+- **Pending content space**: Reuses the full-viewport public loader in all bundled themes and resets route scroll before paint, keeping the footer below the viewport while a Post, Page or profile is still loading, including navigation from a scrolled page. The loader is removed when content is ready; the existing Home/category reservation and session checks are unchanged.
+- **Documentation**: Aligns navigation and upgrade notes, documents the public loading checks, and corrects the public quota shard description and credential-encryption links.
+
 ### [v1.28.6] - 2026-12-02
 
 - **OTA diagnostics**: Updater progress is still available to the Primary Admin. Server-side diagnostics use the configured PHP error log instead of creating a standalone log beside the API. Existing logs are not deleted.

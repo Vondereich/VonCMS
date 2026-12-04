@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 
-const PRIVATE_ENTRY_LOADER_DELAY_MS = 180;
+const PRIVATE_ENTRY_LOADER_DELAY_MS = 350;
 
 interface PrivateEntryLoaderProps {
   label?: string;
+  fullScreen?: boolean;
 }
 
 const PrivateEntryLoader: React.FC<PrivateEntryLoaderProps> = ({
   label = 'Loading secure access',
+  fullScreen = true,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
 
@@ -18,7 +20,7 @@ const PrivateEntryLoader: React.FC<PrivateEntryLoaderProps> = ({
 
   return (
     <div
-      className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-10 font-sans dark:bg-admin-inset"
+      className={`flex items-center justify-center px-4 py-10 font-sans ${fullScreen ? 'min-h-screen bg-slate-50 dark:bg-admin-canvas' : 'min-h-48'}`}
       aria-busy="true"
     >
       {isVisible ? (
