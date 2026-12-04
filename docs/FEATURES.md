@@ -355,7 +355,7 @@ Because the important promise is architectural: when traffic climbs, VonCMS alre
 
 ### What's behind the posture?
 
-- **94 PHP API and helper files** - under `public/api/`, with 121 public PHP files covered by the lint gate across the public runtime, including the protected core modules. Internal helpers are not callable endpoints.
+- **PHP API and helper modules** - under `public/api/`, with the public runtime and protected core modules covered by the PHP lint gate. Internal helpers are not callable endpoints.
 - **Release audit coverage** - routing hardening, response contracts, host-header risk reduction, importer SSRF blocking, and race-condition fixes have regression coverage. Source checks, isolated runtime fixtures and local staging tests are separate evidence; they do not certify every hosting setup, payload or production load.
 - **Light package surface** - the release packages keep installer, docs, bundled themes, and self-hosted Inter font files together. Deploy contains the built application; Source includes development tools and tests without installing them on production hosting.
 - **Direct API calls** - React talks to PHP. PHP talks to MySQL. Done.

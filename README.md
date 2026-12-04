@@ -16,6 +16,8 @@ VonCMS is a lightweight, self-hosted CMS built with PHP and React for publishers
 
 Removes the brief background gradient flash while Prism loads after a hard reload. The theme's own glow effects, grid and colours are preserved. Admin modules and Quick Edit use delayed spinners instead of the article-shaped skeleton, without delaying ready content. No new Database Repair or schema migration is required when upgrading from an up-to-date v1.28.6 installation.
 
+During in-site navigation, all bundled themes keep the public menu and account controls mounted while articles, pages and profiles load. Loading stays in the content area, with space reserved and route scroll reset before paint to keep the footer from flashing into view. This does not make the initial hard-reload header server-rendered.
+
 ### v1.28.6 Maintenance
 
 OTA diagnostics now use the PHP error log while keeping updater progress in the admin panel. A `CRON_KEY` of `0` still permits only authenticated manual publishing and now returns a configuration warning to the admin. No new database repair or schema migration is required when upgrading from an up-to-date v1.28.5 installation.
@@ -80,7 +82,7 @@ Existing installations require Primary Admin **Database > Schema Repair** to ena
 | **1.28.4** | Staff Activity Log, bounded public quotas and discovery loading correction                                  | 21 November 2026              |
 | **1.28.5** | Editor Save reliability, crawler measurement, and targeted installer, permalink and theme corrections       | [Release notes](CHANGELOG.md) |
 | **1.28.6** | OTA diagnostics, cron configuration, comments, author credits and dependency maintenance                    | 2 December 2026               |
-| **1.28.7** | Prism startup and admin loading feedback                                                                    | In development                |
+| **1.28.7** | Public navigation and pending-footer stability, Prism startup and admin loading feedback                    | In development                |
 | **1.30.4** | Post/Page Trash and Restore: separate from the permanent-deletion previews introduced in 1.28.1             | Planned                       |
 
 Each milestone is delivered and verified separately. Scope and order may change; this roadmap is not a release-date commitment. Later 1.28.x slots are reserved for maintenance, compatibility, security, and confirmed regression fixes.

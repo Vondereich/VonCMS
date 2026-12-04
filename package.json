@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "@openrouter/sdk": "^1.5.173",
+    "@openrouter/sdk": "^1.5.177",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",

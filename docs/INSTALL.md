@@ -24,7 +24,7 @@ Enable the PHP DOM extension for Post/Page HTML saves and WordPress HTML imports
 
 WordPress Bridge additionally requires XMLReader and SimpleXML to validate and read WXR exports. Remote image localization requires cURL. Its XML upload limit is 64 MiB; configure PHP/server request-size limits accordingly. These optional import prerequisites do not change the CMS PHP minimum.
 
-Saving a global Gemini API key requires PHP OpenSSL with AES-256-GCM. VonCMS stores the installation's private encryption key separately from SQL backups and release ZIPs; preserve that private file for hosting moves/restores. Existing legacy API keys migrate on an explicit Primary Admin Settings save, not a guest visit or normal read. See [credential storage and recovery](SECURITY.md#global-gemini-credential-encryption). Other CMS features do not require this optional AI capability.
+Saving a global Gemini API key requires PHP OpenSSL with AES-256-GCM. VonCMS stores the installation's private encryption key separately from SQL backups and release ZIPs; preserve that private file for hosting moves/restores. Existing legacy API keys migrate on an explicit Primary Admin Settings save, not a guest visit or normal read. See [credential storage and recovery](SECURITY.md#shared-and-personal-gemini-credential-encryption). Other CMS features do not require this optional AI capability.
 
 **Server:** Apache or LiteSpeed Enterprise with `.htaccess` support
 
