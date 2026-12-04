@@ -1,3 +1,4 @@
+import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import Gravatar from '../../components/Gravatar';
 import { Post } from '../../types';
@@ -127,6 +128,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   pages = [],
   user,
   isAuthLoading = false,
+  isRoutePending = false,
   comments,
   allUsers,
   settings,
@@ -232,7 +234,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   };
 
   const colors = colorMap[prismConfig.colorScheme] || colorMap.cyan;
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   const dynamicStyle = {
     '--color-primary': colors.primary,
@@ -672,7 +674,9 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
           }}
           aria-busy={isCategoryRefreshing || undefined}
         >
-          {currentView === 'home' || currentView === 'category' ? (
+          {isRoutePending ? (
+            <PublicRouteLoader />
+          ) : currentView === 'home' || currentView === 'category' ? (
             <>
               {/* Search Bar */}
               <div className="max-w-md mx-auto relative mb-12">

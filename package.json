@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "@openrouter/sdk": "^1.5.168",
+    "@openrouter/sdk": "^1.5.173",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",
@@ -79,7 +79,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
     "postcss": "^8.5.34",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "8.72.2",

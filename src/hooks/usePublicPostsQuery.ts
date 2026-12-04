@@ -5,7 +5,7 @@
  * preserving a lightweight initial render from the already-loaded posts array.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { Post } from '../types';
 import { API } from '../config/site.config';
 import { vonFetch } from '../utils/api';
@@ -109,11 +109,14 @@ export function usePublicPostsQuery({
   enabled = true,
 }: UsePublicPostsQueryOptions): UsePublicPostsQueryResult {
   const [urlSearchParams] = useSearchParams();
+  const location = useLocation();
   const requestedPage = useMemo(
     () => normalizePublicListingPage(urlSearchParams.get('page')),
     [urlSearchParams]
   );
   const normalizedCategory = (category || '').trim();
+  const discoveryResetKey =
+    enabled && normalizedCategory ? location.state?.publicDiscoveryResetKey : undefined;
   const rawSearch = normalizePublicSearchInput(search);
   const [debouncedSearch, setDebouncedSearch] = useState(rawSearch);
   const rawSearchQuery = normalizePublicSearchQuery(rawSearch);
@@ -161,11 +164,13 @@ export function usePublicPostsQuery({
   const [isLoading, setIsLoading] = useState(startsWithPublicFetch);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previousDiscoveryResetKey, setPreviousDiscoveryResetKey] = useState(discoveryResetKey);
   // A route/query transition is pending before its Effect starts the fetch.
   // Keep settlement tied to that exact scope so a real empty/error result can finish.
   const requestScope = useMemo(
     () => ({
       category,
+      discoveryResetKey,
       enabled,
       hasShortSearch,
       limit,
@@ -175,6 +180,7 @@ export function usePublicPostsQuery({
     }),
     [
       category,
+      discoveryResetKey,
       enabled,
       hasShortSearch,
       limit,
@@ -184,6 +190,20 @@ export function usePublicPostsQuery({
     ]
   );
   const [settledRequestScope, setSettledRequestScope] = useState<object | null>(null);
+
+  // Reset the listing without resetting the theme shell when coming from a content route.
+  if (previousDiscoveryResetKey !== discoveryResetKey) {
+    setPreviousDiscoveryResetKey(discoveryResetKey);
+    setDebouncedSearch(rawSearch);
+    setPosts(fallbackPosts);
+    setMeta(null);
+    setPage(requestedPage);
+    setHasMore(false);
+    setIsLoading(startsWithPublicFetch);
+    setLoadingMore(false);
+    setError(null);
+    setSettledRequestScope(null);
+  }
 
   const fetchPage = useCallback(
     async (pageNum: number, append: boolean) => {

@@ -8257,10 +8257,12 @@ if (
   appShellContent.includes(
     'const { targetProfile: resolvedPublicProfile, isLoading: isLoadingProfile } = usePublicProfile('
   ) &&
-  appShellContent.includes("if (currentView === 'profile' && selectedProfile)") &&
-  appShellContent.includes('if (isLoadingProfile) {') &&
-  appShellContent.includes('return <PublicRouteLoader />;') &&
-  appShellContent.includes('if (!resolvedPublicProfile) {')
+  appShellContent.includes("currentView === 'profile' && Boolean(selectedProfile)") &&
+  appShellContent.includes('(isProfileView && isLoadingProfile)') &&
+  appShellContent.includes('isRoutePending={isRoutePending}') &&
+  appShellContent.includes(
+    '!isRoutePending && (isNotFound || (isProfileView && !resolvedPublicProfile))'
+  )
 ) {
   pass(
     'Public Profile Route Guard: profile routes hold a pending route loader, reject stale fetches, cache resolved users for theme handoff, and let invalid usernames fall through to a real 404.'
@@ -8269,6 +8271,56 @@ if (
   fail(
     'Public Profile Route Guard: profile routes can still flash not-found/home states, accept stale fetches, or render placeholder profiles.'
   );
+}
+
+try {
+  let hookIndex = 0;
+  const hookValues = [null, false, null];
+  const profileRuntime = loadTsModuleForSmokeWithMocks('src/hooks/usePublicProfile.ts', {
+    react: {
+      useState: () => [hookValues[hookIndex++], () => {}],
+      useEffect: () => {},
+      useMemo: (factory) => factory(),
+      useRef: () => ({ current: 0 }),
+    },
+    '../config/site.config': { API: {} },
+    '../utils/api': {
+      vonFetch: () => {
+        throw new Error('Profile handoff must not start a request during render');
+      },
+    },
+  });
+  const renderProfile = (username, users = []) => {
+    hookIndex = 0;
+    return profileRuntime.usePublicProfile(username, users);
+  };
+  if (renderProfile(null).targetProfile !== null)
+    throw new Error('An inactive profile route must stay empty');
+
+  // The route resolver fills the shared cache while the mounted theme still has null state.
+  profileRuntime.updatePublicProfileCache('qa-profile', { display_name: 'Resolved profile' });
+  const ready = renderProfile('qa-profile');
+  if (ready.targetProfile?.display_name !== 'Resolved profile' || ready.isLoading)
+    throw new Error('The first ready render must resolve the cached profile before Effects');
+
+  const fetched = { username: 'qa-profile', display_name: 'Fresh fetched profile' };
+  hookValues[0] = fetched;
+  if (renderProfile('qa-profile').targetProfile !== fetched)
+    throw new Error('A matching fetched profile must retain priority over cache');
+  const listed = { username: 'qa-profile', display_name: 'Listed profile' };
+  if (renderProfile('qa-profile', [listed]).targetProfile !== listed)
+    throw new Error('The supplied user collection must retain priority');
+
+  const missing = renderProfile('missing-profile');
+  if (missing.targetProfile !== null || !missing.isLoading)
+    throw new Error('Another username must not reuse the fetched or cached profile');
+  if (renderProfile(null).targetProfile !== null)
+    throw new Error('Leaving the profile route must not retain the previous user');
+  pass(
+    'Public Profile Handoff Runtime: before-effects renders resolve the shared cache, preserve source priority and isolate other usernames.'
+  );
+} catch (error) {
+  fail('Public Profile Handoff Runtime: ' + error.message);
 }
 
 const portfolioLayoutContent = read('src/themes/portfolio/Layout.tsx');
@@ -11147,8 +11199,8 @@ assertIncludes(
     'voncms_build_public_schema_graph($schemaData, [',
     '<meta property="og:url"',
     '<link rel="canonical"',
-    "if (isSystemPluginActive(props.settings, 'vp_von_seo')) return;",
-    "const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');",
+    "if (props.isRoutePending || isSystemPluginActive(props.settings, 'vp_von_seo')) return;",
+    "const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');",
     '{shouldRenderVonSEO && (',
   ],
   'VonSEO Disabled Fallback Contract: PHP SSR keeps default SEO output while React VonSEO stays idle when the plugin is disabled.',
@@ -11543,18 +11595,23 @@ try {
   fail(`Shared Empty Sidebar Runtime Guard: helper execution failed (${error.message}).`);
 }
 
-assertIncludes(
-  'Post-To-Category Discovery Reset Guard',
-  read('src/App.tsx'),
-  [
-    'useLocation',
-    'publicDiscoveryResetKey: `category-from-${location.key}`',
-    "currentView === 'category' && location.state?.publicDiscoveryResetKey",
-    'setSearchParams(cat ? { category: cat } : {}, { state: location.state })',
-  ],
-  'Post-To-Category Discovery Reset Guard: content-to-category navigation remounts public discovery once while same-home category changes retain visible rows during refresh.',
-  'Post-To-Category Discovery Reset Guard: content-to-category navigation can briefly reuse stale homepage rows or same-home category refresh can lose its stable handoff.'
-);
+if (
+  read('src/App.tsx').includes('publicDiscoveryResetKey: `category-from-${location.key}`') &&
+  read('src/App.tsx').includes(
+    'setSearchParams(cat ? { category: cat } : {}, { state: location.state })'
+  ) &&
+  read('src/hooks/usePublicPostsQuery.ts').includes(
+    'previousDiscoveryResetKey !== discoveryResetKey'
+  )
+) {
+  pass(
+    'Post-To-Category Discovery Reset Guard: content-to-category navigation resets listing data inside the mounted theme.'
+  );
+} else {
+  fail(
+    'Post-To-Category Discovery Reset Guard: content-to-category navigation can reuse stale listing state.'
+  );
+}
 
 assertIncludes(
   'Default Empty Sidebar Centering Guard',
@@ -13534,8 +13591,8 @@ if (
   ) &&
   appContent.includes('const fullPostMatchesCurrentRoute =') &&
   appContent.includes('fullPostMatchesCurrentRoute ? fullPost : null') &&
-  appContent.includes("if (currentView === 'single-post' && !selectedPost && isLoadingPost)") &&
-  appContent.includes('return <PublicRouteLoader />;') &&
+  appContent.includes("(currentView === 'single-post' && !selectedPost && isLoadingPost)") &&
+  appContent.includes('isRoutePending={isRoutePending}') &&
   appContent.includes('if (!selectedPost && !isLoadingPost) isNotFound = true;')
 ) {
   pass(
@@ -13576,8 +13633,8 @@ if (
   appContent.includes('const { fullPage, isLoading: isLoadingPage } = useSinglePage(') &&
   appContent.includes('if (isAmbiguousSlugRoute) {') &&
   appContent.includes('fullPageMatchesCurrentRoute') &&
-  appContent.includes("if (currentView === 'page' && !selectedPage && isLoadingPage)") &&
-  appContent.includes('return <PublicRouteLoader />;')
+  appContent.includes("(currentView === 'page' && !selectedPage && isLoadingPage)") &&
+  appContent.includes('isRoutePending={isRoutePending}')
 ) {
   pass(
     'Single Page Pending Contract: ambiguous slug routes check get_pages.php alongside get_post.php and hold the route loader until the current page lookup settles.'
@@ -16679,10 +16736,12 @@ const techPressRootStyleUses =
 const digestRootStyleUses = digestLayoutContent.split('style={digestRootStyle}').length - 1;
 if (
   techPressLayoutContent.includes("'--color-primary': colors.primary") &&
-  techPressRootStyleUses === 4 &&
+  techPressRootStyleUses === 1 &&
+  techPressLayoutContent.split('return renderLayout(').length - 1 === 5 &&
   digestLayoutContent.includes("'--color-primary': colors.accent") &&
   digestLayoutContent.includes("'--digest-accent': colors.accent") &&
-  digestRootStyleUses === 4
+  digestRootStyleUses === 1 &&
+  digestLayoutContent.split('return renderLayout(').length - 1 === 5
 ) {
   pass(
     'Public Theme Scoped Color Contract: TechPress and Digest propagate saved colors through every public route root.'
