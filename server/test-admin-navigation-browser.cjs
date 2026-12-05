@@ -46,6 +46,7 @@ const usePrismBoot = process.argv.includes('--prism-boot');
 const legacyPrismBoot = usePrismBoot && process.argv.includes('--legacy-prism-boot');
 const useDiscoveryStress = process.argv.includes('--discovery-stress');
 const usePublicRouteLoading = process.argv.includes('--public-route-loading');
+const legacyTickerOrder = usePublicRouteLoading && process.argv.includes('--legacy-ticker-order');
 const useDiscoveryLayout =
   process.argv.includes('--discovery-layout') ||
   usePrismBoot ||
@@ -1057,6 +1058,8 @@ async function main() {
       ${useDiscoveryStress ? "posts.forEach(post=>post.title='W'.repeat(60)+' Stress title');" : ''}
       const initialPosts=params.get('start')?.startsWith('warm')?posts:[];
       const settings={_settingsScope:'public',siteName:'Discovery layout QA',domainUrl:location.origin+base,siteDescription:'Isolated layout fixture',activeThemeId:theme,postsPerPage:15,permalinkStructure:'category',timeZone:'UTC',theme:{},activePlugins:[],pluginConfig:{},analytics:{cookieConsent:false},navigation:[{id:'home',label:'Home',url:'home',type:'internal'}],sidebarLayout:[],ads:{adsEnabled:false,popupEnabled:false},newsletter:{enabled:false},discussionEnabled:false};
+      if(params.get('ticker-off')==='1')settings.theme={techpress:{enableBreaking:false},digest:{showTrending:false}};
+      if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
       ${useDiscoveryStress ? "settings.sidebarLayout=[{id:'stress-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3}];" : ''}
       window.__discovery={calls:[],pending:[],hold:false,holdRoute:false,outcome:'ok'};
@@ -1080,12 +1083,14 @@ async function main() {
         const routePending=qa.holdRoute&&location.pathname!=='/'&&location.pathname!==readyRoute;
         qa.finishRoute=()=>setReadyRoute(location.pathname);
         qa.exit=()=>setVisible(false);
-        const view=location.pathname.endsWith('/qa-article')?'single-post':location.pathname.endsWith('/qa-page')?'page':location.pathname.endsWith('/qa-profile')?'profile':'home';
+        const selectedCategory=new URLSearchParams(location.search).get('category')||null;
+        const view=location.pathname.endsWith('/qa-article')?'single-post':location.pathname.endsWith('/qa-page')?'page':location.pathname.endsWith('/qa-profile')?'profile':selectedCategory?'category':'home';
         qa.view=view;qa.navigate=next=>navigate(next+location.search);
+        React.useLayoutEffect(()=>{qa.committedView=view},[view]);
         if(!visible)return React.createElement('div',{id:'qa-private-state'},'Private route fixture');
         const profile=view==='profile'?{id:'9',username:'QA',display_name:'QA profile target',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
         const user=params.get('auth')==='root'?{id:'1',username:'qa-owner',email:'qa@example.invalid',role:'Root',avatar:image}:null;
-        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedPost:!routePending&&view==='single-post'?posts[0]:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:()=>qa.navigate('/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
+        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?posts[0]:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:()=>qa.navigate('/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
       }
       function ThemeHarness(){
         const [themeId,setThemeId]=React.useState(theme);
@@ -1276,6 +1281,25 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             }
           },
           transform(code, id) {
+            if (
+              legacyTickerOrder &&
+              /\/src\/themes\/(?:techpress|digest)\/Layout\.tsx$/.test(id.replaceAll('\\', '/'))
+            ) {
+              const tickerCode = code.replace(/\r\n/g, '\n');
+              const start = tickerCode.indexOf(
+                '      {showHomePopup &&',
+                tickerCode.indexOf('const renderLayout')
+              );
+              const end = tickerCode.indexOf('      {header}\n', start);
+              assert.ok(start >= 0 && end > start, 'Actual ticker/header owners required');
+              // Negative control: reproduce the released below-navigation order in memory.
+              return (
+                tickerCode.slice(0, start) +
+                '      {header}\n' +
+                tickerCode.slice(start, end) +
+                tickerCode.slice(end + '      {header}\n'.length)
+              );
+            }
             if (
               legacyDigestFooter &&
               id.replaceAll('\\', '/').endsWith('/src/themes/digest/Layout.tsx')
@@ -3928,6 +3952,48 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     if (usePublicRouteLoading) {
       const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
       let cases = 0;
+      let homeChecks = 0;
+      let visibilityChecks = 0;
+      const readTicker = (theme) =>
+        evaluateFunction(
+          `function(theme) {
+            const nav = [...document.querySelectorAll('a[href]')].find(link =>
+              link.getAttribute('href') === window.VON_BASE && link.closest('header,nav'))?.closest('header,nav');
+            if (!nav) throw Error('Actual navigation required');
+            const native = ['default','techpress','digest'].includes(theme);
+            const label = native && [...document.querySelectorAll('span')].find(node =>
+              node.textContent.trim() === (theme === 'techpress' ? 'LATEST' : 'Latest Stories'));
+            const ticker = label?.parentElement?.parentElement;
+            const box = ticker?.getBoundingClientRect(), header = nav.getBoundingClientRect();
+            return {
+              present: !!ticker, native, above: ticker ? !!(ticker.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
+              top: box?.top, bottom: box?.bottom, headerTop: header.top, headerBottom: header.bottom,
+              animated: !!ticker?.querySelector('.animate-marquee'),
+              links: ticker ? [...ticker.querySelectorAll('a')].map(link => ({text:link.textContent,href:link.getAttribute('href')})) : [],
+              anyMarquee: !!document.querySelector('.animate-marquee'),
+              retained: !window.__discovery.routeOriginalHeader || window.__discovery.routeOriginalHeader.isConnected
+            };
+          }`,
+          theme
+        );
+      const assertHomeTicker = (theme, ticker, label) => {
+        assert.ok(ticker.retained, label + ': retain the original navigation');
+        if (!ticker.native) {
+          assert.equal(ticker.anyMarquee, false, label + ': do not add a ticker to sibling themes');
+          return;
+        }
+        assert.ok(ticker.present && ticker.links.length > 0, label + ': populated native ticker');
+        const above = theme !== 'default';
+        assert.equal(ticker.above, above, label + ': preserve the pre-1.28.7 ticker order');
+        assert.ok(
+          above ? ticker.bottom <= ticker.headerTop + 1 : ticker.top >= ticker.headerBottom - 1,
+          label + ': ticker geometry must match its original order: ' + JSON.stringify(ticker)
+        );
+        assert.ok(
+          ticker.links.every((link) => link.text.includes('QA story') && link.href),
+          label + ': preserve article links'
+        );
+      };
       for (const base of ['', '/zangetsu']) {
         for (const width of [1440, 390]) {
           const height = width === 390 ? 844 : 900;
@@ -3966,6 +4032,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 }`,
                 base
               );
+              assertHomeTicker(theme, await readTicker(theme), theme + '/Home');
+              homeChecks++;
               for (const [route, expected] of [
                 ['/qa-article', 'QA story 0'],
                 ['/qa-page', 'QA page'],
@@ -4062,8 +4130,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 assert.ok(ready.connected, label + ': ready content must retain the header');
                 assert.equal(ready.header, ready.original, label + ': retain header height');
                 assert.ok(ready.text.includes(expected), label + ': show the requested content');
+                assert.equal(
+                  (await readTicker(theme)).present,
+                  false,
+                  label + ': ticker remains Home-only'
+                );
                 cases++;
               }
+              await evaluate('window.__discovery.navigate("/")');
+              await wait(
+                'window.__discovery.committedView === "home" && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+              );
+              assertHomeTicker(theme, await readTicker(theme), theme + '/return Home');
+              homeChecks++;
             }
             console.log(
               'PASS Public route pending ' +
@@ -4075,9 +4154,47 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 'px: guest/root Post/Page/Profile'
             );
           }
+          for (const theme of ['techpress', 'digest']) {
+            for (const [query, present, animated] of [
+              ['ticker-off=1', false, false],
+              ['qa-search=News', false, false],
+              ['category=News', false, false],
+              ['marquee-off=1', true, false],
+            ]) {
+              await send('Page.navigate', {
+                url:
+                  'http://127.0.0.1:' +
+                  port +
+                  base +
+                  '/?theme=theme-' +
+                  theme +
+                  '&start=warm&' +
+                  query,
+              });
+              await wait(
+                '!!window.__discovery && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+              );
+              const ticker = await readTicker(theme);
+              assert.equal(ticker.present, present, theme + '/' + query + ': original visibility');
+              assert.equal(
+                ticker.animated,
+                animated,
+                theme + '/' + query + ': original animation setting'
+              );
+              if (present) assertHomeTicker(theme, ticker, theme + '/' + query);
+              visibilityChecks++;
+            }
+          }
         }
       }
       assert.deepEqual(errors, []);
+      console.log(
+        'PASS Ticker order/visibility: ' +
+          homeChecks +
+          ' six-theme Home/return checks and ' +
+          visibilityChecks +
+          ' affected-theme disabled/search/category/static checks. TechPress/Digest above navigation; Default retains its original below-navigation order.'
+      );
       console.log(
         'PASS Public route loading: ' +
           cases +

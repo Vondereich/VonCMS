@@ -1093,6 +1093,15 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
       className={`min-h-screen flex flex-col transition-colors duration-300 ${isDark ? 'dark' : ''}`}
       style={techPressRootStyle}
     >
+      {showHomePopup && config.enableBreaking && !selectedCategory && !activeSearchQuery && (
+        <LatestTickerBanner
+          colors={colors}
+          latestTickerItems={latestTickerItems}
+          settings={settings}
+          onClick={onPostClick}
+          enableMarquee={config.enableMarquee}
+        />
+      )}
       {header}
       {content}
       <TechPressFooter
@@ -1529,16 +1538,6 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
           selectedCategory={selectedCategory}
         />
       )}
-      {config.enableBreaking && !selectedCategory && !activeSearchQuery && (
-        <LatestTickerBanner
-          colors={colors}
-          latestTickerItems={latestTickerItems}
-          settings={settings}
-          onClick={onPostClick}
-          enableMarquee={config.enableMarquee}
-        />
-      )}
-
       {selectedCategory && (
         <div
           className="max-w-7xl mx-auto w-full px-5 py-8 border-b text-center relative"

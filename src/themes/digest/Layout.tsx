@@ -1678,6 +1678,18 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
       style={digestRootStyle}
     >
       <DigestThemeStyles />
+      {showHomePopup &&
+        !selectedCategory &&
+        !searchQuery &&
+        digestSettings.showTrending !== false && (
+          <TrendingTicker
+            posts={displayedPosts.slice(0, 5)}
+            settings={settings}
+            colors={colors}
+            onPostClick={onPostClick}
+            enableMarquee={digestSettings.enableMarquee !== false}
+          />
+        )}
       {header}
       {content}
       <DigestFooter settings={settings} colors={colors} />
@@ -2040,17 +2052,6 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     <>
       {shouldRenderVonSEO && (
         <VonSEO settings={settings} currentView={currentView} selectedCategory={selectedCategory} />
-      )}
-
-      {/* Trending Ticker - Improvise */}
-      {!selectedCategory && !searchQuery && digestSettings.showTrending !== false && (
-        <TrendingTicker
-          posts={displayedPosts.slice(0, 5)}
-          settings={settings}
-          colors={colors}
-          onPostClick={onPostClick}
-          enableMarquee={digestSettings.enableMarquee !== false}
-        />
       )}
 
       <div className="max-w-7xl mx-auto px-5 py-8 border-b" style={{ borderColor: colors.border }}>
