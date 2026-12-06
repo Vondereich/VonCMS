@@ -5,7 +5,7 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 ### [v1.28.8] - In development
 
 - **Ticker placement regression**: Restores TechPress Latest Ticker and Digest Latest Stories above navigation, matching their pre-1.28.7 order. Existing Home-only visibility, settings, content sources and links are preserved. Navigation/account controls remain mounted during content loads, and the pending-footer space and pre-paint scroll reset remain in place. Other themes retain their existing layouts.
-- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.177 to 1.5.183 and Lucide React from 1.87.0 to 1.88.0. Dependency versions outside these packages, compiler/lint pins and the install-script policy are preserved.
+- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.177 to 1.5.185, Lucide React from 1.87.0 to 1.88.0 and Inter from 5.3.0 to 5.3.1. The Inter patch changes package metadata only; the bundled CSS and font files are unchanged. Dependency versions outside these packages, compiler/lint pins and the install-script policy are preserved.
 
 ### [v1.28.7] - 2026-12-04
 
