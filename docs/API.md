@@ -1,6 +1,6 @@
 # VonCMS API Guide
 
-Version: `1.28.7`
+Version: `1.28.8`
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`

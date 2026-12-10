@@ -2,378 +2,210 @@
 
 # VonCMS
 
-VonCMS is a lightweight, self-hosted CMS built with PHP and React for publishers, independent newsrooms, and content-driven websites. It combines a modern admin dashboard, bundled public themes, server-generated SEO metadata, and built-in publishing tools without requiring a heavy plugin stack or a Node.js server in production.
+**Publish with a modern editor. Run your site on PHP hosting.**
 
-[Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Releases](https://github.com/Vondereich/VonCMS/releases) | [Sponsor](https://github.com/sponsors/Vondereich)
+VonCMS is an open-source, self-hosted CMS for publishers, independent newsrooms, blogs and content-driven websites. Write articles, manage media, choose a theme and look after your audience from one dashboard. The tools for everyday publishing come bundled with the CMS.
 
-## v1.28.x: The BluePrint
+PHP and MySQL run the website. React powers the editing experience and interactive public themes. The Deploy ZIP is ready for PHP hosting, with no Node.js server required in production.
 
-**Package version: v1.28.7 (4 December 2026).** See the [changelog](CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+[Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**The BluePrint** is the v1.28.x series, following v1.27.x "OverDrive", whose maintenance line closed at v1.27.12. The BluePrint line focuses on clearer editorial workflows, safer content recovery, leaner public settings, and better staff tools while retaining VonCMS's PHP/MySQL hosting model.
+**Package: v1.28.8 - The BluePrint - 10 December 2026.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
-### v1.28.7 Maintenance (4 December 2026)
+## From First Draft To A Working Website
 
-Removes the brief background gradient flash while Prism loads after a hard reload. The theme's own glow effects, grid and colours are preserved. Admin modules and Quick Edit use delayed spinners instead of the article-shaped skeleton, without delaying ready content. No new Database Repair or schema migration is required when upgrading from an up-to-date v1.28.6 installation.
+| What you want to do             | What VonCMS provides                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Write and publish               | A rich TipTap editor, Posts and Pages, drafts, Writer review submissions, scheduled publishing and Quick Edit.  |
+| Manage a content team           | Fixed user roles, a reviewer queue, an Editorial Calendar, comment moderation and a Primary-Admin Activity Log. |
+| Give your site its own look     | Six bundled themes, navigation menus, theme settings, widgets and local fonts.                                  |
+| Help readers discover your work | PHP-generated SEO metadata, canonical URLs, social cards, JSON-LD, sitemaps, feeds and public search.           |
+| Stay connected with readers     | Profiles, comments, contact forms and newsletter subscriptions.                                                 |
+| Add publishing extras           | Built-in SEO, analytics, Related Posts, Promo Bar, Gift Widget and AI Summary plugins with activation controls. |
 
-During in-site navigation, all bundled themes keep the public menu and account controls mounted while articles, pages and profiles load. Loading stays in the content area, with space reserved and route scroll reset before paint to keep the footer from flashing into view. This does not make the initial hard-reload header server-rendered.
+Use the features that fit your site. VonCMS keeps their settings in the dashboard and gives developers the source to adapt them. AI-assisted writing requires a configured provider; the bundled AI Summary plugin generates summaries locally without an API key. Enabling an optional plugin is separate from installing the CMS.
 
-### v1.28.6 Maintenance
+## Built For Practical Hosting
 
-OTA diagnostics now use the PHP error log while keeping updater progress in the admin panel. A `CRON_KEY` of `0` still permits only authenticated manual publishing and now returns a configuration warning to the admin. No new database repair or schema migration is required when upgrading from an up-to-date v1.28.5 installation.
+- **Use familiar hosting.** Deploy to a compatible PHP/MySQL host, including shared hosting with Apache or LiteSpeed and `.htaccess` support.
+- **Keep the website under your control.** Run your own installation and database, with source available under GPL-3.0-only.
+- **Start with a complete publishing workflow.** The editor, media manager, themes, comments and common site tools are included.
+- **Build on shared code.** Themes use the internal Theme SDK for content rendering, SEO, comments, widgets and data hooks. Developers can work in their preferred editor or AI-assisted coding workflow.
 
-### v1.28.5 Highlights
+PHP supplies public metadata and initial page data; React renders the interactive theme after startup. This keeps the PHP hosting model while supporting in-site navigation. It does not require a separate frontend service in production.
 
-- **Editor Save reliability:** Post and Page editors reject stale changes even when two saves occur in the same second.
-- **Crawler measurement:** Recognized crawlers are again excluded from native analytics without changing Strict, Balanced or consent settings.
-- **Public navigation and setup:** Home navigation is consistent across the bundled themes. Date permalinks and Page breadcrumbs match on first load and in-site navigation. The installer reports invalid account details and database connection errors more clearly.
+## What's New In v1.28.8
 
-After updating, reload any Post or Page editors that were left open. An up-to-date v1.28.4 installation does not need a new Database Repair for v1.28.5. See [Upgrade](docs/UPGRADE.md) for earlier versions.
+- **Ticker placement restored.** TechPress and Digest show their Home tickers above navigation again, while preserving their settings and the persistent menu/account controls.
+- **More predictable reload scrolling.** Browsers with the Navigation API start initial loads at the top and retain native category/fragment Back/Forward restoration. Older browsers keep the existing route-reset behavior.
+- **Editor compatibility and maintenance.** The scroll fix supports editors with older TypeScript DOM declarations. OpenRouter SDK, Lucide React, React Router, Vite and other dependencies receive compatible updates; compiler/lint pins and the install-script policy are retained.
 
-### v1.28.4 Highlights
+An up-to-date v1.28.7 installation needs no new Database Repair or schema migration for v1.28.8. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
 
-Adds Primary-Admin-only **Monitoring > Activity Log**, bounds public submission quotas, supports sanitized static SVG site logos, and fixes generated-column backups and Settings/account/media recovery. Existing installations upgrading from earlier versions need **Database Repair** for Activity storage and Settings actor snapshots. Fresh installations create them automatically. Generate and verify a new database backup after upgrading; affected older SQL dumps require trusted correction before restore.
+The BluePrint line covers v1.28.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 
-### v1.28.2 Highlights
+## See The Dashboard
 
-- **Lean Public Settings:** visitors receive the active theme's configuration. Inactive settings remain saved for authorized Admin editing and reactivation.
-- **Dashboard and editor:** the compact overview keeps the local clock and runtime versions visible. Hybrid and Balanced collection start on the Balanced report without changing how visits are recorded. The AI Assistant starts collapsed and retains its working state when folded.
-- **Admin action feedback:** rejected Gallery uploads and Contact deletions show errors. Newsletter returns to an available page without losing the current filters.
-- **Promo Bar controls:** leave the URL blank to show the announcement without a CTA, or disable visitor dismissal to hide the close button. The campaign schedule still applies.
-
-### v1.28.1 Highlights
-
-- **Opt-in Hybrid analytics:** collect Strict IP-window and Balanced browser-session measurements independently, with separate reports and clearer collection-status guidance. Existing settings and history are retained; Hybrid must be enabled explicitly by the Primary Admin.
-- **Post/Page deletion previews:** review selected records before single or bulk permanent deletion. Cancellation sends no delete request, and partial failures retain unconfirmed records for retry. This is not Trash, Restore or Undo.
-- **Optional News Sitemap:** enable `/sitemap-news.xml` in VonSEO Advanced settings for published articles from the preceding 48 hours, with publication, language and category controls and up to 1,000 articles per file. It supplements the ordinary sitemap and does not guarantee Google News inclusion.
-- **Targeted access and reporting fixes:** revalidate protected Post reads, enforce delegated Comment/IndexNow permissions, and exclude recognized automation from new native measurements without blocking public content. Visitor counts remain estimates, not verified people.
-- **Leaner public reads and Dashboard polish:** reuse optional author-column metadata checks, avoid unused theme listing requests, improve Related Posts candidate handling, and correct dark-mode analytics contrast and activity-card spacing.
-
-Upgrading from v1.28.0 introduces no new database table or required data migration. Calendar and Balanced/Hybrid reports still require their existing storage to be ready; when upgrading from older releases, back up first and follow [Upgrade](docs/UPGRADE.md). New collection and News Sitemap options are not enabled automatically.
-
-### v1.28.0 Highlights
-
-- **Grouped navigation and Create actions:** admin destinations grouped by purpose, with role-aware shortcuts for posts, pages, and internal events.
-- **Editorial Calendar:** Month/Agenda views, private event management, and read-only publication entries. Reviewing the calendar does not change an article's publication schedule.
-- **VonAnalytics measurement modes:** Strict remains the default; optional Balanced distinguishes browsers behind a shared IP. Reports separate the modes; visitor estimates are not verified people.
-- **Owner AI credential protection:** encrypted shared Gemini key storage, masked settings responses, and owner-only encryption-key rotation. Personal staff credential storage remains a later roadmap item.
-- **Maintenance and developer tooling:** publishing, media, metadata, import, and update corrections, plus locked ESLint/PHPStan checks for source development. These tools are not production runtime requirements.
-
-Existing installations require Primary Admin **Database > Schema Repair** to enable Calendar storage and optional Balanced analytics storage. Back up first and follow [Upgrade](docs/UPGRADE.md); uploading application files alone does not activate every new storage capability. Exact implemented changes belong in [CHANGELOG.md](CHANGELOG.md).
-
-### v1.28.0 Screenshots
-
-**Grouped admin navigation and Create menu**
+Grouped admin navigation and the Create menu:
 
 ![VonCMS v1.28.0 grouped admin navigation and Create menu](https://i.ibb.co/7Nnk0sF7/new-dropdown.png)
 
-**Editorial Calendar**
+Editorial Calendar:
 
 ![VonCMS v1.28.0 Editorial Calendar](https://i.ibb.co/0VmVfFKN/calendar.png)
 
-### 1.28.x Roadmap
+These screenshots show the v1.28.0 foundation of the current release family.
 
-| Version    | Focus                                                                                                       | Status                        |
-| ---------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| **1.28.0** | Editorial foundations: grouped navigation, Calendar, analytics modes, and maintenance work                  | Released baseline             |
-| **1.28.1** | Hybrid analytics, deletion previews, optional News Sitemap, and targeted reliability/access corrections     | 6 November 2026               |
-| **1.28.2** | Lean Public Settings: smaller visitor-facing settings payloads while retaining saved inactive configuration | 11 November 2026              |
-| **1.28.3** | Private, self-only User Manager with encrypted personal AI keys and server-owned credential selection       | 14 November 2026              |
-| **1.28.4** | Staff Activity Log, bounded public quotas and discovery loading correction                                  | 21 November 2026              |
-| **1.28.5** | Editor Save reliability, crawler measurement, and targeted installer, permalink and theme corrections       | [Release notes](CHANGELOG.md) |
-| **1.28.6** | OTA diagnostics, cron configuration, comments, author credits and dependency maintenance                    | 2 December 2026               |
-| **1.28.7** | Public navigation and pending-footer stability, Prism startup and admin loading feedback                    | 4 December 2026               |
-| **1.30.4** | Post/Page Trash and Restore: separate from the permanent-deletion previews introduced in 1.28.1             | Planned                       |
+## Get Started
 
-Each milestone is delivered and verified separately. Scope and order may change; this roadmap is not a release-date commitment. Later 1.28.x slots are reserved for maintenance, compatibility, security, and confirmed regression fixes.
+| Your goal                 | Start here                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| Install a website         | Use the published **Deploy ZIP** from [Releases](https://github.com/Vondereich/VonCMS/releases). |
+| Upgrade an existing site  | Read [Upgrade](docs/UPGRADE.md), including the instructions for your installed version.          |
+| Build or customize VonCMS | Fork the repository or use the **Source ZIP**.                                                   |
+| Create a theme or plugin  | Start with [Extension Development](docs/EXTENSION_DEVELOPMENT.md).                               |
 
-## PHP: 8.2 minimum, 8.3+ recommended
+### Requirements
 
-**PHP 8.2 remains supported for compatibility. PHP 8.3 or newer is recommended. Use a security-patched PHP build from your hosting/OS vendor. Updating VonCMS does not update PHP.** The dashboard shows a non-blocking recommendation on PHP 8.2; compatible sites are not locked out solely for using that branch.
+| Layer              | Requirement                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| PHP                | 8.2 minimum; 8.3+ recommended. Use a security-patched build from your hosting or OS vendor.                                 |
+| Database           | MySQL 5.7 or newer.                                                                                                         |
+| Web server         | Apache or LiteSpeed with `.htaccess` support. Nginx-only hosting needs equivalent rules; see [VPS Deployment](docs/VPS.md). |
+| Source development | Node.js 22.22 or newer and npm. Composer is used for the development-only PHPStan checks.                                   |
 
-## Project Status
+Enable the PHP DOM extension before installation or Post/Page HTML saves. Optional features have additional requirements, listed in [Installation](docs/INSTALL.md#requirements).
 
-VonCMS is actively maintained open-source software. Review, test, and back up your site before using any CMS release in production.
+Production hosting does not need Node.js, npm, Composer, Vite or a separate frontend server. Updating VonCMS does not update the host's PHP runtime.
 
-> [!NOTE]
-> Before updating a production site, back up its files and database, review the [release notes](CHANGELOG.md), and test the Deploy ZIP on a local or staging installation when possible. After updating, verify the homepage, one post, one page, and the admin dashboard.
+### Install From The Deploy ZIP
 
-## Why VonCMS?
+1. Download the published Deploy ZIP from [Releases](https://github.com/Vondereich/VonCMS/releases).
+2. Extract it into your hosting web root and create a MySQL database and database user.
+3. Open `https://yourdomain.com/install` and complete the installer. For a subfolder install, include that folder before `/install`.
+4. Sign in at `/admin`, or the corresponding subfolder path.
+5. Configure your site, choose a theme and publish your first article or Page.
 
-Traditional CMS platforms are easy to host but often become slow, plugin-heavy, and hard to maintain. Modern headless stacks are powerful but usually add paid hosting assumptions, build pipelines, and too many moving parts for ordinary publishing sites.
+See [Installation](docs/INSTALL.md) for PHP extensions, routing, HTTPS and hosting setup.
 
-VonCMS keeps the runtime simple:
+### Upgrade An Existing Site
 
-- PHP and MySQL for shared-hosting deployment.
-- React 19 for the admin dashboard, editor, media tools, settings, comments, and extensions.
-- Server-rendered public metadata for SEO, social cards, sitemaps, feeds, and crawlers.
-- Built-in publishing tools so common site features do not require a pile of third-party plugins.
-- Source-level customization for developers, designers, agencies, and AI-assisted coding workflows.
+Back up the files and database, then read [Upgrade](docs/UPGRADE.md) before replacing application files. It covers dashboard updates, manual uploads, rollback and version-specific Repair steps.
 
-## What Is Included
+For a manual update:
 
-**Content**: posts, pages, drafts, Writer review submissions, scheduled publishing, rich TipTap editor, media manager, categories, excerpts, metadata, keywords, responsive images, and quick edit.
+1. Back up the installation.
+2. Delete the old release-managed `assets/` and `docs/` folders, then upload the new application files from the complete Deploy package while preserving the paths in the next step.
+3. Preserve `von_config.php`, `data/`, `uploads/`, `backups/` and the live `.htaccess` file.
+4. Follow any Database Repair, `.htaccess` repair or configuration instruction for your installed starting version.
+5. Reload browser tabs and check the homepage, a post, a Page and `/admin`.
 
-**Admin**: dashboard, grouped navigation, Editorial Calendar, reviewer queue, settings, users, fixed-role boundaries, comments moderation, contact forms, newsletter tools, database utilities, audit logs, and repair tools.
+Existing sites crossing v1.28.3 need Primary Admin Database Repair for Personal AI Keys; sites crossing v1.28.4 need it for Activity Log storage and Settings actor snapshots. The v1.27.7 large-archive indexes also require their documented Repair step. Fresh installations create these structures automatically. See the [upgrade guide](docs/UPGRADE.md) for exact steps and backup precautions.
 
-**Public site**: bundled themes, navigation menus, profiles, category views, search, comments, feeds, sitemap, robots output, `llms.txt`, JSON-LD, canonical URLs, Open Graph, and Twitter cards.
+The dashboard updater is available on the supported updater baseline when the host permits outbound release downloads. Keep an independent recovery copy before updating.
 
-**Extensions**: built-in SEO, analytics, gift widget, related posts, promo bar, and AI summary plugins with activation controls.
+## Develop From Source
 
-**Developer surface**: theme registry, plugin registration, PHP APIs, smoke tests, release packaging, source documentation, and GPL-3.0-only licensing.
-
-## Requirements
-
-| Layer              | Requirement                          |
-| ------------------ | ------------------------------------ |
-| PHP                | 8.2 minimum; 8.3+ recommended        |
-| Database           | MySQL 5.7 or newer                   |
-| Web server         | Apache or LiteSpeed with `.htaccess` |
-| Local PHP checks   | Laragon, XAMPP, WAMP, or PHP on PATH |
-| Source development | Node.js 22.22 or newer and npm       |
-
-Production hosting does not need Node.js, Vite, npm, or a separate frontend server. Source development does.
-
-Enable the PHP DOM extension before installation or Post/Page HTML saves. See [Installation](docs/INSTALL.md#requirements) for requirements and [Upgrade](docs/UPGRADE.md#v12712-upgrade-checks) for existing inline/base64 images and other compatibility notes.
-
-For source work, install Node.js 22.22 or newer from <https://nodejs.org/>. The installer includes `npm`. After installing, open a terminal and confirm:
-
-```bash
-node --version
-npm --version
-```
-
-On Windows, Laragon is the easiest PHP/MySQL stack for local checks. XAMPP, WAMP, native PHP, Docker, or a remote dev server also work as long as PHP and MySQL meet the requirements.
-
-## Choose Your Path
-
-| Goal                                         | Start here                                                                                               |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Install VonCMS on shared hosting             | Download the current published Deploy ZIP from [Releases](https://github.com/Vondereich/VonCMS/releases) |
-| Study the code or build custom features      | Fork or clone the repository                                                                             |
-| Build a custom theme, plugin, or extension   | Read [Extension Development](docs/EXTENSION_DEVELOPMENT.md)                                              |
-| Work on APIs, installer, routing, or updater | Read [API](docs/API.md), [Security](docs/SECURITY.md), and [Routing](docs/ROUTING.md)                    |
-| Upgrade an existing website                  | Read [Upgrade](docs/UPGRADE.md)                                                                          |
-
-## Install A Website From Deploy ZIP
-
-Use this path for normal site owners and shared-hosting installs.
-
-1. Download the current published Deploy ZIP from [Releases](https://github.com/Vondereich/VonCMS/releases).
-2. Extract it into your hosting web root.
-3. Create a MySQL database and database user.
-4. Open `https://yourdomain.com/install`.
-5. Complete the installer wizard.
-6. Sign in at `/admin`.
-7. Publish or import content, choose a theme, and configure settings.
-
-See [Installation](docs/INSTALL.md), [Upgrade](docs/UPGRADE.md), and [VPS Deployment](docs/VPS.md) for hosting notes.
-
-## Use The Open-Source Repository
-
-Use this path for developers, designers, agencies, advanced users, and AI-assisted workflows.
-
-Fork the repository on GitHub, clone it, and install dependencies:
+Fork the repository, then work from its root folder:
 
 ```bash
 git clone https://github.com/YOUR-USERNAME/VonCMS.git
 cd VonCMS
-npm install
+npm ci
 ```
 
-You can also download the Source ZIP from Releases and extract it locally. A Git fork is better when you plan to contribute changes back. Open the project folder directly in any editor you prefer:
+You can use Visual Studio Code, Cursor, Antigravity, PhpStorm, Codex, Claude or another editor or coding agent. No particular IDE is required.
 
-- Cursor
-- Visual Studio Code
-- Antigravity-style AI IDEs
-- PhpStorm or another PHP IDE
-- Claude CLI, Codex CLI, or another terminal-based coding agent
-- Plain terminal plus your editor of choice
-
-The workflow is flexible. VonCMS does not require one official IDE. Keep the terminal at the repository root so commands resolve `package.json`, `vite.config.ts`, `public/`, `src/`, and `docs/` correctly.
-
-Common source checks:
+Check the frontend and start Vite while editing:
 
 ```bash
 npm run typecheck
-npm run build
-```
-
-For PHP linting with Laragon on Windows, set `PHP_BIN` to your local `php.exe` first:
-
-```powershell
-$env:PHP_BIN='C:\laragon\bin\php\php-8.4.22-Win32-vs17-x64\php.exe'
-npm run lint:php
-```
-
-The Vite dev server is useful while editing React themes, admin screens, plugins, and components:
-
-```bash
 npm run dev
 ```
 
-If you need PHP APIs, point the dev proxy at your local PHP host with `VITE_PROXY_TARGET`, or test the production build through Apache/LiteSpeed after:
+To use PHP APIs during development, run a local PHP/MySQL installation and point the Vite proxy at it with `VITE_PROXY_TARGET`. Alternatively, build and test through your PHP web server:
 
 ```bash
 npm run build
 ```
 
-For contributor expectations, formatting, audits, release gates, and pull request rules, read [CONTRIBUTING.md](CONTRIBUTING.md).
+For PHP linting, set `PHP_BIN` to a supported local `php.exe` or PHP binary before running `npm run lint:php`. See [Contributing](https://github.com/Vondereich/VonCMS/blob/main/CONTRIBUTING.md) for Composer setup, formatting, static analysis, integration tests and pull request expectations.
 
-## How It Works
-
-VonCMS is built as a compiled React application plus a PHP API/runtime.
+### How The Pieces Fit
 
 ```text
 Browser
-  -> public/index.php
-  -> built React assets
-  -> public/api/*.php
+  -> PHP entry point: routing, metadata and initial data
+  -> compiled React app: dashboard and interactive public theme
+  -> PHP APIs
   -> MySQL
 ```
 
-The public entry point handles routing, crawler metadata, installation checks, maintenance mode, canonical URLs, redirects, and hydration data. The React app owns the interactive dashboard and public theme rendering after boot. PHP APIs handle authentication, settings, posts, pages, media, comments, newsletters, analytics, imports, backups, and repair tools.
+In the source checkout, the public entry point is `public/index.php`; in Deploy it is `index.php`. The PHP runtime owns authentication, permissions, storage and public data boundaries. Themes reuse the shared interfaces for presentation and public interaction.
 
-## Repository Structure
+### Repository Structure
 
 ```text
 src/
-  App.tsx                              Public/admin routing shell
-  hooks/                               Shared React data hooks
-  components/                          Editor, layout, renderer, UI components
-  plugins/von-core/features/           Core admin features and built-in plugins
-  themes/                              Bundled public themes
+  App.tsx                         Public/admin routing
+  components/                     Editor, content renderer and UI
+  hooks/                          Shared React data hooks
+  plugins/von-core/features/      Admin features and built-in plugins
+  themes/                         Six bundled themes and shared SDK
 
 public/
-  index.php                            PHP public entry and hydration bridge
-  api/                                 PHP API endpoints
-  install.sql                          Fresh install schema/settings seed
-  .htaccess                            Public routing and hardening rules
-  fonts/                               Local web fonts used by bundled themes
+  index.php                       PHP entry point and initial page data
+  api/                            PHP endpoints
+  install.sql                     Fresh installation schema
+  .htaccess                       Routing and protection rules
+  fonts/                          Local web fonts
 
-docs/                                  Developer and operator documentation
-server/test-integration.cjs            Integration smoke gate
-create_release.cjs                     Deploy and Source ZIP packaging
-remove-bom.cjs                         UTF-8 BOM cleanup utility
+docs/                             Developer and operator guides
+server/test-integration.cjs       Integration smoke gate
+create_release.cjs                Deploy and Source ZIP packaging
 ```
 
-## Bundled Themes
+### Themes And Extensions
 
-VonCMS ships with Default, TechPress, Digest, Portfolio, Prism, and Corporate Pro themes. Theme registration lives in `src/plugins/von-core/features/themes/themeRegistry.ts`, while theme implementations live in `src/themes/`.
+VonCMS includes **Default, TechPress, Digest, Portfolio, Prism and Corporate Pro**. Fresh installations use locally bundled Inter variable fonts. Custom fonts need their own licensed files; see [Custom Fonts](docs/CUSTOM_FONTS.md).
 
-Fresh installs use `Inter, sans-serif` by default. VonCMS does not load Google Fonts at runtime; Inter is shipped locally as variable WOFF2 files under `public/fonts/inter/` and wired through the bundled CSS. The bundled Inter files include a font license notice at `public/fonts/inter/LICENSE.txt`. If a custom theme needs another branded font, add the licensed font files to that theme and reference them from the theme CSS. For a practical font workflow, read [Custom Fonts](docs/CUSTOM_FONTS.md).
+The internal Theme SDK (`src/themes/shared/index.ts`) provides shared rendering, SEO, comments, newsletter components, utilities and hooks. `ThemeLayoutProps` in `src/themes/types.ts` defines the inputs and actions a layout receives. New bundled themes must be registered in both the theme registry and lazy layout loader.
 
-## Theme Development
+Plugins add optional behavior through the existing activation and rendering contracts. Built-in implementations live under `src/plugins/von-core/features/plugins/built-in/`. Read [Extension Development](docs/EXTENSION_DEVELOPMENT.md) before adding a theme, widget or backend integration.
 
-Start with [Extension Development](docs/EXTENSION_DEVELOPMENT.md). Themes are for presentation and public UX. A compiling layout is not automatically VonCMS-compatible: it must satisfy the documented route/state, shared data, settings, base-path link, SEO/SSR, media, accessibility, performance, and verification contracts. Themes should use shared props and hooks, render post and page content through the shared renderer, and avoid duplicating runtime ownership that the core already provides.
+### Checks And Packaging
 
-Common files:
+Use the [contribution verification gate](https://github.com/Vondereich/VonCMS/blob/main/CONTRIBUTING.md#verification-gate) for changes. Review `npm outdated` before upgrading dependencies and check compatibility rather than applying every available version automatically.
 
-- `src/themes/<theme>/Layout.tsx`
-- `src/themes/types.ts`
-- `src/plugins/von-core/features/themes/themeRegistry.ts`
-- `src/plugins/von-core/features/extensions/components/DefaultThemeSettings.tsx`
-
-## Plugin And Extension Development
-
-Start with [Extension Development](docs/EXTENSION_DEVELOPMENT.md). Plugins and extensions are for optional behavior: SEO helpers, analytics, widgets, article blocks, campaign bars, integrations, and admin tools. Built-in plugin code lives under `src/plugins/von-core/features/plugins/built-in/`. Follow the documented system, Custom HTML/CSS, or backend-integrated plugin boundary; keep settings ownership explicit, sanitize public HTML, use the shared activation decision, clean up runtime work, and verify inactive, active, route-change, and subfolder behavior.
-
-Useful docs:
-
-- [API](docs/API.md)
-- [Security](docs/SECURITY.md)
-- [Routing](docs/ROUTING.md)
-- [Upgrade](docs/UPGRADE.md)
-
-## Installer, Routing, And Updates
-
-The installer uses `public/install.sql` and the PHP installer endpoints under `public/api/`. The public runtime uses `public/index.php` and `.htaccess` for install checks, maintenance mode, crawler metadata, canonical URL handling, and SPA hydration.
-
-If you work on install, routing, updater, or `.htaccess` behavior, read:
-
-- [Installation](docs/INSTALL.md)
-- [Routing](docs/ROUTING.md)
-- [Upgrade](docs/UPGRADE.md)
-- [Security](docs/SECURITY.md)
-
-## Dependency Upgrades
-
-Use `npm outdated` as a review list, not as an automatic upgrade command. Upgrade packages in small batches and rerun the relevant verification after each batch. For the full command set and pull request standard, read [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Release Checks
-
-Before creating release ZIPs:
+With a current build and `PHP_BIN` configured, run the maintained integration smoke gate:
 
 ```bash
-npm run typecheck
-npx prettier --check .
-node remove-bom.cjs
-npm run build
 npm run test:integration
-npm run lint:php
-node create_release.cjs
 ```
 
-`create_release.cjs` creates:
+For authorized release packaging, `node create_release.cjs` runs the production build and creates `VonCMS_v<version>_Deploy.zip` and `VonCMS_v<version>_Source.zip`. It replaces the previous matching packages. A successful build alone does not verify the ZIPs; inspect their contents and verify the relevant release checks. The script does not create checksum sidecar files.
 
-- `VonCMS_v<version>_Deploy.zip`
-- `VonCMS_v<version>_Source.zip`
+## Documentation
 
-No checksum sidecar files are generated by the release script.
-
-Run this full sequence for release preparation, not for ordinary first-time source reading.
-
-## Documentation Map
-
-- [Installation](docs/INSTALL.md)
 - [Features](docs/FEATURES.md)
+- [Installation](docs/INSTALL.md)
 - [Upgrade](docs/UPGRADE.md)
+- [User Manual](docs/MANUAL.md)
 - [VPS Deployment](docs/VPS.md)
 - [API](docs/API.md)
 - [Routing](docs/ROUTING.md)
 - [Security](docs/SECURITY.md)
 - [Extension Development](docs/EXTENSION_DEVELOPMENT.md)
 - [Custom Fonts](docs/CUSTOM_FONTS.md)
-- [Release Notes](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](https://github.com/Vondereich/VonCMS/blob/main/CONTRIBUTING.md)
 
-## Contributing
+## Contributing And Support
 
-Before changing code, inspect the existing implementation and read the focused docs for the area you are touching. Keep changes scoped, preserve backwards compatibility unless the issue requires otherwise, and run the relevant checks before opening a pull request.
+Bug reports, focused improvements, documentation and compatible themes or plugins are welcome. Read [CONTRIBUTING.md](https://github.com/Vondereich/VonCMS/blob/main/CONTRIBUTING.md) before opening a pull request. Report serious security issues privately to the maintainer before sharing exploit details publicly.
 
-For public contribution rules, issue guidance, pull request expectations, and security reporting notes, read [CONTRIBUTING.md](CONTRIBUTING.md).
-
-If you find a serious security issue, do not open a public issue with exploit details. Contact the maintainer privately first so the issue can be verified and patched responsibly.
-
-## Updating Existing Sites
-
-Read [Upgrade](docs/UPGRADE.md) before changing a production installation. It contains the supported version-specific database, configuration, routing, OTA, manual-update, and rollback instructions.
-
-The safe manual-update baseline is:
-
-1. Back up files and database.
-2. Delete the old `assets/` and `docs/` folders. Both contain release-managed files; neither stores uploads, posts, settings, or database content.
-3. Upload and extract the complete new Deploy ZIP, allowing its application files to replace the old release.
-4. Keep `von_config.php`, `data/`, `uploads/`, `backups/`, and the live `.htaccess` file protected from manual replacement or deletion.
-5. Visit the site and admin dashboard, then confirm the Dashboard shows the expected release version.
-6. Follow any Database Repair, `.htaccess` repair, or configuration migration instruction shown for the installed starting version in [Upgrade](docs/UPGRADE.md).
-7. Verify one homepage, one post, one page, and `/admin` before ending maintenance.
-
-> [!IMPORTANT]
-> **v1.28.4 Database Repair:** After backing up and uploading the update, Primary Admin must run **Settings > Tools > Repair Database Schema > Start Schema Repair** before using **Monitoring > Activity Log**. Repair creates the Activity table, history indexes and Settings actor-snapshot columns. Existing history remains in place; missing past identities and Media events are not reconstructed. Fresh installations create this storage automatically.
-
-> [!IMPORTANT]
-> **v1.28.3 Database Repair:** After backing up and uploading the update, sign in as the Primary Admin and open **Settings > Tools > Repair Database Schema > Start Schema Repair**, even if the notification bell shows no warning. Run Repair before using Personal AI Keys, then reload the account editor. Uploading files alone does not create the new credential table. Fresh installations receive it automatically; other staff should ask the Primary Admin to perform this step.
-
-> [!IMPORTANT]
-> **v1.27.7 database step:** To activate the new large-archive indexes on an existing site, back up the database, sign in as the primary administrator, and run **Database > Schema Repair** once during a quiet period. This updates the schema, not `OPTIMIZE TABLE`, and preserves existing content, views, and analytics IDs. Until repair succeeds, the site keeps its previous query paths. Fresh installations receive the structures automatically. See [Upgrade](docs/UPGRADE.md#v1277-large-archive-indexes-and-counters) for compatibility warnings and large-database precautions.
-
-After a site is already on the fixed updater baseline, the dashboard updater can be used for later patches when the host allows outbound release downloads. OTA activation replaces the release-managed `assets/` and `docs/` directories as complete rollback-protected units, so retired fingerprinted bundles and guides cannot remain beside the current release.
-
-## Release History
-
-Current shipped release truth lives in [CHANGELOG.md](CHANGELOG.md). Public developer guidance lives in [CONTRIBUTING.md](CONTRIBUTING.md) and the focused files under [docs/](docs/).
+If VonCMS helps your publishing work, you can [sponsor its development](https://github.com/sponsors/Vondereich).
 
 ## License
 
-VonCMS is released under the GPL-3.0-only license. See [LICENSE.md](LICENSE.md).
+VonCMS is licensed under **GPL-3.0-only**. See [LICENSE.md](LICENSE.md).

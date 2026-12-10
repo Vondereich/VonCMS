@@ -66,6 +66,8 @@ Run `npm run test:ads-workspace` for the same driver with the real Settings and 
 
 Run `node server/test-admin-navigation-browser.cjs --public-route-loading` to exercise the actual public layouts and scroll owner across all six themes, root/subfolder paths, desktop/phone widths and guest/Root user props. It verifies a nonzero scroll position before entering Post, Page and profile routes, holds route completion, samples pending frames for retained header/account controls and an offscreen footer, then checks the requested content after release.
 
+The same mode checks the original Home ticker order and return-to-Home placement: TechPress and Digest above navigation, Default below it, and no new native ticker on the other themes. It also checks the affected themes with their ticker disabled, search/category views and marquee animation disabled. These assertions preserve each theme's existing design rather than imposing a shared ticker position.
+
 Run `node server/test-admin-navigation-browser.cjs --discovery-layout` for the separate Home discovery footer reservation and return-to-Home checks, including held, empty and failed list responses. These modes use controlled transport in a disposable Chrome/Vite fixture. They do not prove full App routing, real authentication, installed-theme behavior or hosting; no installed data is changed.
 
 ## Isolated MySQL backup check
