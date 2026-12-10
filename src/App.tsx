@@ -250,6 +250,10 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   let pageIdToFetch: string | null = null;
   let isAmbiguousSlugRoute = false;
   const injectedState = window.__INITIAL_STATE__;
+  const injectedStatus =
+    `${getBasePathPrefix()}${location.pathname}` === INITIAL_DOCUMENT_PATHNAME
+      ? injectedState?.status
+      : undefined;
   const injectedPage = useMemo(
     () =>
       injectedState?.status === 'loaded' &&
@@ -298,10 +302,6 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
         pageSlugToFetch = slug;
       } else {
         // Hydration Logic: Don't assume 404. Check if PHP confirmed Not Found.
-        const injectedStatus =
-          `${getBasePathPrefix()}${location.pathname}` === INITIAL_DOCUMENT_PATHNAME
-            ? injectedState?.status
-            : undefined;
         if (injectedStatus === 'not_found') {
           isNotFound = true;
         } else {
@@ -315,7 +315,14 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     }
   } else if (username) {
     currentView = 'profile';
-    selectedProfile = username;
+    const adminProfile = props.settings?.adminProfile;
+    const isAdminProfileAlias =
+      adminProfile && (username === 'Admin' || username === adminProfile.name);
+    if (injectedStatus === 'not_found' && !isAdminProfileAlias) {
+      isNotFound = true;
+    } else {
+      selectedProfile = username;
+    }
   } else if (categoryParam) {
     currentView = 'category';
     selectedCategory = categoryParam;

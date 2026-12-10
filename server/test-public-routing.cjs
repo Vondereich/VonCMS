@@ -61,6 +61,70 @@ function findRoutes(node) {
   ts.forEachChild(node, findRoutes);
 }
 findRoutes(ast);
+// Execute the actual route decision, including its document-path guard, before
+// hooks run. API/theme rendering is covered separately by browser fixtures.
+const profileWrapper = ast.statements
+  .filter(ts.isVariableStatement)
+  .flatMap((statement) => [...statement.declarationList.declarations])
+  .find((declaration) => declaration.name.getText(ast) === 'PublicSiteWrapper');
+const profileStatements = profileWrapper.initializer.body.statements;
+const profileDecision = profileStatements.find(
+  (statement) =>
+    ts.isIfStatement(statement) && statement.expression.getText(ast) === 'isPageIdRoute'
+);
+const profileBootstrapStatus = profileStatements.find(
+  (statement) =>
+    ts.isVariableStatement(statement) &&
+    statement.declarationList.declarations.some(
+      (declaration) => declaration.name.getText(ast) === 'injectedStatus'
+    )
+);
+assert.ok(profileDecision, 'The actual public route decision is required');
+const profileDecisionCode = ts.transpileModule(
+  [
+    "let currentView='home',selectedProfile=null,isNotFound=false;",
+    'const isPageIdRoute=false,id=null,slug=null,category=null,categoryParam=null;',
+    profileBootstrapStatus?.getText(ast) || '',
+    profileDecision.getText(ast),
+    '({currentView,selectedProfile,isNotFound});',
+  ].join('\n'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const decideProfile = (base, username, status, documentUsername = username, adminProfile) =>
+  vm.runInNewContext(profileDecisionCode, {
+    username,
+    injectedState: status ? { status } : undefined,
+    INITIAL_DOCUMENT_PATHNAME: base + '/profile/' + documentUsername,
+    location: { pathname: '/profile/' + username },
+    getBasePathPrefix: () => base,
+    props: { settings: { adminProfile } },
+  });
+for (const base of ['', '/zangetsu']) {
+  const missing = decideProfile(base, 'missing-user', 'not_found');
+  check(
+    missing.isNotFound && missing.selectedProfile === null,
+    'PHP-confirmed missing profile must reach 404 without starting the profile loader: ' + base
+  );
+  for (const status of [undefined, 'loaded']) {
+    const unresolved = decideProfile(base, 'public-user', status);
+    check(
+      !unresolved.isNotFound && unresolved.selectedProfile === 'public-user',
+      'Unconfirmed/valid profiles must retain normal resolution: ' + base
+    );
+  }
+  const next = decideProfile(base, 'public-user', 'not_found', 'missing-user');
+  check(
+    !next.isNotFound && next.selectedProfile === 'public-user',
+    'An earlier document 404 must not poison a later profile destination: ' + base
+  );
+  for (const username of ['Admin', 'Site Writer']) {
+    const alias = decideProfile(base, username, 'not_found', username, { name: 'Site Writer' });
+    check(
+      !alias.isNotFound && alias.selectedProfile === username,
+      'Configured legacy admin profile aliases must retain their fallback: ' + username
+    );
+  }
+}
 assert.ok(topRoutes, 'The actual App route tree is required');
 const routes = [];
 for (const child of topRoutes.children) {

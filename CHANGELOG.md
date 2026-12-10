@@ -2,6 +2,10 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.28.9] - 2026-12-10
+
+- **Missing profile startup**: Uses PHP's confirmed not-found result for the matching initial profile URL, avoiding the brief theme/content-loader flash before 404 across all six bundled themes. Valid profiles, configured legacy Admin profile aliases and normal resolution of other SPA destinations are preserved. No database migration is required.
+
 ### [v1.28.8] - 2026-12-10
 
 - **Ticker placement regression**: Restores TechPress Latest Ticker and Digest Latest Stories above navigation, matching their pre-1.28.7 order. Existing Home-only visibility, settings, content sources and links are preserved. Navigation/account controls remain mounted during content loads, and the pending-footer space and pre-paint scroll reset remain in place. Other themes retain their existing layouts.
