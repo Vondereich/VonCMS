@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const { GoogleGenAI } = require('@google/genai');
-const rateLimit = require('express-rate-limit');
+const rateLimit = require('express-rate-limit').rateLimit;
 const crypto = require('crypto');
 
 function extractBearerToken(headerValue) {

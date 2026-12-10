@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const vm = require('node:vm');
+const Module = require('node:module');
 const { spawnSync } = require('node:child_process');
 const ts = require('typescript');
 const { findPhpBinary } = require('../lint-php.cjs');
@@ -32,6 +33,54 @@ async function httpChecks() {
   const express = require('express');
   const app = express();
   app.use(express.json());
+  const themeSource = fs.readFileSync(path.join(root, 'server/themes-api.cjs'), 'utf8');
+  const themeTree = ts.createSourceFile(
+    'themes-api.cjs',
+    themeSource,
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const rateImport = themeTree.statements.find(
+    (node) =>
+      ts.isTryStatement(node) && node.getText(themeTree).includes("require('express-rate-limit')")
+  );
+  const rateFactory = themeTree.statements.find(
+    (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'buildRateLimiter'
+  );
+  assert.ok(rateImport && rateFactory, 'Actual theme API limiter import/factory required');
+  const buildLimiter = vm.runInNewContext(
+    'let rateLimit;\n' +
+      rateImport.getText(themeTree) +
+      '\n' +
+      rateFactory.getText(themeTree) +
+      '\nbuildRateLimiter;',
+    { require, console }
+  );
+  app.get(
+    '/qa-rate',
+    buildLimiter({ windowMs: 60000, max: 2, message: { success: false, message: 'QA limited' } }),
+    (_req, res) => res.json({ success: true })
+  );
+  // Keep async handlers in Express's realm; a VM Promise causes an unrelated
+  // thenable deprecation warning. Only credentials/provider transport are synthetic.
+  const aiPath = path.join(root, 'server/ai.cjs');
+  const aiModule = new Module(aiPath, module);
+  aiModule.require = (name) =>
+    name === '@google/genai'
+      ? {
+          GoogleGenAI: class {
+            constructor() {
+              throw new Error('Provider calls forbidden');
+            }
+          },
+        }
+      : require(name);
+  aiModule._compile(
+    "const process={env:{AI_AUTH_TOKEN:'qa-rate-fixture',AI_RATE_LIMIT:'2'}};\n" +
+      fs.readFileSync(aiPath, 'utf8').replace(/^#![^\n]*\n/, ''),
+    aiPath
+  );
+  aiModule.exports(app);
   vm.runInNewContext(installRoute(), { app, console: silentConsole, setTimeout });
   app.get('/qa-health', (_req, res) => res.json({ alive: true }));
   app.use((error, _req, res, next) => {
@@ -45,18 +94,42 @@ async function httpChecks() {
   const request = (body, type, method = 'POST', url = '/api/install.php') =>
     new Promise((resolve, reject) => {
       const headers = type ? { 'Content-Type': type } : {};
+      if (url.startsWith('/api/ai/')) headers['x-ai-token'] = 'qa-rate-fixture';
       if (body !== undefined) headers['Content-Length'] = Buffer.byteLength(body);
       const req = http.request({ host: '127.0.0.1', port, path: url, method, headers }, (res) => {
         let text = '';
         res.setEncoding('utf8');
         res.on('data', (chunk) => (text += chunk));
-        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(text) }));
+        res.on('end', () =>
+          resolve({ status: res.statusCode, body: JSON.parse(text), headers: res.headers })
+        );
       });
       req.on('error', reject);
       req.setTimeout(4000, () => req.destroy(new Error('Mock installer timed out')));
       req.end(body);
     });
   try {
+    for (const [url, method, admitted] of [
+      ['/qa-rate', 'GET', 200],
+      ['/api/ai/check', 'POST', 503],
+    ]) {
+      // AI reaches its normal unconfigured-provider response; no external call.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        check(
+          (await request(undefined, undefined, method, url)).status === admitted,
+          'Limiter must admit the configured number of requests: ' + url
+        );
+      }
+      const limited = await request(undefined, undefined, method, url);
+      check(
+        limited.status === 429 && limited.body.success === false,
+        'Real Node limiter must reject the next request: ' + url
+      );
+      check(
+        Number(limited.headers['retry-after']) > 0,
+        'Rejected requests retain Retry-After: ' + url
+      );
+    }
     for (const [body, type, expectedStatus] of [
       [undefined, undefined, 400],
       // Express normalizes zero-byte JSON to {}; retain that harmless mock control.
@@ -102,7 +175,7 @@ async function httpChecks() {
     console.log(
       'PASS Mock installer HTTP: ' +
         checks +
-        ' checks; actual route/Express, loopback ephemeral listener only.'
+        ' checks; actual installer/Node limiters and Express, loopback only; AI provider disabled.'
     );
   } finally {
     await new Promise((resolve) => server.close(resolve));

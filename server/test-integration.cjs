@@ -381,7 +381,7 @@ assertIncludes(
   'AI Dev Route Rate Guard',
   aiServerContent,
   [
-    "const rateLimit = require('express-rate-limit');",
+    "const rateLimit = require('express-rate-limit').rateLimit;",
     'const aiRateLimit = rateLimit({',
     "app.post('/api/ai/generate', aiRateLimit, aiAuthGuard, async (req, res)",
     "app.post('/api/ai/check', aiRateLimit, aiAuthGuard, async (req, res)",

@@ -2,9 +2,10 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.28.9] - 2026-12-10
+### [v1.28.9] - 2026-12-11
 
 - **Missing profile startup**: Uses PHP's confirmed not-found result for the matching initial profile URL, avoiding the brief theme/content-loader flash before 404 across all six bundled themes. Valid profiles, configured legacy Admin profile aliases and normal resolution of other SPA destinations are preserved. No database migration is required.
+- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.203 to 1.5.207, express-rate-limit from 8.7.5 to 8.7.6 and Node.js type definitions from 26.6.11 to 26.6.12. Local Node API modules use the supported named rate-limit export; configured limits, PHP rate limiting, compiler/lint pins and the install-script policy are unchanged.
 
 ### [v1.28.8] - 2026-12-10
 
