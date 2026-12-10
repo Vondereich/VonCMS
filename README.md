@@ -42,7 +42,7 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 
 An up-to-date v1.28.7 installation needs no new Database Repair or schema migration for v1.28.8. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
 
-The BluePrint is the v1.28.x release family. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
+The BluePrint line covers v1.28.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 
 ## See The Dashboard
 
@@ -176,6 +176,12 @@ Plugins add optional behavior through the existing activation and rendering cont
 ### Checks And Packaging
 
 Use the [contribution verification gate](https://github.com/Vondereich/VonCMS/blob/main/CONTRIBUTING.md#verification-gate) for changes. Review `npm outdated` before upgrading dependencies and check compatibility rather than applying every available version automatically.
+
+With a current build and `PHP_BIN` configured, run the maintained integration smoke gate:
+
+```bash
+npm run test:integration
+```
 
 For authorized release packaging, `node create_release.cjs` runs the production build and creates `VonCMS_v<version>_Deploy.zip` and `VonCMS_v<version>_Source.zip`. It replaces the previous matching packages. A successful build alone does not verify the ZIPs; inspect their contents and verify the relevant release checks. The script does not create checksum sidecar files.
 
