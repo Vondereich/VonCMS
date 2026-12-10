@@ -46,11 +46,13 @@ const usePrismBoot = process.argv.includes('--prism-boot');
 const legacyPrismBoot = usePrismBoot && process.argv.includes('--legacy-prism-boot');
 const useDiscoveryStress = process.argv.includes('--discovery-stress');
 const usePublicRouteLoading = process.argv.includes('--public-route-loading');
+const useReloadScroll = process.argv.includes('--reload-scroll');
 const legacyTickerOrder = usePublicRouteLoading && process.argv.includes('--legacy-ticker-order');
 const useDiscoveryLayout =
   process.argv.includes('--discovery-layout') ||
   usePrismBoot ||
   useDiscoveryStress ||
+  useReloadScroll ||
   usePublicRouteLoading;
 const legacyDiscoveryLayout =
   useDiscoveryLayout && process.argv.includes('--legacy-discovery-layout');
@@ -1057,6 +1059,7 @@ async function main() {
       const page={...posts[0],id:'901',slug:'qa-page',title:'QA page'};
       ${useDiscoveryStress ? "posts.forEach(post=>post.title='W'.repeat(60)+' Stress title');" : ''}
       const initialPosts=params.get('start')?.startsWith('warm')?posts:[];
+      ${useReloadScroll ? `if(params.get('legacy-navigation')==='1')Object.defineProperty(window,'navigation',{value:undefined});` : ''}
       const settings={_settingsScope:'public',siteName:'Discovery layout QA',domainUrl:location.origin+base,siteDescription:'Isolated layout fixture',activeThemeId:theme,postsPerPage:15,permalinkStructure:'category',timeZone:'UTC',theme:{},activePlugins:[],pluginConfig:{},analytics:{cookieConsent:false},navigation:[{id:'home',label:'Home',url:'home',type:'internal'}],sidebarLayout:[],ads:{adsEnabled:false,popupEnabled:false},newsletter:{enabled:false},discussionEnabled:false};
       if(params.get('ticker-off')==='1')settings.theme={techpress:{enableBreaking:false},digest:{showTrending:false}};
       if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
@@ -1086,6 +1089,7 @@ async function main() {
         const selectedCategory=new URLSearchParams(location.search).get('category')||null;
         const view=location.pathname.endsWith('/qa-article')?'single-post':location.pathname.endsWith('/qa-page')?'page':location.pathname.endsWith('/qa-profile')?'profile':selectedCategory?'category':'home';
         qa.view=view;qa.navigate=next=>navigate(next+location.search);
+        qa.navigateQuery=search=>navigate({pathname:'/',search});
         React.useLayoutEffect(()=>{qa.committedView=view},[view]);
         if(!visible)return React.createElement('div',{id:'qa-private-state'},'Private route fixture');
         const profile=view==='profile'?{id:'9',username:'QA',display_name:'QA profile target',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
@@ -3946,6 +3950,163 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               : useGallerySpacing
                 ? `PASS Gallery spacing: ${cases * 2} grid/list checks retain a 24px gap above pagination at root/subfolder, 390/1440px and light/dark; page changes and hover remain functional. Read-only fixture, no installed data changed.`
                 : `PASS Admin surfaces browser: ${cases} actual Gallery/Media Settings/Contact Forms comparisons and ${settingsCases} General/Google/Profile/Permalinks/Categories/Ads/API panels at root/subfolder and 390/1440px; near-white light panels, neutral dark backgrounds/borders and retained foreground accents. Read-only fixture transport; no installed data changed.`
+      );
+      return;
+    }
+    if (useReloadScroll) {
+      let cases = 0;
+      const navigateLoaded = async (method, params) => {
+        let timer;
+        let listener;
+        const loaded = new Promise((resolve, reject) => {
+          listener = (event) => {
+            const message = JSON.parse(event.data);
+            if (message.method === 'Page.loadEventFired' && !message.sessionId) resolve();
+          };
+          socket.addEventListener('message', listener);
+          timer = setTimeout(() => reject(new Error(method + ': document did not load')), 20000);
+        });
+        try {
+          await Promise.all([send(method, params), loaded]);
+        } finally {
+          clearTimeout(timer);
+          socket.removeEventListener('message', listener);
+        }
+      };
+      for (const base of process.argv.includes('--query-only') ? [] : ['', '/zangetsu']) {
+        for (const width of [1440, 390]) {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: width === 390 ? 844 : 900,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          for (const theme of [
+            'default',
+            'prism',
+            'techpress',
+            'portfolio',
+            'digest',
+            'corporate-pro',
+          ]) {
+            const route = width === 390 ? '/qa-article' : '/';
+            const view = width === 390 ? 'single-post' : 'home';
+            const label = `${base || '/'} ${theme} ${width}px ${view}`;
+            await navigateLoaded('Page.navigate', {
+              url: `http://127.0.0.1:${port}${base}${route}?theme=theme-${theme}&start=warm`,
+            });
+            await wait(
+              '!!window.__discovery && document.readyState === "complete" && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+            );
+            await evaluate(
+              'window.scrollTo({top:1000,behavior:"instant"}); window.__beforeReload = true'
+            );
+            await wait('window.scrollY > 200');
+            await navigateLoaded('Page.reload', { ignoreCache: false });
+            await wait(
+              '!window.__beforeReload && !!window.__discovery && document.readyState === "complete" && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+            );
+            const positions = await evaluate(`new Promise(resolve => {
+              const positions = [];
+              const sample = () => {
+                positions.push(window.scrollY);
+                if (positions.length === 12) resolve(positions);
+                else requestAnimationFrame(sample);
+              };
+              requestAnimationFrame(sample);
+            })`);
+            assert.ok(
+              positions.every((top) => top === 0),
+              label + ': reload must stay at top: ' + JSON.stringify(positions)
+            );
+            assert.equal(
+              await evaluate('history.scrollRestoration'),
+              'manual',
+              label + ': app owns scroll restoration'
+            );
+            await evaluate('window.__discovery.navigate("/qa-page")');
+            await wait(
+              'window.__discovery.committedView === "page" && document.body.textContent.includes("QA page")'
+            );
+            await evaluate('window.scrollTo({top:700,behavior:"instant"})');
+            await wait('window.scrollY > 200');
+            await evaluate('history.back()');
+            await wait(`window.__discovery.committedView === ${JSON.stringify(view)}`);
+            await evaluate('history.forward()');
+            await wait('window.__discovery.committedView === "page"');
+            cases++;
+          }
+          console.log(`PASS Reload scroll ${base || '/'} ${width}px: six themes and Back/Forward.`);
+        }
+      }
+      const queryRoundTrip = async (forceAutomatic) => {
+        await navigateLoaded('Page.navigate', {
+          url: `http://127.0.0.1:${port}/?theme=theme-techpress&start=warm`,
+        });
+        await wait(
+          '!!window.__discovery && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+        );
+        if (forceAutomatic) await evaluate('history.scrollRestoration="auto"');
+        await evaluate('window.scrollTo({top:300,behavior:"instant"})');
+        await wait('scrollY === 300');
+        await evaluate(`(() => {
+          const query = new URLSearchParams(location.search);
+          query.set('category', 'News');
+          window.scrollTo({top:0,behavior:'instant'});
+          window.__discovery.navigateQuery(query.toString());
+        })()`);
+        await wait(
+          'window.__discovery.committedView === "category" && document.body.textContent.includes("QA story")'
+        );
+        await evaluate('window.scrollTo({top:700,behavior:"instant"})');
+        await wait('scrollY === 700');
+        await evaluate('history.back()');
+        await wait('window.__discovery.committedView === "home"');
+        await pause(250);
+        const back = await evaluate('({top:scrollY,mode:history.scrollRestoration})');
+        await evaluate('history.forward()');
+        await wait('window.__discovery.committedView === "category"');
+        await pause(250);
+        const forward = await evaluate('({top:scrollY,mode:history.scrollRestoration})');
+        return { back, forward };
+      };
+      const nativeHistory = await queryRoundTrip(true);
+      const restoredHistory = await queryRoundTrip(false);
+      assert.deepEqual(
+        restoredHistory,
+        nativeHistory,
+        'Same-path category Back/Forward preserves native history positions'
+      );
+      console.log('PASS Same-path category history: ' + JSON.stringify(restoredHistory));
+      await navigateLoaded('Page.navigate', {
+        url: `http://127.0.0.1:${port}/?theme=theme-techpress&start=warm&hash-case=1`,
+      });
+      await wait(
+        '!!window.__discovery && document.body.textContent.includes("QA story") && !!document.querySelector("footer")'
+      );
+      await evaluate(
+        'document.querySelector("footer").id="qa-reload-anchor"; location.hash="qa-reload-anchor"'
+      );
+      await wait('scrollY > 200');
+      const anchorTop = await evaluate('scrollY');
+      assert.equal(await evaluate('history.scrollRestoration'), 'auto');
+      await evaluate('history.back()');
+      await wait('!location.hash && scrollY === 0');
+      await evaluate('history.forward()');
+      await wait(`location.hash === "#qa-reload-anchor" && scrollY === ${anchorTop}`);
+      await navigateLoaded('Page.navigate', {
+        url: `http://127.0.0.1:${port}/?theme=theme-techpress&start=warm&legacy-navigation=1`,
+      });
+      await wait('!!window.__discovery && document.body.textContent.includes("QA story")');
+      assert.equal(
+        await evaluate('history.scrollRestoration'),
+        'auto',
+        'Older-browser fallback preserves native history mode'
+      );
+      console.log('PASS Hash history and older-browser navigation fallback.');
+      assert.deepEqual(errors, []);
+      console.log(
+        `PASS Reload scroll: ${cases} real-theme Chrome root/subfolder desktop Home/mobile Post cases, scrolled reload plus Back/Forward; controlled content, no installed data changes.`
       );
       return;
     }
