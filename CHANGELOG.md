@@ -2,12 +2,13 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.28.8] - In development
+### [v1.28.8] - 2026-12-10
 
 - **Ticker placement regression**: Restores TechPress Latest Ticker and Digest Latest Stories above navigation, matching their pre-1.28.7 order. Existing Home-only visibility, settings, content sources and links are preserved. Navigation/account controls remain mounted during content loads, and the pending-footer space and pre-paint scroll reset remain in place. Other themes retain their existing layouts.
 - **Dependency maintenance**: Updates OpenRouter SDK from 1.5.177 to 1.5.203, Lucide React from 1.87.0 to 1.89.0, React Router from 8.5.3 to 8.5.4, Vite from 8.4.1 to 8.4.2, Inter from 5.3.0 to 5.3.1, the TipTap family from 3.35.1 to 3.35.2, Noble Hashes from 2.4.0 to 2.5.0 and fflate from 0.8.3 to 0.8.4. The Inter patch changes package metadata only; the bundled CSS and font files are unchanged. Compiler/lint pins and the install-script policy are preserved.
 - **Reload scroll position**: On browsers with the Navigation API, keeps initial loads at the top and returns scroll restoration to the browser before navigation starts, preserving category and fragment Back/Forward positions. Existing route scroll resets continue to run before paint across bundled themes; older browsers retain that route-reset behavior.
 - **Editor type compatibility**: Types the optional Navigation API used by the reload-scroll fix so editors with older DOM declarations can check the component without TS2551. Browser behavior and the existing fallback are unchanged.
+- **Documentation**: Refreshes the README around the publishing workflow, hosting requirements and getting started, with dated package and upgrade notes.
 
 ### [v1.28.7] - 2026-12-04
 
