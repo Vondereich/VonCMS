@@ -1271,6 +1271,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   user,
   isAuthLoading = false,
   isRoutePending = false,
+  isPostRoutePending = false,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -1699,7 +1700,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     </div>
   );
 
-  if (isRoutePending) {
+  if (isRoutePending && !isPostRoutePending) {
     return renderLayout(
       <main className="flex-1">
         <PublicRouteLoader />
@@ -1708,10 +1709,10 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   }
 
   // ===== SINGLE POST VIEW =====
-  if (currentView === 'single-post' && selectedPost) {
-    const authorUsername = getContentAuthorUsername(selectedPost);
+  if ((currentView === 'single-post' && selectedPost) || isPostRoutePending) {
+    const authorUsername = selectedPost ? getContentAuthorUsername(selectedPost) : '';
     const authorUser = allUsers.find((u) => u.username === authorUsername);
-    const authorAvatar = selectedPost.author_data?.avatar || authorUser?.avatar;
+    const authorAvatar = selectedPost?.author_data?.avatar || authorUser?.avatar;
     const authorEmail = authorUser?.email;
     const hasSinglePostSidebar = digestSettings.showSidebar && hasActiveSidebarContent(settings);
     return renderLayout(
@@ -1744,177 +1745,184 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             <main
               className={`flex-1 ${hasSinglePostSidebar ? 'w-full' : 'max-w-4xl mx-auto'} min-w-0`}
             >
-              <article>
-                {/* Header */}
-                <header className="mb-8">
-                  <CategoryBadge
-                    category={selectedPost.category}
-                    onClick={() => onCategoryClick?.(selectedPost.category)}
-                    size="md"
-                    colors={colors}
-                  />
-                  <h1
-                    className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-6 leading-tight wrap-anywhere"
-                    style={{ color: colors.text }}
-                  >
-                    {decodeEntities(selectedPost.title)}
-                  </h1>
-
-                  <div
-                    className="flex items-center gap-4 pb-6 border-b"
-                    style={{ borderColor: colors.border }}
-                  >
-                    {/* Author & Date */}
-                    <AuthorLink
-                      author={selectedPost}
-                      href={getPublicProfileHref(authorUsername)}
-                      className="flex items-center gap-3 cursor-pointer hover:opacity-80"
-                      onClick={(event) =>
-                        handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
-                      }
-                    >
-                      <DigestAvatar
-                        name={selectedPost.author}
-                        email={authorEmail}
-                        url={authorAvatar}
-                        size="w-12 h-12"
+              {!isRoutePending && selectedPost ? (
+                <>
+                  <article>
+                    {/* Header */}
+                    <header className="mb-8">
+                      <CategoryBadge
+                        category={selectedPost.category}
+                        onClick={() => onCategoryClick?.(selectedPost.category)}
+                        size="md"
+                        colors={colors}
                       />
-                      <div className="min-w-0">
-                        <p className="font-bold" style={{ color: colors.text }}>
-                          {selectedPost.author}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className="text-sm" style={{ color: colors.textMuted }}>
-                            {formatDateTime(
-                              getPostPublishTimestamp(selectedPost),
-                              settings.timeZone,
-                              settings.dateFormat
-                            )}
-                          </p>
-                          <span
-                            className="inline-flex items-center gap-2 text-sm"
-                            style={{ color: colors.textMuted }}
-                          >
-                            <span aria-hidden="true">&bull;</span>
-                            <span className="font-medium">
-                              {selectedPost.readTime || '5 min read'}
+                      <h1
+                        className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-6 leading-tight wrap-anywhere"
+                        style={{ color: colors.text }}
+                      >
+                        {decodeEntities(selectedPost.title)}
+                      </h1>
+
+                      <div
+                        className="flex items-center gap-4 pb-6 border-b"
+                        style={{ borderColor: colors.border }}
+                      >
+                        {/* Author & Date */}
+                        <AuthorLink
+                          author={selectedPost}
+                          href={getPublicProfileHref(authorUsername)}
+                          className="flex items-center gap-3 cursor-pointer hover:opacity-80"
+                          onClick={(event) =>
+                            handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
+                          }
+                        >
+                          <DigestAvatar
+                            name={selectedPost.author}
+                            email={authorEmail}
+                            url={authorAvatar}
+                            size="w-12 h-12"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold" style={{ color: colors.text }}>
+                              {selectedPost.author}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <p className="text-sm" style={{ color: colors.textMuted }}>
+                                {formatDateTime(
+                                  getPostPublishTimestamp(selectedPost),
+                                  settings.timeZone,
+                                  settings.dateFormat
+                                )}
+                              </p>
+                              <span
+                                className="inline-flex items-center gap-2 text-sm"
+                                style={{ color: colors.textMuted }}
+                              >
+                                <span aria-hidden="true">&bull;</span>
+                                <span className="font-medium">
+                                  {selectedPost.readTime || '5 min read'}
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        </AuthorLink>
+                      </div>
+                    </header>
+
+                    {/* Featured Image - Hide if image in content OR if content has video embed */}
+                    {(() => {
+                      if (!selectedPost.image) return null;
+                      // Check if content contains video embeds (iframe, youtube, vimeo, tiktok)
+                      if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
+
+                      // Extract filename from featured image for more reliable duplicate detection
+                      const imageFilename =
+                        selectedPost.image.split('/').pop()?.split('?')[0] || '';
+
+                      // Check if the exact URL or filename exists in content
+                      const contentHasImage =
+                        selectedPost.content?.includes(selectedPost.image) ||
+                        (imageFilename && selectedPost.content?.includes(imageFilename));
+
+                      if (contentHasImage) return null;
+                      return (
+                        <div className="aspect-video rounded-2xl overflow-hidden mb-8">
+                          <img
+                            {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
+                            alt={decodeEntities(selectedPost.title)}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      );
+                    })()}
+
+                    {/* Share Buttons (Top) */}
+                    {settings.sharePlacement === 'top' && (
+                      <div className="mb-8">
+                        <ShareButtons
+                          url={window.location.href}
+                          title={decodeEntities(selectedPost.title)}
+                        />
+                      </div>
+                    )}
+
+                    {/* AI Summary Plugin */}
+                    {aiSummaryPos === 'top' && aiSummary}
+
+                    {/* Content */}
+                    <ContentRenderer
+                      html={sanitizeHtml(selectedPost.content)}
+                      className="prose prose-lg max-w-none dark:prose-invert digest-content"
+                      style={{ color: colors.text }}
+                    />
+                    {aiSummaryPos === 'bottom' && aiSummary}
+
+                    {/* Related Posts Plugin */}
+
+                    {/* Share Buttons (Bottom) */}
+                    {settings.sharePlacement === 'bottom' && (
+                      <div className="mt-12 pt-8 border-t" style={{ borderColor: colors.border }}>
+                        <ShareButtons
+                          url={window.location.href}
+                          title={decodeEntities(selectedPost.title)}
+                        />
+                      </div>
+                    )}
+
+                    {/* Tags */}
+                    {selectedPost.keywords && (
+                      <div className="mt-8 pt-8 border-t" style={{ borderColor: colors.border }}>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedPost.keywords.split(',').map((tag, i) => (
+                            <span
+                              key={i}
+                              className="px-3 py-1.5 text-sm rounded-full"
+                              style={{ background: colors.surface, color: colors.textSecondary }}
+                            >
+                              #{tag.trim()}
                             </span>
-                          </span>
+                          ))}
                         </div>
                       </div>
-                    </AuthorLink>
-                  </div>
-                </header>
+                    )}
 
-                {/* Featured Image - Hide if image in content OR if content has video embed */}
-                {(() => {
-                  if (!selectedPost.image) return null;
-                  // Check if content contains video embeds (iframe, youtube, vimeo, tiktok)
-                  if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
+                    {/* Related Posts Plugin */}
+                    {relatedPosts}
+                  </article>
 
-                  // Extract filename from featured image for more reliable duplicate detection
-                  const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
-
-                  // Check if the exact URL or filename exists in content
-                  const contentHasImage =
-                    selectedPost.content?.includes(selectedPost.image) ||
-                    (imageFilename && selectedPost.content?.includes(imageFilename));
-
-                  if (contentHasImage) return null;
-                  return (
-                    <div className="aspect-video rounded-2xl overflow-hidden mb-8">
-                      <img
-                        {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
-                        alt={decodeEntities(selectedPost.title)}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  );
-                })()}
-
-                {/* Share Buttons (Top) */}
-                {settings.sharePlacement === 'top' && (
-                  <div className="mb-8">
-                    <ShareButtons
-                      url={window.location.href}
-                      title={decodeEntities(selectedPost.title)}
+                  {/* Comments */}
+                  <div className="mt-16 pt-8 border-t" style={{ borderColor: colors.border }}>
+                    <h3 className="text-2xl font-bold mb-8" style={{ color: colors.text }}>
+                      Discussion
+                    </h3>
+                    <VpComments
+                      comments={comments.filter((c) => c.postId === selectedPost.id)}
+                      user={user}
+                      onAddComment={(content) => onAddComment(selectedPost.id, content)}
+                      onLikeComment={onLikeComment}
+                      onReplyComment={onReplyComment}
+                      onLoadMoreComments={onLoadMoreComments}
+                      hasMoreComments={hasMoreComments}
+                      commentsLoading={commentsLoading}
+                      commentsError={commentsError}
+                      onLogin={onLogin}
+                      settings={settings}
+                      onViewProfile={onViewProfile}
+                      themeColors={{
+                        surface: colors.surface,
+                        surfaceAlt: colors.surfaceHover,
+                        border: colors.border,
+                        text: colors.text,
+                        textSecondary: colors.textSecondary,
+                        primary: colors.accent,
+                      }}
+                      id="digest-comments"
                     />
                   </div>
-                )}
-
-                {/* AI Summary Plugin */}
-                {aiSummaryPos === 'top' && aiSummary}
-
-                {/* Content */}
-                <ContentRenderer
-                  html={sanitizeHtml(selectedPost.content)}
-                  className="prose prose-lg max-w-none dark:prose-invert digest-content"
-                  style={{ color: colors.text }}
-                />
-                {aiSummaryPos === 'bottom' && aiSummary}
-
-                {/* Related Posts Plugin */}
-
-                {/* Share Buttons (Bottom) */}
-                {settings.sharePlacement === 'bottom' && (
-                  <div className="mt-12 pt-8 border-t" style={{ borderColor: colors.border }}>
-                    <ShareButtons
-                      url={window.location.href}
-                      title={decodeEntities(selectedPost.title)}
-                    />
-                  </div>
-                )}
-
-                {/* Tags */}
-                {selectedPost.keywords && (
-                  <div className="mt-8 pt-8 border-t" style={{ borderColor: colors.border }}>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedPost.keywords.split(',').map((tag, i) => (
-                        <span
-                          key={i}
-                          className="px-3 py-1.5 text-sm rounded-full"
-                          style={{ background: colors.surface, color: colors.textSecondary }}
-                        >
-                          #{tag.trim()}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Related Posts Plugin */}
-                {relatedPosts}
-              </article>
-
-              {/* Comments */}
-              <div className="mt-16 pt-8 border-t" style={{ borderColor: colors.border }}>
-                <h3 className="text-2xl font-bold mb-8" style={{ color: colors.text }}>
-                  Discussion
-                </h3>
-                <VpComments
-                  comments={comments.filter((c) => c.postId === selectedPost.id)}
-                  user={user}
-                  onAddComment={(content) => onAddComment(selectedPost.id, content)}
-                  onLikeComment={onLikeComment}
-                  onReplyComment={onReplyComment}
-                  onLoadMoreComments={onLoadMoreComments}
-                  hasMoreComments={hasMoreComments}
-                  commentsLoading={commentsLoading}
-                  commentsError={commentsError}
-                  onLogin={onLogin}
-                  settings={settings}
-                  onViewProfile={onViewProfile}
-                  themeColors={{
-                    surface: colors.surface,
-                    surfaceAlt: colors.surfaceHover,
-                    border: colors.border,
-                    text: colors.text,
-                    textSecondary: colors.textSecondary,
-                    primary: colors.accent,
-                  }}
-                  id="digest-comments"
-                />
-              </div>
+                </>
+              ) : (
+                <PublicRouteLoader />
+              )}
             </main>
 
             {/* Sidebar */}

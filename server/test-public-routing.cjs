@@ -61,6 +61,73 @@ function findRoutes(node) {
   ts.forEachChild(node, findRoutes);
 }
 findRoutes(ast);
+// Execute the actual route decision, including its document-path guard, before
+// hooks run. API/theme rendering is covered separately by browser fixtures.
+const profileWrapper = ast.statements
+  .filter(ts.isVariableStatement)
+  .flatMap((statement) => [...statement.declarationList.declarations])
+  .find((declaration) => declaration.name.getText(ast) === 'PublicSiteWrapper');
+const profileStatements = profileWrapper.initializer.body.statements;
+const profileDecision = profileStatements.find(
+  (statement) =>
+    ts.isIfStatement(statement) &&
+    statement.expression.getText(ast) === 'isInitialNotFound && !isAdminProfileAlias'
+);
+const profileBootstrapStatements = profileStatements.filter(
+  (statement) =>
+    ts.isVariableStatement(statement) &&
+    statement.declarationList.declarations.some((declaration) =>
+      ['isInitialNotFound', 'adminProfile', 'isAdminProfileAlias'].includes(
+        declaration.name.getText(ast)
+      )
+    )
+);
+assert.ok(profileDecision, 'The actual public route decision is required');
+const profileDecisionCode = ts.transpileModule(
+  [
+    "let currentView='home',selectedProfile=null,isNotFound=false;",
+    'const isPageIdRoute=false,id=null,slug=null,category=null,categoryParam=null;',
+    ...profileBootstrapStatements.map((statement) => statement.getText(ast)),
+    profileDecision.getText(ast),
+    '({currentView,selectedProfile,isNotFound});',
+  ].join('\n'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const decideProfile = (base, username, status, documentUsername = username, adminProfile) =>
+  vm.runInNewContext(profileDecisionCode, {
+    username,
+    injectedState: status ? { status } : undefined,
+    INITIAL_DOCUMENT_URL: base + '/profile/' + documentUsername,
+    location: { pathname: '/profile/' + username, search: '' },
+    getBasePathPrefix: () => base,
+    props: { settings: { adminProfile } },
+  });
+for (const base of ['', '/zangetsu']) {
+  const missing = decideProfile(base, 'missing-user', 'not_found');
+  check(
+    missing.isNotFound && missing.selectedProfile === null,
+    'PHP-confirmed missing profile must reach 404 without starting the profile loader: ' + base
+  );
+  for (const status of [undefined, 'loaded']) {
+    const unresolved = decideProfile(base, 'public-user', status);
+    check(
+      !unresolved.isNotFound && unresolved.selectedProfile === 'public-user',
+      'Unconfirmed/valid profiles must retain normal resolution: ' + base
+    );
+  }
+  const next = decideProfile(base, 'public-user', 'not_found', 'missing-user');
+  check(
+    !next.isNotFound && next.selectedProfile === 'public-user',
+    'An earlier document 404 must not poison a later profile destination: ' + base
+  );
+  for (const username of ['Admin', 'Site Writer']) {
+    const alias = decideProfile(base, username, 'not_found', username, { name: 'Site Writer' });
+    check(
+      !alias.isNotFound && alias.selectedProfile === username,
+      'Configured legacy admin profile aliases must retain their fallback: ' + username
+    );
+  }
+}
 assert.ok(topRoutes, 'The actual App route tree is required');
 const routes = [];
 for (const child of topRoutes.children) {
@@ -331,7 +398,10 @@ async function browser() {
               )
                 return next();
               const url = new URL(req.url, 'http://fixture');
-              const base = url.pathname.startsWith('/blog/') ? '/blog/' : '/';
+              const base =
+                url.pathname.startsWith('/blog/') && !url.searchParams.has('qaRoot')
+                  ? '/blog/'
+                  : '/';
               const promo = url.searchParams.get('promo');
               const settings = {
                 siteName: 'Routing QA',
@@ -580,6 +650,68 @@ async function browser() {
       check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
       return;
     }
+    const visible404 = 'document.body.innerText.includes("This Page Isn\'t Available")';
+    const requestedContentDetail =
+      'window.__qaFetches.some(r=>/(?:get_post|get_public_profile)\\.php$/.test(r.path)' +
+      ' || (/get_pages\\.php$/.test(r.path) && /[?&](?:slug|id)=/.test(r.query)))';
+    for (const base of ['', '/blog']) {
+      for (const tail of [
+        '/missing',
+        '/business/missing',
+        '/2026/12/missing',
+        '/2026/12/12/missing',
+        '/post/704',
+        '/post/missing',
+        '/blog/704',
+        '/blog/missing',
+        '/page/704',
+        '/page/704?voncms_page=1',
+        '/profile/missing',
+      ]) {
+        const separator = tail.includes('?') ? '&' : '?';
+        const rootMarker = !base && tail.startsWith('/blog/') ? '&qaRoot=1' : '';
+        await navigate(base + tail + separator + 'boot404=1' + rootMarker);
+        await wait(`(${visible404}) || (${requestedContentDetail})`);
+        check(
+          !(await evaluate(requestedContentDetail)),
+          'Initial PHP-confirmed 404 must skip the content detail request: ' + base + tail
+        );
+        check(await evaluate(visible404), 'Expected direct 404: ' + base + tail);
+      }
+    }
+    for (const base of ['', '/blog']) {
+      const initialMissingProfile = base + '/profile/public-user?boot404=1';
+      await navigate(initialMissingProfile);
+      await wait('document.body.innerText.includes("This Page Isn\'t Available")');
+      check(
+        !(await evaluate(
+          'window.__qaFetches.some(request => request.path.endsWith("get_public_profile.php"))'
+        )),
+        'Initial PHP-confirmed profile 404 must skip the redundant profile fetch'
+      );
+      const initialProfileLoad = documentLoads;
+      await evaluate(
+        '[...document.querySelectorAll("a")].find(link => link.textContent.includes("Go to Home")).click()'
+      );
+      await wait('location.pathname === ' + JSON.stringify(base + '/'));
+      await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+      await evaluate('history.back()');
+      await wait(
+        'location.pathname + location.search === ' + JSON.stringify(initialMissingProfile)
+      );
+      await wait('document.body.innerText.includes("Public QA profile")');
+      check(
+        documentLoads === initialProfileLoad,
+        'Profile re-entry must stay in the same document'
+      );
+      check(
+        await evaluate(
+          'window.__qaFetches.some(request => request.path.endsWith("get_public_profile.php") && request.query.includes("public-user"))'
+        ),
+        'Back to an initial profile 404 must fetch the now-available profile'
+      );
+    }
+
     for (const base of ['', '/blog']) {
       await navigate(base + '/');
       await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
@@ -819,6 +951,17 @@ async function browser() {
       await spaNavigate(base + '/page/704?qaType=fallback');
       await wait(legacyVisible);
       check(true, 'Same-path query transitions preserve separate Page and legacy Post identities');
+
+      const initialMissingPage = base + '/page/704?boot404=1&voncms_page=1';
+      await navigate(initialMissingPage);
+      await wait(visible404);
+      const initialPageLoad = documentLoads;
+      await spaNavigate(base + '/page/704?qaType=fallback');
+      await wait(legacyVisible);
+      check(
+        documentLoads === initialPageLoad,
+        'Changing the Page discriminator must resolve the Post in the same document'
+      );
     }
     check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
   } finally {

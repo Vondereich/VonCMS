@@ -28,6 +28,7 @@ export interface ThemeLayoutProps {
 
   // Navigation State
   isRoutePending?: boolean;
+  isPostRoutePending?: boolean;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
   selectedPage?: Page | null;

@@ -1,12 +1,12 @@
 # Installation Guide
 
-> **VonCMS v1.28.8 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
+> **VonCMS v1.28.9 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
 
 PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. The dashboard recommendation does not block compatible PHP 8.2 sites. Use a supported, security-patched PHP build; CMS updates do not update PHP. See [PHP Runtime Baseline](SECURITY.md#php-runtime-baseline).
 
 ---
 
-Need the shortest first-run checklist? Start with the root [README](../README.md). This guide explains the hosting path in more detail.
+Using shared hosting? Start with [cPanel: fresh installation](#cpanel-fresh-installation). For other first-run paths, see the root [README](../README.md).
 
 For product positioning and feature coverage, read [Features](FEATURES.md).
 
@@ -37,6 +37,22 @@ Saving a global Gemini API key requires PHP OpenSSL with AES-256-GCM. VonCMS sto
 > **Reverse-proxy HTTPS:** If HTTPS terminates at a proxy before PHP, configure the PHP environment variable `VONCMS_TRUSTED_PROXIES` with the proxy IP addresses or CIDR ranges, separated by commas. Do not enter visitor ranges. Direct HTTPS and normal Cloudflare Full/Strict origin HTTPS need no extra setting.
 
 > **Analytics behind a proxy:** Keep the default `REMOTE_ADDR` source when the web server already restores the visitor IP. If PHP instead sees the proxy address, the operator may set `VONCMS_ANALYTICS_CLIENT_IP_HEADER=CF-Connecting-IP` or `X-Forwarded-For`, together with the exact proxy addresses/CIDRs in `VONCMS_TRUSTED_PROXIES`. Select only a header that the trusted proxy overwrites or safely appends; a proxy that passes visitor-supplied values unchanged is not a trusted identity source. Do not trust all addresses or add visitor networks. Loopback is treated as a trusted local proxy only after this separate analytics header opt-in. X-Forwarded-For is read right-to-left until the first untrusted hop; malformed used hops fall back to `REMOTE_ADDR`. No other forwarding header is used. This changes analytics quotas and Strict identity only, not login/recovery IP handling. Changing this source can count a visitor again in the current Strict window; historical records are not rewritten. Shared public IPs can still undercount.
+
+---
+
+## cPanel: fresh installation
+
+Use a cPanel plan that meets the [requirements above](#requirements), including Apache or LiteSpeed with `.htaccess` support. Running the Deploy package does not require a VPS, Node.js, npm or Composer.
+
+1. **Select PHP.** In cPanel's PHP selector, use PHP 8.2 or newer (8.3+ recommended) and enable the DOM extension for your domain.
+2. **Create the database and user.** Open **MySQL Databases** or **Manage My Databases** in cPanel. Create a database and a database user, then add that user to the database with **ALL PRIVILEGES** for that database. Keep the database name, username and password ready. Use the full names shown by cPanel, including any account prefix. Use the database host supplied by your provider; it is often `localhost`.
+3. **Upload and extract the Deploy ZIP.** Download `VonCMS_v<version>_Deploy.zip` from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases). In **File Manager**, open the domain's document root (usually `public_html`) or your chosen subfolder, then upload and extract the ZIP there. The extracted `index.php`, `.htaccess` and `assets/` directory must sit directly in that installation folder. Enable **Show Hidden Files** if `.htaccess` is not visible. Use an empty folder for a fresh installation; see [Upgrade](UPGRADE.md) for an existing site.
+4. **Open the installer, then copy the Setup Key.** Visit `https://example.com/install`, or `https://example.com/voncms/install` for a `voncms` subfolder. VonCMS generates the key when the installer opens. Return to File Manager and use its text editor to open `data/install_setup.key.php` inside that installation folder. Copy only the **64-character key on the line below the PHP guard**, then paste it into **Installer setup key** in the wizard. Do not paste the filename, PHP guard or entire file contents, and do not edit the file.
+5. **Complete the wizard.** Enter the database credentials from step 2, fill in the site and admin account details, then select **Install Now**. After success, log in at `https://example.com/admin`, or `https://example.com/voncms/admin` for the subfolder example.
+
+For a root installation, the key file is usually `public_html/data/install_setup.key.php`; for the subfolder example, it is `public_html/voncms/data/install_setup.key.php`. Other domain document roots use the same relative `data/install_setup.key.php` path.
+
+The Setup Key confirms access to the hosting files. **VonCMS generates it for you; you do not generate a password hash yourself.** Keep it private. Opening its URL in a browser intentionally refuses access; read it through File Manager instead. VonCMS removes the key after installation succeeds. See [Run Installer](#step-3-run-installer) for copying and retry details.
 
 ---
 
@@ -95,16 +111,16 @@ inspection, but it cannot replace host-root robots configuration.
 2. Installer Wizard starts automatically
 3. Fill in:
 
-| Field          | Example                      |
-| -------------- | ---------------------------- |
-| DB Host        | `localhost`                  |
-| DB Name        | `my_site`                    |
-| DB User        | `root`                       |
-| DB Password    | _(your password)_            |
-| Setup Key      | `data/install_setup.key.php` |
-| Admin Username | `admin`                      |
-| Admin Email    | `admin@site.com`             |
-| Admin Password | `MyP@ss123!`                 |
+| Field          | Example                                                     |
+| -------------- | ----------------------------------------------------------- |
+| DB Host        | `localhost`                                                 |
+| DB Name        | `my_site`                                                   |
+| DB User        | `root`                                                      |
+| DB Password    | _(your password)_                                           |
+| Setup Key      | 64-character value copied from `data/install_setup.key.php` |
+| Admin Username | `admin`                                                     |
+| Admin Email    | `admin@site.com`                                            |
+| Admin Password | `MyP@ss123!`                                                |
 
 > **Password:** 8+ chars, 1 uppercase, 1 number, 1 symbol
 
@@ -180,4 +196,4 @@ Or via FTP/File Manager: right-click the file → Permissions → set to `644`.
 
 ---
 
-_VonCMS v1.28.8 "The BluePrint"_
+_VonCMS v1.28.9 "The BluePrint"_

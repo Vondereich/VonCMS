@@ -146,7 +146,7 @@ process.on('unhandledRejection', (reason) => {
 // rate limiter (optional dependency)
 let rateLimit;
 try {
-  rateLimit = require('express-rate-limit');
+  rateLimit = require('express-rate-limit').rateLimit;
 } catch {
   console.warn(
     'express-rate-limit not installed; falling back to an in-memory limiter for the local theme API.'

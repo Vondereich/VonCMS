@@ -10,7 +10,7 @@ PHP and MySQL run the website. React powers the editing experience and interacti
 
 [Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**Package: v1.28.8 - The BluePrint - 10 December 2026.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+**Package: v1.28.9 - The BluePrint - 12 December 2026.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ## From First Draft To A Working Website
 
@@ -34,13 +34,12 @@ Use the features that fit your site. VonCMS keeps their settings in the dashboar
 
 PHP supplies public metadata and initial page data; React renders the interactive theme after startup. This keeps the PHP hosting model while supporting in-site navigation. It does not require a separate frontend service in production.
 
-## What's New In v1.28.8
+## What's New In v1.28.9
 
-- **Ticker placement restored.** TechPress and Digest show their Home tickers above navigation again, while preserving their settings and the persistent menu/account controls.
-- **More predictable reload scrolling.** Browsers with the Navigation API start initial loads at the top and retain native category/fragment Back/Forward restoration. Older browsers keep the existing route-reset behavior.
-- **Editor compatibility and maintenance.** The scroll fix supports editors with older TypeScript DOM declarations. OpenRouter SDK, Lucide React, React Router, Vite and other dependencies receive compatible updates; compiler/lint pins and the install-script policy are retained.
+- **Cleaner public 404 startup.** Opening or refreshing a post, page or profile URL that PHP has confirmed missing goes straight to the 404. The shared router covers all six bundled themes, preserves configured legacy Admin profile aliases and resolves the current URL during in-site navigation.
+- **Dependency maintenance.** Updates OpenRouter SDK, Lucide React, the local Node API rate-limit library, Node.js type definitions and PostCSS. The development tools use ESLint 10.17.0 and typescript-eslint 8.72.2. Type checking uses TypeScript Native 7.0.2, while linting uses the TypeScript 6.0.2 API.
 
-An up-to-date v1.28.7 installation needs no new Database Repair or schema migration for v1.28.8. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
+An up-to-date v1.28.8 installation needs no new Database Repair or schema migration for v1.28.9. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
 
 The BluePrint line covers v1.28.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 

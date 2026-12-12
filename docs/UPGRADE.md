@@ -2,6 +2,8 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
+**Upgrading to v1.28.9 (12 December 2026):** Removes the brief theme or loader flash when opening or reloading a post, page or profile URL that PHP has confirmed is missing. The shared routing fix covers all bundled themes and keeps configured legacy Admin profile aliases available. This package also improves light-mode profile article title contrast in three themes and refreshes compatible dependencies. PHP limiter policies are unchanged. An up-to-date v1.28.8 installation needs no new Database Repair or schema migration. Apply the complete Deploy package using the instructions below and reload open browser tabs.
+
 **Upgrading to v1.28.8 (10 December 2026):** Restores the original Home ticker position above navigation in TechPress and Digest. On browsers with the Navigation API, initial loads stay at the top while category/fragment Back/Forward restoration remains native; older browsers retain the existing route reset. The patch also includes editor type compatibility and compatible dependency updates. Existing ticker visibility/settings and the v1.28.7 persistent navigation and pending-footer fixes are retained. An up-to-date v1.28.7 installation needs no new Database Repair or schema migration. Apply the complete Deploy package using the update instructions below and reload open browser tabs.
 
 **Upgrading to v1.28.7 (4 December 2026):** Removes the brief global background gradient flash while Prism loads after a hard reload. Prism's own glow effects, grid and colours are preserved. An up-to-date v1.28.6 installation needs no new Database Repair or schema migration.

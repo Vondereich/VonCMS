@@ -566,6 +566,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   user,
   isAuthLoading = false,
   isRoutePending = false,
+  isPostRoutePending = false,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -1115,7 +1116,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
     </div>
   );
 
-  if (isRoutePending) {
+  if (isRoutePending && !isPostRoutePending) {
     return renderLayout(
       <main className="flex-1">
         <PublicRouteLoader />
@@ -1128,7 +1129,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   const targetProfileForSEO = selectedProfile ? targetProfile : null;
   const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
-  if (currentView === 'single-post' && selectedPost) {
+  if ((currentView === 'single-post' && selectedPost) || isPostRoutePending) {
     return renderLayout(
       <>
         {shouldRenderVonSEO && (
@@ -1161,223 +1162,230 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             <main
               className={`flex-1 w-full min-w-0 ${hasSinglePostSidebar ? 'lg:max-w-[calc(100%-370px)]' : 'max-w-4xl mx-auto'}`}
             >
-              <a
-                href={getPublicHomeHref()}
-                onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
-                className="mb-10 font-bold text-sm hover:underline flex items-center gap-2 transition-opacity hover:opacity-70"
-                style={{ color: colors.textSecondary }}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                  />
-                </svg>
-                Back to Home
-              </a>
-
-              <article className="mb-16">
-                <header className="mb-8">
+              {!isRoutePending && selectedPost ? (
+                <>
                   <a
-                    href={getPublicCategoryHref(selectedPost.category)}
-                    onClick={(event) =>
-                      handleCrawlableLinkClick(event, () =>
-                        onCategoryClick?.(selectedPost.category)
-                      )
-                    }
-                    className="inline-block px-3 py-1 mb-6 text-xs font-black uppercase tracking-widest rounded-sm"
-                    style={{ background: colors.primary, color: 'white' }}
+                    href={getPublicHomeHref()}
+                    onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
+                    className="mb-10 font-bold text-sm hover:underline flex items-center gap-2 transition-opacity hover:opacity-70"
+                    style={{ color: colors.textSecondary }}
                   >
-                    {selectedPost.category || 'Lifestyle'}
-                  </a>
-                  <h1
-                    className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-8 leading-tight tracking-tight wrap-anywhere"
-                    style={{ color: colors.text }}
-                  >
-                    {decodeEntities(selectedPost.title)}
-                  </h1>
-
-                  <div
-                    className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
-                    style={{ color: colors.textSecondary, borderColor: colors.border }}
-                  >
-                    <AuthorLink
-                      author={selectedPost}
-                      href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
-                      className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(event) =>
-                        handleCrawlableLinkClick(event, () =>
-                          onViewProfile(getContentAuthorUsername(selectedPost))
-                        )
-                      }
-                    >
-                      <TechPressAvatar
-                        name={selectedPost.author}
-                        email={
-                          allUsers.find(
-                            (u) => u.username === getContentAuthorUsername(selectedPost)
-                          )?.email
-                        }
-                        url={
-                          selectedPost.author_data?.avatar ||
-                          allUsers.find(
-                            (u) => u.username === getContentAuthorUsername(selectedPost)
-                          )?.avatar
-                        }
-                        size="w-12 h-12"
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M10 19l-7-7m0 0l7-7m-7 7h18"
                       />
-                      <div className="flex min-w-0 flex-col">
-                        <span className="font-black text-base" style={{ color: colors.text }}>
-                          {selectedPost.author}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-[10px] uppercase tracking-wider opacity-60">
-                            {formatDateTime(
-                              getPostPublishTimestamp(selectedPost),
-                              settings.timeZone,
-                              settings.dateFormat
-                            )}
-                          </span>
-                          <span className="inline-flex items-center gap-2 text-[10px] opacity-60">
-                            <span aria-hidden="true">•</span>
-                            <span className="uppercase tracking-wider">
-                              {selectedPost.readTime || '5 min read'}
+                    </svg>
+                    Back to Home
+                  </a>
+
+                  <article className="mb-16">
+                    <header className="mb-8">
+                      <a
+                        href={getPublicCategoryHref(selectedPost.category)}
+                        onClick={(event) =>
+                          handleCrawlableLinkClick(event, () =>
+                            onCategoryClick?.(selectedPost.category)
+                          )
+                        }
+                        className="inline-block px-3 py-1 mb-6 text-xs font-black uppercase tracking-widest rounded-sm"
+                        style={{ background: colors.primary, color: 'white' }}
+                      >
+                        {selectedPost.category || 'Lifestyle'}
+                      </a>
+                      <h1
+                        className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-8 leading-tight tracking-tight wrap-anywhere"
+                        style={{ color: colors.text }}
+                      >
+                        {decodeEntities(selectedPost.title)}
+                      </h1>
+
+                      <div
+                        className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
+                        style={{ color: colors.textSecondary, borderColor: colors.border }}
+                      >
+                        <AuthorLink
+                          author={selectedPost}
+                          href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
+                          className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+                          onClick={(event) =>
+                            handleCrawlableLinkClick(event, () =>
+                              onViewProfile(getContentAuthorUsername(selectedPost))
+                            )
+                          }
+                        >
+                          <TechPressAvatar
+                            name={selectedPost.author}
+                            email={
+                              allUsers.find(
+                                (u) => u.username === getContentAuthorUsername(selectedPost)
+                              )?.email
+                            }
+                            url={
+                              selectedPost.author_data?.avatar ||
+                              allUsers.find(
+                                (u) => u.username === getContentAuthorUsername(selectedPost)
+                              )?.avatar
+                            }
+                            size="w-12 h-12"
+                          />
+                          <div className="flex min-w-0 flex-col">
+                            <span className="font-black text-base" style={{ color: colors.text }}>
+                              {selectedPost.author}
                             </span>
-                          </span>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="text-[10px] uppercase tracking-wider opacity-60">
+                                {formatDateTime(
+                                  getPostPublishTimestamp(selectedPost),
+                                  settings.timeZone,
+                                  settings.dateFormat
+                                )}
+                              </span>
+                              <span className="inline-flex items-center gap-2 text-[10px] opacity-60">
+                                <span aria-hidden="true">•</span>
+                                <span className="uppercase tracking-wider">
+                                  {selectedPost.readTime || '5 min read'}
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        </AuthorLink>
+                      </div>
+                    </header>
+
+                    {/* Featured Image - News Portal Style (Now placed BELOW title) */}
+                    {(() => {
+                      if (!selectedPost.image) return null;
+                      const imageFilename =
+                        selectedPost.image.split('/').pop()?.split('?')[0] || '';
+                      const contentHasImage =
+                        selectedPost.content?.includes(selectedPost.image) ||
+                        (imageFilename && selectedPost.content?.includes(imageFilename));
+                      // Fix: Hide featured image if content likely has a video (iframe or video tag)
+                      // This prevents double visuals (thumbnail + video player)
+                      const contentHasVideo = hasEmbeddedVideoMarkup(selectedPost.content);
+
+                      if (contentHasImage || contentHasVideo) return null;
+                      return (
+                        <div
+                          className="w-full h-75 md:h-137.5 overflow-hidden rounded-xl mb-8 shadow-md border"
+                          style={{ borderColor: colors.border }}
+                        >
+                          <img
+                            {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
+                            alt={decodeEntities(selectedPost.title)}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      );
+                    })()}
+
+                    {/* AI Summary Plugin */}
+                    {aiSummaryPos === 'top' && aiSummary}
+
+                    {/* Share Buttons (TOP) */}
+                    {settings.sharePlacement === 'top' && (
+                      <div className="mb-8">
+                        <ShareButtons
+                          url={typeof window !== 'undefined' ? window.location.href : ''}
+                          title={decodeEntities(selectedPost.title)}
+                        />
+                      </div>
+                    )}
+
+                    <ContentRenderer
+                      html={sanitizeHtml(selectedPost.content)}
+                      className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-img:rounded-xl [&_img]:w-full [&_img]:h-auto [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl prose-p:leading-relaxed dark:prose-p:text-neutral-200 dark:prose-headings:text-white dark:prose-strong:text-white dark:prose-li:text-neutral-200"
+                      style={
+                        {
+                          color: colors.text,
+                          '--tw-prose-headings': colors.text,
+                          '--tw-prose-body': colors.text,
+                        } as React.CSSProperties & {
+                          '--tw-prose-headings': string;
+                          '--tw-prose-body': string;
+                        }
+                      }
+                    />
+                    {aiSummaryPos === 'bottom' && aiSummary}
+
+                    {/* Related Posts Plugin */}
+
+                    {/* Share Buttons (BOTTOM) */}
+                    {settings.sharePlacement === 'bottom' && (
+                      <div className="mt-16 pt-8 border-t" style={{ borderColor: colors.border }}>
+                        <ShareButtons
+                          url={typeof window !== 'undefined' ? window.location.href : ''}
+                          title={decodeEntities(selectedPost.title)}
+                        />
+                      </div>
+                    )}
+
+                    {/* Keywords/Tags Section */}
+                    {selectedPost.keywords && (
+                      <div className="mt-12 pt-8 border-t" style={{ borderColor: colors.border }}>
+                        <h4
+                          className="text-xs font-black uppercase tracking-widest mb-4 opacity-50"
+                          style={{ color: colors.textSecondary }}
+                        >
+                          Tags
+                        </h4>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedPost.keywords.split(',').map((keyword: string, idx: number) => (
+                            <span
+                              key={idx}
+                              className="px-4 py-2 text-sm font-bold border rounded-lg cursor-pointer transition-colors hover:bg-gray-500/10"
+                              style={{ borderColor: colors.border, color: colors.text }}
+                            >
+                              #{keyword.trim()}
+                            </span>
+                          ))}
                         </div>
                       </div>
-                    </AuthorLink>
-                  </div>
-                </header>
+                    )}
 
-                {/* Featured Image - News Portal Style (Now placed BELOW title) */}
-                {(() => {
-                  if (!selectedPost.image) return null;
-                  const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
-                  const contentHasImage =
-                    selectedPost.content?.includes(selectedPost.image) ||
-                    (imageFilename && selectedPost.content?.includes(imageFilename));
-                  // Fix: Hide featured image if content likely has a video (iframe or video tag)
-                  // This prevents double visuals (thumbnail + video player)
-                  const contentHasVideo = hasEmbeddedVideoMarkup(selectedPost.content);
+                    {/* Related Posts Plugin */}
+                    {relatedPosts}
+                  </article>
 
-                  if (contentHasImage || contentHasVideo) return null;
-                  return (
+                  {/* Comments Section - Integrated Cleanly */}
+                  <div className="mt-20 pt-12 border-t" style={{ borderColor: colors.border }}>
+                    <h3 className="text-3xl font-black mb-10 tracking-tight">Discussion</h3>
                     <div
-                      className="w-full h-75 md:h-137.5 overflow-hidden rounded-xl mb-8 shadow-md border"
-                      style={{ borderColor: colors.border }}
+                      className="not-prose p-6 md:p-10 rounded-2xl border-2 shadow-xs"
+                      style={{ borderColor: colors.border, background: colors.surface }}
                     >
-                      <img
-                        {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
-                        alt={decodeEntities(selectedPost.title)}
-                        className="w-full h-full object-cover"
+                      <VpComments
+                        comments={comments.filter((c) => c.postId === selectedPost.id)}
+                        user={user}
+                        onAddComment={(content) => onAddComment(selectedPost.id, content)}
+                        onLikeComment={onLikeComment}
+                        onReplyComment={onReplyComment}
+                        onLoadMoreComments={onLoadMoreComments}
+                        hasMoreComments={hasMoreComments}
+                        commentsLoading={commentsLoading}
+                        commentsError={commentsError}
+                        onLogin={onLogin}
+                        settings={settings}
+                        onViewProfile={onViewProfile}
+                        themeColors={{
+                          surface: isDark ? 'rgba(0,0,0,0.2)' : colors.surfaceAlt,
+                          surfaceAlt: isDark ? 'rgba(0,0,0,0.3)' : colors.background,
+                          border: colors.border,
+                          text: colors.text,
+                          textSecondary: colors.textSecondary,
+                          primary: colors.primary,
+                        }}
+                        id="techpress-comments"
                       />
                     </div>
-                  );
-                })()}
-
-                {/* AI Summary Plugin */}
-                {aiSummaryPos === 'top' && aiSummary}
-
-                {/* Share Buttons (TOP) */}
-                {settings.sharePlacement === 'top' && (
-                  <div className="mb-8">
-                    <ShareButtons
-                      url={typeof window !== 'undefined' ? window.location.href : ''}
-                      title={decodeEntities(selectedPost.title)}
-                    />
                   </div>
-                )}
-
-                <ContentRenderer
-                  html={sanitizeHtml(selectedPost.content)}
-                  className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-img:rounded-xl [&_img]:w-full [&_img]:h-auto [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl prose-p:leading-relaxed dark:prose-p:text-neutral-200 dark:prose-headings:text-white dark:prose-strong:text-white dark:prose-li:text-neutral-200"
-                  style={
-                    {
-                      color: colors.text,
-                      '--tw-prose-headings': colors.text,
-                      '--tw-prose-body': colors.text,
-                    } as React.CSSProperties & {
-                      '--tw-prose-headings': string;
-                      '--tw-prose-body': string;
-                    }
-                  }
-                />
-                {aiSummaryPos === 'bottom' && aiSummary}
-
-                {/* Related Posts Plugin */}
-
-                {/* Share Buttons (BOTTOM) */}
-                {settings.sharePlacement === 'bottom' && (
-                  <div className="mt-16 pt-8 border-t" style={{ borderColor: colors.border }}>
-                    <ShareButtons
-                      url={typeof window !== 'undefined' ? window.location.href : ''}
-                      title={decodeEntities(selectedPost.title)}
-                    />
-                  </div>
-                )}
-
-                {/* Keywords/Tags Section */}
-                {selectedPost.keywords && (
-                  <div className="mt-12 pt-8 border-t" style={{ borderColor: colors.border }}>
-                    <h4
-                      className="text-xs font-black uppercase tracking-widest mb-4 opacity-50"
-                      style={{ color: colors.textSecondary }}
-                    >
-                      Tags
-                    </h4>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedPost.keywords.split(',').map((keyword: string, idx: number) => (
-                        <span
-                          key={idx}
-                          className="px-4 py-2 text-sm font-bold border rounded-lg cursor-pointer transition-colors hover:bg-gray-500/10"
-                          style={{ borderColor: colors.border, color: colors.text }}
-                        >
-                          #{keyword.trim()}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Related Posts Plugin */}
-                {relatedPosts}
-              </article>
-
-              {/* Comments Section - Integrated Cleanly */}
-              <div className="mt-20 pt-12 border-t" style={{ borderColor: colors.border }}>
-                <h3 className="text-3xl font-black mb-10 tracking-tight">Discussion</h3>
-                <div
-                  className="not-prose p-6 md:p-10 rounded-2xl border-2 shadow-xs"
-                  style={{ borderColor: colors.border, background: colors.surface }}
-                >
-                  <VpComments
-                    comments={comments.filter((c) => c.postId === selectedPost.id)}
-                    user={user}
-                    onAddComment={(content) => onAddComment(selectedPost.id, content)}
-                    onLikeComment={onLikeComment}
-                    onReplyComment={onReplyComment}
-                    onLoadMoreComments={onLoadMoreComments}
-                    hasMoreComments={hasMoreComments}
-                    commentsLoading={commentsLoading}
-                    commentsError={commentsError}
-                    onLogin={onLogin}
-                    settings={settings}
-                    onViewProfile={onViewProfile}
-                    themeColors={{
-                      surface: isDark ? 'rgba(0,0,0,0.2)' : colors.surfaceAlt,
-                      surfaceAlt: isDark ? 'rgba(0,0,0,0.3)' : colors.background,
-                      border: colors.border,
-                      text: colors.text,
-                      textSecondary: colors.textSecondary,
-                      primary: colors.primary,
-                    }}
-                    id="techpress-comments"
-                  />
-                </div>
-              </div>
+                </>
+              ) : (
+                <PublicRouteLoader />
+              )}
             </main>
 
             {/* Sidebar */}

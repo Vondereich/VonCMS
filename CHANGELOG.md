@@ -2,6 +2,14 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.28.9] - 2026-12-12
+
+- **Profile article hover**: Improves light-mode title contrast on authors' article cards in TechPress, Default and Portfolio.
+- **Article navigation**: Default, TechPress and Digest keep sidebar widgets mounted while the next article loads. Corporate Pro and Portfolio keep their footers mounted during route loading. Newsletter input stays in place, and sidebar ads continue to refresh when the URL changes.
+- **Public 404 startup**: Uses PHP's confirmed not-found result for the matching initial post, page or profile URL, avoiding the brief theme and loader flash before the 404. In-site navigation resolves the current URL, including when returning with Back or changing a query that selects a different route. Configured legacy Admin profile aliases remain available. No database migration is required.
+- **Footer newsletter contrast**: Uses the footer foreground for newsletter copy when no palette is supplied. TechPress newsletter copy stays readable on its dark footer in light and dark mode.
+- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.203 to 1.5.217, Lucide React from 1.89.0 to 1.91.0, express-rate-limit from 8.7.5 to 8.7.6, Node.js type definitions from 26.6.11 to 26.6.12, and PostCSS from 8.5.34 to 8.5.35. Development linting uses ESLint 10.17.0 and typescript-eslint 8.72.2, keeping npm clean installs compatible with the TypeScript Native 7.0.2 toolchain. Local Node API modules use the supported named rate-limit export; configured limits, PHP rate limiting, the TypeScript pins and the install-script policy are unchanged.
+
 ### [v1.28.8] - 2026-12-10
 
 - **Ticker placement regression**: Restores TechPress Latest Ticker and Digest Latest Stories above navigation, matching their pre-1.28.7 order. Existing Home-only visibility, settings, content sources and links are preserved. Navigation/account controls remain mounted during content loads, and the pending-footer space and pre-paint scroll reset remain in place. Other themes retain their existing layouts.
