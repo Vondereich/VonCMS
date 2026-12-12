@@ -10,7 +10,7 @@ PHP and MySQL run the website. React powers the editing experience and interacti
 
 [Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**Package: v1.28.9 - The BluePrint - 11 December 2026.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+**Package: v1.28.9 - The BluePrint - 12 December 2026.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ## From First Draft To A Working Website
 

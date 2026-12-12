@@ -202,6 +202,7 @@ const DefaultLayout: React.FC<
   user,
   isAuthLoading = false,
   isRoutePending = false,
+  isPostRoutePending = false,
   comments,
   settings,
   onAddComment,
@@ -264,6 +265,7 @@ const DefaultLayout: React.FC<
 
   // Derived state for legacy support
   const isProfileRoute = currentView === 'profile';
+  const hasSinglePostSidebar = hasActiveSidebarContent(settings);
 
   const handleSearch = (query: string) => onPublicSearchChange?.(query);
 
@@ -807,7 +809,80 @@ const DefaultLayout: React.FC<
         )}
 
         <main className="grow w-full px-6 lg:px-12 py-8 bg-white dark:bg-neutral-950">
-          {isRoutePending ? (
+          {(currentView === 'single-post' && selectedPost) || isPostRoutePending ? (
+            <div
+              className={`w-full max-w-7xl mx-auto py-12 flex flex-col gap-12 ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}
+            >
+              <div
+                className={`grow min-w-0 ${hasSinglePostSidebar ? 'lg:max-w-[calc(100%-420px)]' : 'w-full max-w-4xl mx-auto'}`}
+              >
+                {!isRoutePending && selectedPost ? (
+                  <SinglePostView
+                    post={selectedPost}
+                    onBack={onBackToHome || goHome}
+                    user={user}
+                    comments={comments.filter((c) => c.postId === selectedPost.id)}
+                    onAddComment={onAddComment}
+                    onLikeComment={onLikeComment}
+                    onReplyComment={onReplyComment}
+                    onLoadMoreComments={onLoadMoreComments}
+                    hasMoreComments={hasMoreComments}
+                    commentsLoading={commentsLoading}
+                    commentsError={commentsError}
+                    onLogin={onLogin}
+                    settings={settings}
+                    onViewProfile={viewProfile}
+                    allUsers={allUsers}
+                    posts={posts}
+                    onPostClick={onPostClick || viewPost}
+                    onCategoryClick={onCategoryClick}
+                    isDarkMode={isDarkMode}
+                  />
+                ) : (
+                  <PublicRouteLoader />
+                )}
+              </div>
+              {hasSinglePostSidebar && (
+                <StickySidebar className="lg:w-100 shrink-0 space-y-8">
+                  {/* Newsletter Widget (Sidebar) */}
+                  {settings.newsletter?.enabled &&
+                    (settings.newsletter?.position === 'sidebar' ||
+                      settings.newsletter?.position === 'both') && (
+                      <VonNewsletter
+                        settings={settings.newsletter}
+                        variant="sidebar"
+                        accentColor={settings.theme.primaryColor || '#0ea5ff'}
+                        themeColors={{
+                          surface: isDarkMode ? '#171717' : '#ffffff',
+                          surfaceAlt: isDarkMode ? '#0a0a0a' : '#f8fafc',
+                          border: isDarkMode ? '#262626' : '#e2e8f0',
+                          text: isDarkMode ? '#fafafa' : '#0f172a',
+                          textSecondary: isDarkMode ? '#a3a3a3' : '#64748b',
+                        }}
+                      />
+                    )}
+
+                  {settings.sidebarLayout
+                    .filter((widget) => widget.isVisible !== false)
+                    .map((widget) => (
+                      <VpSidebarWidget
+                        key={widget.id}
+                        widget={widget}
+                        settings={settings}
+                        posts={posts}
+                        onPostClick={onPostClick || viewPost}
+                        onCategoryClick={onCategoryClick}
+                        currentPostId={selectedPost?.id}
+                        themeColors={{
+                          surface: isDarkMode ? '#121212' : '#ffffff',
+                          border: isDarkMode ? '#1a1a1a' : '#f1f5f9',
+                        }}
+                      />
+                    ))}
+                </StickySidebar>
+              )}
+            </div>
+          ) : isRoutePending ? (
             <PublicRouteLoader />
           ) : currentView === 'home' || currentView === 'category' ? (
             <HomeView
@@ -842,28 +917,6 @@ const DefaultLayout: React.FC<
                 className="prose prose-lg md:prose-xl dark:prose-invert max-w-none"
               />
             </div>
-          ) : currentView === 'single-post' && selectedPost ? (
-            <SinglePostView
-              post={selectedPost}
-              onBack={onBackToHome || goHome}
-              user={user}
-              comments={comments.filter((c) => c.postId === selectedPost.id)}
-              onAddComment={onAddComment}
-              onLikeComment={onLikeComment}
-              onReplyComment={onReplyComment}
-              onLoadMoreComments={onLoadMoreComments}
-              hasMoreComments={hasMoreComments}
-              commentsLoading={commentsLoading}
-              commentsError={commentsError}
-              onLogin={onLogin}
-              settings={settings}
-              onViewProfile={viewProfile}
-              allUsers={allUsers}
-              posts={posts}
-              onPostClick={onPostClick || viewPost}
-              onCategoryClick={onCategoryClick}
-              isDarkMode={isDarkMode}
-            />
           ) : isProfileRoute ? (
             targetProfile ? (
               <UserProfile
@@ -1456,238 +1509,190 @@ const SinglePostView: React.FC<{
   const authorEmail = allUsers.find((u) => u.username === authorUsername)?.email;
   const authorAvatar =
     post.author_data?.avatar || allUsers.find((u) => u.username === authorUsername)?.avatar;
-  const hasSinglePostSidebar = hasActiveSidebarContent(settings);
-
   return (
-    <div
-      className={`w-full max-w-7xl mx-auto py-12 animate-fade-in flex flex-col gap-12 ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}
-    >
-      <article
-        className={`grow min-w-0 ${hasSinglePostSidebar ? 'lg:max-w-[calc(100%-420px)]' : 'w-full max-w-4xl mx-auto'}`}
+    <article className="animate-fade-in">
+      <a
+        href={getPublicHomeHref()}
+        onClick={(event) => handleCrawlableLinkClick(event, onBack)}
+        className="flex items-center gap-3 text-neutral-400 hover:text-neutral-900 dark:hover:text-white mb-12 transition-colors group font-medium"
       >
-        <a
-          href={getPublicHomeHref()}
-          onClick={(event) => handleCrawlableLinkClick(event, onBack)}
-          className="flex items-center gap-3 text-neutral-400 hover:text-neutral-900 dark:hover:text-white mb-12 transition-colors group font-medium"
-        >
-          <div className="p-2 rounded-full bg-neutral-100 dark:bg-neutral-800 group-hover:bg-neutral-200 dark:group-hover:bg-neutral-700 transition-colors">
-            <ArrowLeft size={18} className="group-hover:-translate-x-1 transition-transform" />
-          </div>
-          Back
-        </a>
+        <div className="p-2 rounded-full bg-neutral-100 dark:bg-neutral-800 group-hover:bg-neutral-200 dark:group-hover:bg-neutral-700 transition-colors">
+          <ArrowLeft size={18} className="group-hover:-translate-x-1 transition-transform" />
+        </div>
+        Back
+      </a>
 
-        <header className="mb-12 text-center lg:text-left">
-          <div className="flex items-center justify-center lg:justify-start gap-4 text-sm font-bold mb-8 uppercase tracking-widest">
-            <a
-              href={getPublicCategoryHref(post.category)}
-              className="px-4 py-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full text-primary-600 dark:text-primary-400 cursor-pointer hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-colors"
+      <header className="mb-12 text-center lg:text-left">
+        <div className="flex items-center justify-center lg:justify-start gap-4 text-sm font-bold mb-8 uppercase tracking-widest">
+          <a
+            href={getPublicCategoryHref(post.category)}
+            className="px-4 py-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full text-primary-600 dark:text-primary-400 cursor-pointer hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-colors"
+            onClick={(event) =>
+              handleCrawlableLinkClick(event, () => onCategoryClick?.(post.category))
+            }
+          >
+            {post.category}
+          </a>
+          <span className="text-neutral-300">•</span>
+          <span>{post.readTime || '5 min read'}</span>
+        </div>
+        <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-neutral-900 dark:text-white mb-10 leading-[1.15] wrap-anywhere">
+          {decodeEntities(post.title)}
+        </h1>
+        <div className="flex flex-col sm:flex-row items:center justify-center lg:justify-start gap-6 pt-8 border-t border-neutral-100 dark:border-neutral-800">
+          <div className="flex items-center gap-4">
+            <AuthorLink
+              author={post}
+              href={getPublicProfileHref(authorUsername)}
               onClick={(event) =>
-                handleCrawlableLinkClick(event, () => onCategoryClick?.(post.category))
+                handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
               }
+              aria-label={`View ${post.author}'s profile`}
             >
-              {post.category}
-            </a>
-            <span className="text-neutral-300">•</span>
-            <span>{post.readTime || '5 min read'}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-neutral-900 dark:text-white mb-10 leading-[1.15] wrap-anywhere">
-            {decodeEntities(post.title)}
-          </h1>
-          <div className="flex flex-col sm:flex-row items:center justify-center lg:justify-start gap-6 pt-8 border-t border-neutral-100 dark:border-neutral-800">
-            <div className="flex items-center gap-4">
+              <UserAvatar
+                name={post.author}
+                url={authorAvatar}
+                email={authorEmail}
+                size="w-12 h-12"
+                className="cursor-pointer hover:opacity-80 shadow-md border-2 border-white dark:border-neutral-800"
+              />
+            </AuthorLink>
+            <div className="text-left">
               <AuthorLink
                 author={post}
                 href={getPublicProfileHref(authorUsername)}
+                className="font-bold text-neutral-900 dark:text-white cursor-pointer hover:text-primary-600 transition-colors"
                 onClick={(event) =>
                   handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
                 }
-                aria-label={`View ${post.author}'s profile`}
               >
-                <UserAvatar
-                  name={post.author}
-                  url={authorAvatar}
-                  email={authorEmail}
-                  size="w-12 h-12"
-                  className="cursor-pointer hover:opacity-80 shadow-md border-2 border-white dark:border-neutral-800"
-                />
+                {post.author}
               </AuthorLink>
-              <div className="text-left">
-                <AuthorLink
-                  author={post}
-                  href={getPublicProfileHref(authorUsername)}
-                  className="font-bold text-neutral-900 dark:text-white cursor-pointer hover:text-primary-600 transition-colors"
-                  onClick={(event) =>
-                    handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
-                  }
-                >
-                  {post.author}
-                </AuthorLink>
-                <p className="text-xs text-neutral-500 uppercase tracking-wide">Main Author</p>
-              </div>
-            </div>
-            <div className="hidden sm:block h-10 w-px bg-neutral-200 dark:bg-neutral-800"></div>
-            <div className="text-left">
-              <p className="font-bold text-neutral-900 dark:text-white">
-                {formatDateTime(
-                  getPostPublishTimestamp(post),
-                  settings.timeZone,
-                  settings.dateFormat
-                )}
-              </p>
-              <p className="text-xs text-neutral-500 uppercase tracking-wide">Post Date</p>
+              <p className="text-xs text-neutral-500 uppercase tracking-wide">Main Author</p>
             </div>
           </div>
-        </header>
-
-        {/* Share buttons (top) — rendered if admin selected top placement */}
-        {settings.sharePlacement === 'top' && (
-          <div className="mb-8">
-            <ShareButtons
-              url={typeof window !== 'undefined' ? window.location.href : ''}
-              title={decodeEntities(post.title)}
-            />
+          <div className="hidden sm:block h-10 w-px bg-neutral-200 dark:bg-neutral-800"></div>
+          <div className="text-left">
+            <p className="font-bold text-neutral-900 dark:text-white">
+              {formatDateTime(
+                getPostPublishTimestamp(post),
+                settings.timeZone,
+                settings.dateFormat
+              )}
+            </p>
+            <p className="text-xs text-neutral-500 uppercase tracking-wide">Post Date</p>
           </div>
-        )}
+        </div>
+      </header>
 
-        {/* Smart Featured Image: Only show if NOT in content */}
-        {(() => {
-          if (!post.image) return null;
-          // Check if content contains video embeds at the start
-          if (hasEmbeddedVideoMarkup(post.content)) return null;
-
-          // Extract filename to check for matches (e.g. "image.jpg")
-          const imageFilename = post.image.split('/').pop()?.split('?')[0] || '';
-
-          // Check if exact URL or filename exists in content
-          const contentHasImage =
-            post.content?.includes(post.image) ||
-            (imageFilename && post.content?.includes(imageFilename));
-
-          if (contentHasImage) return null;
-
-          return (
-            <div className="w-full mb-10 rounded-2xl overflow-hidden shadow-lg">
-              <img
-                {...getResponsiveImageAttributes(post, 'articleHero')}
-                alt={decodeEntities(post.title)}
-                className="w-full h-auto max-h-150 object-cover"
-              />
-            </div>
-          );
-        })()}
-
-        {/* AI Summary Plugin */}
-        {aiSummaryPos === 'top' && aiSummary}
-
-        <ContentRenderer
-          html={sanitizeHtml(post.content)}
-          className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-headings:font-bold prose-headings:text-neutral-900 dark:prose-headings:text-white prose-p:text-neutral-600 dark:prose-p:text-neutral-200 prose-p:leading-loose prose-p:font-light prose-img:rounded-2xl prose-img:shadow-lg"
-          style={
-            {
-              '--tw-prose-links': 'var(--color-primary)',
-            } as React.CSSProperties & { '--tw-prose-links': string }
-          }
-        />
-        {aiSummaryPos === 'bottom' && aiSummary}
-
-        {/* Share buttons (bottom) — rendered if placement is not 'none' */}
-        {settings.sharePlacement !== 'none' && settings.sharePlacement !== 'top' && (
-          <div className="mt-12 pt-8 border-t border-neutral-100 dark:border-neutral-800">
-            <ShareButtons
-              url={typeof window !== 'undefined' ? window.location.href : ''}
-              title={decodeEntities(post.title)}
-            />
-          </div>
-        )}
-
-        {/* Keywords/Tags Section */}
-        {post.keywords && (
-          <div className="mt-12 pt-8 border-t border-neutral-100 dark:border-neutral-800">
-            <h4 className="text-sm font-bold uppercase tracking-widest text-neutral-500 dark:text-neutral-400 mb-4">
-              Tags
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {post.keywords.split(',').map((keyword, idx) => (
-                <span
-                  key={idx}
-                  className="px-4 py-2 text-sm font-medium rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-primary-100 dark:hover:bg-primary-900/30 hover:text-primary-700 dark:hover:text-primary-400 transition-colors cursor-pointer"
-                >
-                  {keyword.trim()}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Related Posts Plugin */}
-        {relatedPosts}
-
-        {/* USING NEW VpComments COMPONENT */}
-        <VpComments
-          comments={comments.filter((c) => String(c.postId) === String(post.id))}
-          user={user}
-          onAddComment={(content) => onAddComment(post.id, content)}
-          onLikeComment={onLikeComment}
-          onReplyComment={onReplyComment}
-          onLoadMoreComments={onLoadMoreComments}
-          hasMoreComments={hasMoreComments}
-          commentsLoading={commentsLoading}
-          commentsError={commentsError}
-          onLogin={onLogin}
-          settings={settings}
-          onViewProfile={onViewProfile}
-          id="default-comments"
-          themeColors={{
-            primary: settings.theme.primaryColor || '#0ea5ff',
-            surface: isDarkMode ? '#171717' : '#ffffff',
-            surfaceAlt: isDarkMode ? '#0a0a0a' : '#f8fafc',
-            border: isDarkMode ? '#262626' : '#e2e8f0',
-            text: isDarkMode ? '#fafafa' : '#0f172a',
-            textSecondary: isDarkMode ? '#a3a3a3' : '#64748b',
-          }}
-        />
-      </article>
-
-      {hasSinglePostSidebar && (
-        <StickySidebar className="lg:w-100 shrink-0 space-y-8">
-          {/* Newsletter Widget (Sidebar) */}
-          {settings.newsletter?.enabled &&
-            (settings.newsletter?.position === 'sidebar' ||
-              settings.newsletter?.position === 'both') && (
-              <VonNewsletter
-                settings={settings.newsletter}
-                variant="sidebar"
-                accentColor={settings.theme.primaryColor || '#0ea5ff'}
-                themeColors={{
-                  surface: isDarkMode ? '#171717' : '#ffffff',
-                  surfaceAlt: isDarkMode ? '#0a0a0a' : '#f8fafc',
-                  border: isDarkMode ? '#262626' : '#e2e8f0',
-                  text: isDarkMode ? '#fafafa' : '#0f172a',
-                  textSecondary: isDarkMode ? '#a3a3a3' : '#64748b',
-                }}
-              />
-            )}
-
-          {settings.sidebarLayout
-            .filter((widget) => widget.isVisible !== false)
-            .map((widget) => (
-              <VpSidebarWidget
-                key={widget.id}
-                widget={widget}
-                settings={settings}
-                posts={posts}
-                onPostClick={onPostClick}
-                onCategoryClick={onCategoryClick}
-                currentPostId={post.id}
-                themeColors={{
-                  surface: isDarkMode ? '#121212' : '#ffffff',
-                  border: isDarkMode ? '#1a1a1a' : '#f1f5f9',
-                }}
-              />
-            ))}
-        </StickySidebar>
+      {/* Share buttons (top) — rendered if admin selected top placement */}
+      {settings.sharePlacement === 'top' && (
+        <div className="mb-8">
+          <ShareButtons
+            url={typeof window !== 'undefined' ? window.location.href : ''}
+            title={decodeEntities(post.title)}
+          />
+        </div>
       )}
-    </div>
+
+      {/* Smart Featured Image: Only show if NOT in content */}
+      {(() => {
+        if (!post.image) return null;
+        // Check if content contains video embeds at the start
+        if (hasEmbeddedVideoMarkup(post.content)) return null;
+
+        // Extract filename to check for matches (e.g. "image.jpg")
+        const imageFilename = post.image.split('/').pop()?.split('?')[0] || '';
+
+        // Check if exact URL or filename exists in content
+        const contentHasImage =
+          post.content?.includes(post.image) ||
+          (imageFilename && post.content?.includes(imageFilename));
+
+        if (contentHasImage) return null;
+
+        return (
+          <div className="w-full mb-10 rounded-2xl overflow-hidden shadow-lg">
+            <img
+              {...getResponsiveImageAttributes(post, 'articleHero')}
+              alt={decodeEntities(post.title)}
+              className="w-full h-auto max-h-150 object-cover"
+            />
+          </div>
+        );
+      })()}
+
+      {/* AI Summary Plugin */}
+      {aiSummaryPos === 'top' && aiSummary}
+
+      <ContentRenderer
+        html={sanitizeHtml(post.content)}
+        className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-headings:font-bold prose-headings:text-neutral-900 dark:prose-headings:text-white prose-p:text-neutral-600 dark:prose-p:text-neutral-200 prose-p:leading-loose prose-p:font-light prose-img:rounded-2xl prose-img:shadow-lg"
+        style={
+          {
+            '--tw-prose-links': 'var(--color-primary)',
+          } as React.CSSProperties & { '--tw-prose-links': string }
+        }
+      />
+      {aiSummaryPos === 'bottom' && aiSummary}
+
+      {/* Share buttons (bottom) — rendered if placement is not 'none' */}
+      {settings.sharePlacement !== 'none' && settings.sharePlacement !== 'top' && (
+        <div className="mt-12 pt-8 border-t border-neutral-100 dark:border-neutral-800">
+          <ShareButtons
+            url={typeof window !== 'undefined' ? window.location.href : ''}
+            title={decodeEntities(post.title)}
+          />
+        </div>
+      )}
+
+      {/* Keywords/Tags Section */}
+      {post.keywords && (
+        <div className="mt-12 pt-8 border-t border-neutral-100 dark:border-neutral-800">
+          <h4 className="text-sm font-bold uppercase tracking-widest text-neutral-500 dark:text-neutral-400 mb-4">
+            Tags
+          </h4>
+          <div className="flex flex-wrap gap-2">
+            {post.keywords.split(',').map((keyword, idx) => (
+              <span
+                key={idx}
+                className="px-4 py-2 text-sm font-medium rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-primary-100 dark:hover:bg-primary-900/30 hover:text-primary-700 dark:hover:text-primary-400 transition-colors cursor-pointer"
+              >
+                {keyword.trim()}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Related Posts Plugin */}
+      {relatedPosts}
+
+      {/* USING NEW VpComments COMPONENT */}
+      <VpComments
+        comments={comments.filter((c) => String(c.postId) === String(post.id))}
+        user={user}
+        onAddComment={(content) => onAddComment(post.id, content)}
+        onLikeComment={onLikeComment}
+        onReplyComment={onReplyComment}
+        onLoadMoreComments={onLoadMoreComments}
+        hasMoreComments={hasMoreComments}
+        commentsLoading={commentsLoading}
+        commentsError={commentsError}
+        onLogin={onLogin}
+        settings={settings}
+        onViewProfile={onViewProfile}
+        id="default-comments"
+        themeColors={{
+          primary: settings.theme.primaryColor || '#0ea5ff',
+          surface: isDarkMode ? '#171717' : '#ffffff',
+          surfaceAlt: isDarkMode ? '#0a0a0a' : '#f8fafc',
+          border: isDarkMode ? '#262626' : '#e2e8f0',
+          text: isDarkMode ? '#fafafa' : '#0f172a',
+          textSecondary: isDarkMode ? '#a3a3a3' : '#64748b',
+        }}
+      />
+    </article>
   );
 };
 

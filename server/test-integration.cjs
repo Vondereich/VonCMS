@@ -8331,7 +8331,8 @@ assertIncludes(
     'usePublicProfile',
     'const { targetProfile, isLoading: isLoadingProfile } = usePublicProfile(',
     "if (currentView === 'profile' && selectedProfile) {",
-    'if (isLoadingProfile || !targetProfile) {',
+    'if (isLoadingProfile) {',
+    'if (!targetProfile) return <main className="flex-1 min-h-dvh" />;',
     'selectedProfile={targetProfile}',
   ],
   'Portfolio Public Profile Contract: Portfolio uses the shared public-profile resolver instead of synthesizing fake profile rows.',
@@ -13737,7 +13738,7 @@ if (
   publicSidebarWidgetContent.includes('currentPostId,') &&
   publicSidebarWidgetContent.includes('String(post.id) === String(currentPostId)') &&
   publicSidebarWidgetContent.includes("aria-current={isCurrentPost ? 'page' : undefined}") &&
-  read('src/themes/default/Layout.tsx').includes('currentPostId={post.id}') &&
+  read('src/themes/default/Layout.tsx').includes('currentPostId={selectedPost?.id}') &&
   read('src/themes/techpress/Layout.tsx').includes('currentPostId={selectedPost?.id}') &&
   read('src/themes/digest/Layout.tsx').includes('currentPostId={selectedPost?.id}')
 ) {
@@ -17276,7 +17277,7 @@ const techPressFooterContent = read('src/themes/techpress/TechPressFooter.tsx').
   /<footer[\s\S]*?<\/footer>/
 )?.[0];
 const corporateProFooterContent = read('src/themes/corporate-pro/Layout.tsx').match(
-  /const Footer = \(\) => \{[\s\S]*?^\s+\};/m
+  /<footer[\s\S]*?<\/footer>/
 )?.[0];
 if (
   defaultThemeFooterContent &&

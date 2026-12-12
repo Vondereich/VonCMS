@@ -41,6 +41,7 @@ interface PublicSiteProps {
   toggleDarkMode: () => void;
   // New Props for Controlled Navigation
   isRoutePending?: boolean;
+  isPostRoutePending?: boolean;
   routeEffectsKey?: string;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;

@@ -154,6 +154,7 @@ const getColors = (isDark: boolean, accent: string) => ({
 
   // Accent (creative gradient base)
   accent: accent,
+  profileTitleHover: isDark ? accent : `color-mix(in srgb, ${accent} 40%, #1a1a1a)`,
   accentLight: isDark ? `${accent}40` : `${accent}20`,
 
   // Gradients (creative!)
@@ -558,6 +559,7 @@ const ProjectCard = ({
   index,
   onClick,
   imageMode = 'gridThreeMd',
+  titleHoverColor = colors.accent,
 }: {
   project: Post;
   colors: PortfolioColors;
@@ -567,6 +569,7 @@ const ProjectCard = ({
   index: number;
   onClick: (id: string) => void;
   imageMode?: Parameters<typeof getResponsiveImageAttributes>[1];
+  titleHoverColor?: string;
 }) => {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -648,7 +651,7 @@ const ProjectCard = ({
       <div className="p-6">
         <h3
           className="text-lg font-semibold mb-2 line-clamp-2 transition-colors duration-300"
-          style={{ color: isHovered ? colors.accent : colors.text }}
+          style={{ color: isHovered ? titleHoverColor : colors.text }}
         >
           <a
             href={getPermalink(project, siteSettings)}
@@ -2006,6 +2009,7 @@ const PortfolioProfile = ({
                       index={index}
                       onClick={onPostClick}
                       imageMode="gridThreeMd"
+                      titleHoverColor={colors.profileTitleHover}
                     />
                   ))}
                 </div>
@@ -2257,7 +2261,6 @@ const PortfolioLayout = ({
                   onPostClick={onPostClick}
                 />
               </div>
-              <PortfolioFooter colors={colors} settings={siteSettings} />
             </>
           );
         }
@@ -2282,15 +2285,19 @@ const PortfolioLayout = ({
               <div className="flex-1">
                 <SinglePage page={selectedPage} colors={colors} onBack={onBackToHome} />
               </div>
-              <PortfolioFooter colors={colors} settings={siteSettings} />
             </>
           );
         }
 
         if (currentView === 'profile' && selectedProfile) {
-          if (isLoadingProfile || !targetProfile) {
-            return null;
+          if (isLoadingProfile) {
+            return (
+              <main className="flex-1 pt-24">
+                <PublicRouteLoader />
+              </main>
+            );
           }
+          if (!targetProfile) return <main className="flex-1 min-h-dvh" />;
 
           return (
             <>
@@ -2317,8 +2324,6 @@ const PortfolioLayout = ({
                 onBack={handleGoHome}
                 onUpdateUser={onUpdateUser}
               />
-
-              <PortfolioFooter colors={colors} settings={siteSettings} />
             </>
           );
         }
@@ -2369,11 +2374,11 @@ const PortfolioLayout = ({
                 onCategoryClick={onCategoryClick}
               />
             </div>
-
-            <PortfolioFooter colors={colors} settings={siteSettings} />
           </>
         );
       })()}
+
+      <PortfolioFooter colors={colors} settings={siteSettings} />
 
       {/* Custom CSS animations */}
       <style>{`

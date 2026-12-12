@@ -109,14 +109,11 @@ const VonNewsletter: React.FC<VonNewsletterProps> = ({
               <Mail size={24} className="text-white" />
             </div>
             <div>
-              <h3
-                className={`text-lg font-bold ${themeColors ? '' : 'text-zinc-800 dark:text-white'}`}
-                style={{ color: themeColors?.text }}
-              >
+              <h3 className="text-lg font-bold" style={{ color: themeColors?.text }}>
                 {settings.title}
               </h3>
               <p
-                className={`text-sm ${themeColors ? '' : 'text-zinc-500 dark:text-zinc-400'}`}
+                className={`text-sm${themeColors?.textSecondary ? '' : ' opacity-80'}`}
                 style={{ color: themeColors?.textSecondary }}
               >
                 {settings.description}

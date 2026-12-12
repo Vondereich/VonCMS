@@ -883,135 +883,133 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
       </div>
     ) : null;
 
-  const Footer = () => {
-    const rssPath = `${getBasePathPrefix()}/rss`;
-    return (
-      <footer className="bg-white dark:bg-neutral-950 border-t border-slate-200 dark:border-neutral-800 pt-16 pb-8">
-        <div className="max-w-7xl mx-auto px-5">
-          {/* Newsletter Integration */}
-          {settings.newsletter?.enabled &&
-            (settings.newsletter?.position === 'footer' ||
-              settings.newsletter?.position === 'both') && (
-              <div className="mb-16">
-                <VonNewsletter
-                  settings={settings.newsletter}
-                  variant="footer"
-                  accentColor={settings.theme.primaryColor || '#2563eb'}
-                  themeColors={{
-                    surface: isDarkMode ? '#1a1a1a' : '#f8fafc',
-                    surfaceAlt: isDarkMode ? '#121212' : '#ffffff',
-                    border: isDarkMode ? '#2a2a2a' : '#e2e8f0',
-                    text: isDarkMode ? '#E5E7EB' : '#0f172a',
-                    textSecondary: isDarkMode ? '#9CA3AF' : '#475569',
-                  }}
-                />
-              </div>
-            )}
+  const rssPath = `${getBasePathPrefix()}/rss`;
+  const footer = (
+    <footer className="bg-white dark:bg-neutral-950 border-t border-slate-200 dark:border-neutral-800 pt-16 pb-8">
+      <div className="max-w-7xl mx-auto px-5">
+        {/* Newsletter Integration */}
+        {settings.newsletter?.enabled &&
+          (settings.newsletter?.position === 'footer' ||
+            settings.newsletter?.position === 'both') && (
+            <div className="mb-16">
+              <VonNewsletter
+                settings={settings.newsletter}
+                variant="footer"
+                accentColor={settings.theme.primaryColor || '#2563eb'}
+                themeColors={{
+                  surface: isDarkMode ? '#1a1a1a' : '#f8fafc',
+                  surfaceAlt: isDarkMode ? '#121212' : '#ffffff',
+                  border: isDarkMode ? '#2a2a2a' : '#e2e8f0',
+                  text: isDarkMode ? '#E5E7EB' : '#0f172a',
+                  textSecondary: isDarkMode ? '#9CA3AF' : '#475569',
+                }}
+              />
+            </div>
+          )}
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
-            <div className="col-span-1 md:col-span-1">
-              <div className="mb-6">
-                <span className="text-xl font-bold text-slate-900 dark:text-white">
-                  {settings.siteName}
-                </span>
-              </div>
-              {settings.theme?.corporatePro?.footerAbout && (
-                <p className="text-slate-500 dark:text-neutral-400 mb-6">
-                  {settings.theme.corporatePro.footerAbout}
-                </p>
-              )}
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
+          <div className="col-span-1 md:col-span-1">
+            <div className="mb-6">
+              <span className="text-xl font-bold text-slate-900 dark:text-white">
+                {settings.siteName}
+              </span>
             </div>
-            <div>
-              <h4 className="font-bold text-slate-900 dark:text-white mb-6">Quick Links</h4>
-              <ul className="space-y-4">
-                {settings.navigation?.map((item) => (
-                  <li key={item.id}>
-                    <PublicNavigationLink
-                      nav={item}
-                      settings={settings}
-                      posts={posts}
-                      pages={pages}
-                      onNavigate={() => handleNavigationItem(item.url)}
-                      className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)"
-                    >
-                      {item.label}
-                    </PublicNavigationLink>
-                  </li>
-                ))}
-                {(!settings.navigation || settings.navigation.length === 0) && (
-                  <li>
-                    <a
-                      href={getPublicHomeHref()}
-                      onClick={(event) => handleCrawlableLinkClick(event, onBackToHome)}
-                      className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)"
-                    >
-                      Home
-                    </a>
-                  </li>
-                )}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900 dark:text-white mb-6">Resources</h4>
-              <ul className="space-y-4">
-                <li>
-                  <span className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)">
-                    Documentation
-                  </span>
-                </li>
-                <li>
-                  <span className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)">
-                    Support
-                  </span>
-                </li>
-              </ul>
-            </div>
-            <div className="min-w-0">
-              <h4 className="font-bold text-slate-900 dark:text-white mb-6">Contact</h4>
-              <ul className="space-y-4">
-                <li className="flex items-start gap-3 text-slate-600 dark:text-neutral-400">
-                  <Mail size={18} className="shrink-0 text-(--corporate-link)" />
-                  <span className="min-w-0 wrap-break-word">
-                    {settings.theme?.corporatePro?.contactEmail || 'info@corporatepro.com'}
-                  </span>
-                </li>
-                <li className="flex items-center gap-3 text-slate-600 dark:text-neutral-400">
-                  <Phone size={18} className="text-(--corporate-link)" />
-                  {settings.theme?.corporatePro?.contactPhone || '+1 (555) 123-4567'}
-                </li>
-                <li className="flex items-center gap-3 text-slate-600 dark:text-neutral-400">
-                  <MapPin size={18} className="text-(--corporate-link)" />
-                  {settings.theme?.corporatePro?.contactAddress || 'Business District, City'}
-                </li>
-              </ul>
-            </div>
+            {settings.theme?.corporatePro?.footerAbout && (
+              <p className="text-slate-500 dark:text-neutral-400 mb-6">
+                {settings.theme.corporatePro.footerAbout}
+              </p>
+            )}
           </div>
-          <div className="border-t border-slate-100 dark:border-neutral-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-            <p className="text-slate-500 dark:text-neutral-500 text-sm">
-              &copy; {new Date().getFullYear()} {settings.siteName}. Powered by VonCMS. All rights
-              reserved.
-            </p>
-            <div className="flex gap-6 items-center">
-              <a
-                href={rssPath}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300 flex items-center gap-1.5"
-                title="RSS Feed"
-              >
-                <Rss size={14} />
-                <span className="text-sm">RSS</span>
-              </a>
-              <span className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300">
-                Privacy Policy
-              </span>
-              <span className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300">
-                Terms of Service
-              </span>
-            </div>
+          <div>
+            <h4 className="font-bold text-slate-900 dark:text-white mb-6">Quick Links</h4>
+            <ul className="space-y-4">
+              {settings.navigation?.map((item) => (
+                <li key={item.id}>
+                  <PublicNavigationLink
+                    nav={item}
+                    settings={settings}
+                    posts={posts}
+                    pages={pages}
+                    onNavigate={() => handleNavigationItem(item.url)}
+                    className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)"
+                  >
+                    {item.label}
+                  </PublicNavigationLink>
+                </li>
+              ))}
+              {(!settings.navigation || settings.navigation.length === 0) && (
+                <li>
+                  <a
+                    href={getPublicHomeHref()}
+                    onClick={(event) => handleCrawlableLinkClick(event, onBackToHome)}
+                    className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)"
+                  >
+                    Home
+                  </a>
+                </li>
+              )}
+            </ul>
+          </div>
+          <div>
+            <h4 className="font-bold text-slate-900 dark:text-white mb-6">Resources</h4>
+            <ul className="space-y-4">
+              <li>
+                <span className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)">
+                  Documentation
+                </span>
+              </li>
+              <li>
+                <span className="text-slate-600 dark:text-neutral-400 hover:text-(--corporate-link) dark:hover:text-(--corporate-accent-light)">
+                  Support
+                </span>
+              </li>
+            </ul>
+          </div>
+          <div className="min-w-0">
+            <h4 className="font-bold text-slate-900 dark:text-white mb-6">Contact</h4>
+            <ul className="space-y-4">
+              <li className="flex items-start gap-3 text-slate-600 dark:text-neutral-400">
+                <Mail size={18} className="shrink-0 text-(--corporate-link)" />
+                <span className="min-w-0 wrap-break-word">
+                  {settings.theme?.corporatePro?.contactEmail || 'info@corporatepro.com'}
+                </span>
+              </li>
+              <li className="flex items-center gap-3 text-slate-600 dark:text-neutral-400">
+                <Phone size={18} className="text-(--corporate-link)" />
+                {settings.theme?.corporatePro?.contactPhone || '+1 (555) 123-4567'}
+              </li>
+              <li className="flex items-center gap-3 text-slate-600 dark:text-neutral-400">
+                <MapPin size={18} className="text-(--corporate-link)" />
+                {settings.theme?.corporatePro?.contactAddress || 'Business District, City'}
+              </li>
+            </ul>
           </div>
         </div>
-      </footer>
-    );
-  };
+        <div className="border-t border-slate-100 dark:border-neutral-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
+          <p className="text-slate-500 dark:text-neutral-500 text-sm">
+            &copy; {new Date().getFullYear()} {settings.siteName}. Powered by VonCMS. All rights
+            reserved.
+          </p>
+          <div className="flex gap-6 items-center">
+            <a
+              href={rssPath}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300 flex items-center gap-1.5"
+              title="RSS Feed"
+            >
+              <Rss size={14} />
+              <span className="text-sm">RSS</span>
+            </a>
+            <span className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300">
+              Privacy Policy
+            </span>
+            <span className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300">
+              Terms of Service
+            </span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
 
   // --- Main Render Logic ---
   const accent = settings.theme.primaryColor || '#2563eb';
@@ -1173,7 +1171,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                     />
                   </div>
                 </main>
-                <Footer />
               </>
             );
           }
@@ -1200,7 +1197,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                     <ContentRenderer html={selectedPage.content} />
                   </div>
                 </main>
-                <Footer />
               </>
             );
           }
@@ -1225,7 +1221,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   onUpdateUser={onUpdateUser}
                   onPostClick={onPostClick}
                 />
-                <Footer />
               </>
             );
           }
@@ -1280,10 +1275,10 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   }
                 })}
               </main>
-              <Footer />
             </>
           );
         })()}
+        {footer}
       </div>
     </div>
   );

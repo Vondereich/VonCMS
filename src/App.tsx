@@ -38,7 +38,8 @@ import { isPostWriter } from './utils/contentCapabilities';
 import { isSystemPluginActive } from './utils/pluginRuntime';
 
 const SESSION_VISIBILITY_CHECK_COOLDOWN = 60 * 1000;
-const INITIAL_DOCUMENT_PATHNAME = typeof window !== 'undefined' ? window.location.pathname : '';
+const INITIAL_DOCUMENT_URL =
+  typeof window !== 'undefined' ? window.location.pathname + window.location.search : '';
 
 const canUseInjectedPublicSettings = (): boolean => {
   if (typeof window === 'undefined' || window.__INITIAL_SETTINGS_READY__ !== true) {
@@ -190,6 +191,7 @@ type PublicSiteWrapperProps = Omit<
   React.ComponentProps<typeof PublicSite>,
   | 'pages'
   | 'currentView'
+  | 'isPostRoutePending'
   | 'selectedPost'
   | 'selectedPage'
   | 'selectedProfile'
@@ -250,10 +252,12 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   let pageIdToFetch: string | null = null;
   let isAmbiguousSlugRoute = false;
   const injectedState = window.__INITIAL_STATE__;
-  const injectedStatus =
-    `${getBasePathPrefix()}${location.pathname}` === INITIAL_DOCUMENT_PATHNAME
-      ? injectedState?.status
-      : undefined;
+  const isInitialNotFound =
+    injectedState?.status === 'not_found' &&
+    `${getBasePathPrefix()}${location.pathname}${location.search}` === INITIAL_DOCUMENT_URL;
+  const adminProfile = props.settings?.adminProfile;
+  const isAdminProfileAlias =
+    username && adminProfile && (username === 'Admin' || username === adminProfile.name);
   const injectedPage = useMemo(
     () =>
       injectedState?.status === 'loaded' &&
@@ -269,7 +273,9 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
       ? location.state.publicContentSlug
       : null;
 
-  if (isPageIdRoute) {
+  if (isInitialNotFound && !isAdminProfileAlias) {
+    isNotFound = true;
+  } else if (isPageIdRoute) {
     currentView = 'page';
     pageIdToFetch = pageId || null;
     selectedPage =
@@ -301,28 +307,16 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
         currentView = 'page';
         pageSlugToFetch = slug;
       } else {
-        // Hydration Logic: Don't assume 404. Check if PHP confirmed Not Found.
-        if (injectedStatus === 'not_found') {
-          isNotFound = true;
-        } else {
-          // Try both page and post lookups before deciding this slug is missing.
-          currentView = 'single-post';
-          isAmbiguousSlugRoute = true;
-          postSlugToFetch = slug;
-          pageSlugToFetch = slug;
-        }
+        // Try both page and post lookups before deciding this slug is missing.
+        currentView = 'single-post';
+        isAmbiguousSlugRoute = true;
+        postSlugToFetch = slug;
+        pageSlugToFetch = slug;
       }
     }
   } else if (username) {
     currentView = 'profile';
-    const adminProfile = props.settings?.adminProfile;
-    const isAdminProfileAlias =
-      adminProfile && (username === 'Admin' || username === adminProfile.name);
-    if (injectedStatus === 'not_found' && !isAdminProfileAlias) {
-      isNotFound = true;
-    } else {
-      selectedProfile = username;
-    }
+    selectedProfile = username;
   } else if (categoryParam) {
     currentView = 'category';
     selectedCategory = categoryParam;
@@ -448,6 +442,11 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     (isProfileView && isLoadingProfile) ||
     (currentView === 'single-post' && !selectedPost && isLoadingPost) ||
     (currentView === 'page' && !selectedPage && isLoadingPage);
+  // A root slug can be a page or a post. Only preserve the post shell for an identified post.
+  const isPostRoutePending =
+    isRoutePending &&
+    currentView === 'single-post' &&
+    (!isAmbiguousRoutePending || location.state?.publicContentType === 'post');
 
   if (!isRoutePending && (isNotFound || (isProfileView && !resolvedPublicProfile))) {
     return <NotFoundPage isDarkMode={props.isDarkMode} />;
@@ -602,6 +601,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
         }
         {...props}
         isRoutePending={isRoutePending}
+        isPostRoutePending={isPostRoutePending}
         posts={posts}
         pages={pages}
         currentView={currentView}
@@ -616,7 +616,9 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
           const targetPost = posts.find((x: Post) => x.id === pid) || getCachedPublicPost(pid);
           if (targetPost && props.settings) {
             // Internal navigation: pass noBase=true because navigate() prepends basename
-            navigate(getPermalink(targetPost, props.settings, false, true));
+            navigate(getPermalink(targetPost, props.settings, false, true), {
+              state: { publicContentType: 'post' },
+            });
             return;
           }
 
@@ -765,6 +767,18 @@ const PublicContentRoutes: React.FC<PublicSiteWrapperProps & { paths: string[] }
   ...props
 }) => {
   const location = useLocation();
+  useLayoutEffect(() => {
+    const discardInitialNotFound = (url: string) => {
+      if (url !== INITIAL_DOCUMENT_URL && window.__INITIAL_STATE__?.status === 'not_found') {
+        // A new visit to the original URL should resolve current data, including Back/Forward.
+        delete window.__INITIAL_STATE__;
+      }
+    };
+
+    discardInitialNotFound(`${getBasePathPrefix()}${location.pathname}${location.search}`);
+    return () => discardInitialNotFound(window.location.pathname + window.location.search);
+  }, [location.pathname, location.search]);
+
   if (!isPublicContentPath(location.pathname)) {
     return <NotFoundPage isDarkMode={props.isDarkMode} />;
   }

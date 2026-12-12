@@ -2,10 +2,13 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.28.9] - 2026-12-11
+### [v1.28.9] - 2026-12-12
 
-- **Missing profile startup**: Uses PHP's confirmed not-found result for the matching initial profile URL, avoiding the brief theme/content-loader flash before 404 across all six bundled themes. Valid profiles, configured legacy Admin profile aliases and normal resolution of other SPA destinations are preserved. No database migration is required.
-- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.203 to 1.5.207, express-rate-limit from 8.7.5 to 8.7.6 and Node.js type definitions from 26.6.11 to 26.6.12. Local Node API modules use the supported named rate-limit export; configured limits, PHP rate limiting, compiler/lint pins and the install-script policy are unchanged.
+- **Profile article hover**: Improves light-mode title contrast on authors' article cards in TechPress, Default and Portfolio.
+- **Article navigation**: Default, TechPress and Digest keep sidebar widgets mounted while the next article loads. Corporate Pro and Portfolio keep their footers mounted during route loading. Newsletter input stays in place, and sidebar ads continue to refresh when the URL changes.
+- **Public 404 startup**: Uses PHP's confirmed not-found result for the matching initial post, page or profile URL, avoiding the brief theme and loader flash before the 404. In-site navigation resolves the current URL, including when returning with Back or changing a query that selects a different route. Configured legacy Admin profile aliases remain available. No database migration is required.
+- **Footer newsletter contrast**: Uses the footer foreground for newsletter copy when no palette is supplied. TechPress newsletter copy stays readable on its dark footer in light and dark mode.
+- **Dependency maintenance**: Updates OpenRouter SDK from 1.5.203 to 1.5.216, Lucide React from 1.89.0 to 1.90.0, express-rate-limit from 8.7.5 to 8.7.6, Node.js type definitions from 26.6.11 to 26.6.12, and PostCSS from 8.5.34 to 8.5.35. Development linting uses ESLint 10.17.0 and typescript-eslint 8.75.0. Local Node API modules use the supported named rate-limit export; configured limits, PHP rate limiting, the TypeScript compiler pin and the install-script policy are unchanged.
 
 ### [v1.28.8] - 2026-12-10
 

@@ -1065,6 +1065,17 @@ async function main() {
       if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
       ${useDiscoveryStress ? "settings.sidebarLayout=[{id:'stress-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3}];" : ''}
+      if (params.has('persistent-widgets')) {
+        settings.newsletter={enabled:true,position:'both',title:'QA Newsletter'};
+        settings.publicCategories=['News'];
+        settings.adminProfile={name:'QA site owner',avatar:image};
+        settings.sidebarLayout=[
+          {id:'qa-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3},
+          {id:'qa-categories',type:'categories',title:'Categories',isVisible:true},
+          {id:'qa-profile',type:'profile',title:'Owner',isVisible:true},
+          {id:'qa-ad',type:'custom',title:'Advertisement',isVisible:true,content:'<style>body{min-height:40px}</style><div>QA advertisement</div>'}
+        ];
+      }
       window.__discovery={calls:[],pending:[],hold:false,holdRoute:false,outcome:'ok'};
       const qa=window.__discovery;
       window.fetch=async(input,options={})=>{
@@ -1083,6 +1094,9 @@ async function main() {
         const location=useLocation(),navigate=useNavigate();
         const [visible,setVisible]=React.useState(true);
         const [readyRoute,setReadyRoute]=React.useState(location.pathname);
+        const [renderCount,rerender]=React.useReducer(value=>value+1,0);
+        qa.rerender=rerender;
+        React.useLayoutEffect(()=>{qa.renderCount=renderCount},[renderCount]);
         const routePending=qa.holdRoute&&location.pathname!=='/'&&location.pathname!==readyRoute;
         qa.finishRoute=()=>setReadyRoute(location.pathname);
         qa.exit=()=>setVisible(false);
@@ -1094,7 +1108,8 @@ async function main() {
         if(!visible)return React.createElement('div',{id:'qa-private-state'},'Private route fixture');
         const profile=view==='profile'?{id:'9',username:'QA',display_name:'QA profile target',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
         const user=params.get('auth')==='root'?{id:'1',username:'qa-owner',email:'qa@example.invalid',role:'Root',avatar:image}:null;
-        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?posts[0]:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:()=>qa.navigate('/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
+        const post = posts.find(post=>location.pathname === '/story-'+post.id+'/qa-article') || posts[0];
+        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,isPostRoutePending:routePending&&view==='single-post',comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?post:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:id=>qa.navigate(params.has('persistent-widgets')?'/story-'+id+'/qa-article':'/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
       }
       function ThemeHarness(){
         const [themeId,setThemeId]=React.useState(theme);
@@ -4112,6 +4127,120 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     }
     if (usePublicRouteLoading) {
       const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
+      const verifyPersistentWidgets = async (theme, base, width) => {
+        const label = theme + ' ' + (base || '/') + ' ' + width + 'px';
+        const hasSidebar = ['default', 'techpress', 'digest'].includes(theme);
+        await send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: width === 390,
+        });
+        await send('Page.navigate', {
+          url:
+            'http://127.0.0.1:' +
+            port +
+            base +
+            '/qa-article?theme=theme-' +
+            theme +
+            '&start=warm&persistent-widgets=1',
+        });
+        try {
+          await wait(
+            '!!document.querySelector("footer input[type=email]") && [...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story 0"))'
+          );
+        } catch (error) {
+          throw new Error(label + ': article fixture and footer form must render', {
+            cause: error,
+          });
+        }
+        if (hasSidebar) {
+          await wait(
+            'document.querySelector("[data-voncms-sidebar]")?.children.length===5 && !!document.querySelector("[data-voncms-sidebar] iframe")'
+          );
+        }
+        await evaluate(`
+          (() => {
+            const qa=window.__discovery;
+            const sidebar=document.querySelector('[data-voncms-sidebar]');
+            const emails=[...document.querySelectorAll('footer input[type=email], [data-voncms-sidebar] input[type=email]')];
+            for (const email of emails) {
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(email,'qa@example.invalid');
+              email.dispatchEvent(new Event('input',{bubbles:true}));
+            }
+            qa.refs={sidebar,footer:document.querySelector('footer'),emails,widgets:[...(sidebar?.children||[])],ad:sidebar?.querySelector('iframe')};
+            qa.trendingCalls=()=>qa.calls.filter(call=>new URL(call, location.href).searchParams.get('limit')==='3').length;
+            qa.rerender();
+          })()
+        `);
+        const assertWidgets = async () => {
+          assert.deepEqual(
+            await evaluate(`(() => {
+              const {sidebar,footer,emails,widgets}=window.__discovery.refs;
+              return {footer:footer===document.querySelector('footer'),sidebar:sidebar===document.querySelector('[data-voncms-sidebar]'),emails:emails.map(input=>input.isConnected&&input.value==='qa@example.invalid'),widgets:widgets.every(node=>node.isConnected)};
+            })()`),
+            {
+              footer: true,
+              sidebar: true,
+              emails: hasSidebar ? [true, true] : [true],
+              widgets: true,
+            },
+            label + ': keep the original footer, sidebar and typed values'
+          );
+        };
+        await wait('window.__discovery.renderCount === 1');
+        await assertWidgets();
+        const initialTrendingCalls = await evaluate('window.__discovery.trendingCalls()');
+        for (const index of [1, 2]) {
+          await evaluateFunction(
+            `function(index, hasSidebar) {
+              const qa=window.__discovery;
+              qa.holdRoute=true;
+              if (!hasSidebar) return qa.navigate('/story-'+(101+index)+'/qa-article');
+              const link=[...qa.refs.sidebar.querySelectorAll('a[href]')].find(node=>node.pathname.endsWith('/qa-story-'+index));
+              if (!link) throw Error('Missing real Trending link');
+              link.click();
+            }`,
+            index,
+            hasSidebar
+          );
+          await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
+          await assertWidgets();
+          await evaluate('window.__discovery.finishRoute()');
+          await wait(
+            '[...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story ' +
+              index +
+              '")) && !document.querySelector(".voncms-public-route-loader")'
+          );
+          await assertWidgets();
+          if (hasSidebar) {
+            assert.equal(
+              await evaluate(
+                'window.__discovery.refs.sidebar.querySelector("a[aria-current=page]")?.pathname.endsWith("/qa-story-' +
+                  index +
+                  '")'
+              ),
+              true,
+              label + ': highlight the current article'
+            );
+          }
+        }
+        assert.equal(await evaluate('window.__discovery.trendingCalls()'), initialTrendingCalls);
+        if (hasSidebar) {
+          assert.equal(
+            await evaluate(
+              '!window.__discovery.refs.ad.isConnected && !!window.__discovery.refs.sidebar.querySelector("iframe")'
+            ),
+            true,
+            label + ': refresh the iframe inside the original widget'
+          );
+        }
+      };
+      for (const theme of themes) {
+        await verifyPersistentWidgets(theme, '', 1440);
+        await verifyPersistentWidgets(theme, '/zangetsu', 390);
+      }
+      console.log('PASS Sidebar and footer persistence across two article hops in all six themes.');
       let cases = 0;
       let homeChecks = 0;
       let visibilityChecks = 0;

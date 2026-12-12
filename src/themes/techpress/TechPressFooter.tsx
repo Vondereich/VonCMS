@@ -22,7 +22,7 @@ const TechPressFooter: React.FC<TechPressFooterProps> = ({ settings, colors, onB
   return (
     <footer
       className="mt-16 border-t"
-      style={{ background: colors.surface, borderColor: colors.border }}
+      style={{ background: colors.surface, borderColor: colors.border, color: colors.text }}
     >
       <div className="max-w-7xl mx-auto px-5 py-12 space-y-12">
         {/* Newsletter Widget */}
