@@ -37,7 +37,7 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 ## What's New In v1.28.9
 
 - **Cleaner public 404 startup.** Opening or refreshing a post, page or profile URL that PHP has confirmed missing goes straight to the 404. The shared router covers all six bundled themes, preserves configured legacy Admin profile aliases and resolves the current URL during in-site navigation.
-- **Dependency maintenance.** Updates OpenRouter SDK, Lucide React, the local Node API rate-limit library, Node.js type definitions and PostCSS. The development tools use ESLint 10.17.0, typescript-eslint 8.75.0 and the TypeScript 6.0.2 compiler.
+- **Dependency maintenance.** Updates OpenRouter SDK, Lucide React, the local Node API rate-limit library, Node.js type definitions and PostCSS. The development tools use ESLint 10.17.0 and typescript-eslint 8.72.2. Type checking uses TypeScript Native 7.0.2, while linting uses the TypeScript 6.0.2 API.
 
 An up-to-date v1.28.8 installation needs no new Database Repair or schema migration for v1.28.9. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
 
