@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../core/RelatedPostIndex.php';
+
 require_once __DIR__ . '/../core/DataBoundary.php';
 /**
  * VonCMS - Delete Post API
@@ -108,6 +110,7 @@ try {
     }
 
     $db->commit();
+    RelatedPostIndex::syncAfterResponse($db, (int) $postId);
     voncms_public_cache_clear();
 
     echo json_encode([

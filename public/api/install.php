@@ -19,6 +19,7 @@ if (version_compare(PHP_VERSION, '8.2.0', '<')) {
 // 1. Load Security Layer FIRST
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/schema_repair_helper.php';
+require_once __DIR__ . '/../core/RelatedPostIndex.php';
 require_once __DIR__ . '/publication_time_helper.php';
 
 // 2. Send Headers immediately
@@ -784,6 +785,7 @@ if (writeInstallerFileAtomically($configFile, $configContent, 0600)) {
     $installWarnings[] =
       'The installer lock file could not be written. von_config.php still blocks reinstallation; check file permissions.';
   }
+  RelatedPostIndex::repair($pdo);
   InstallBootstrap::consume();
 
   echo json_encode([

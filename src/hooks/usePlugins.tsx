@@ -183,6 +183,50 @@ export function useRelatedPosts(
   const relatedEnabled = config.enabled;
   const currentPostId = String(currentPost?.id || '');
   const currentPostStatus = currentPost?.status;
+  const shouldFetchArchive =
+    config.orderBy === 'relevance' && Boolean(currentPost?.keywords?.trim());
+  const [archiveCandidateState, setArchiveCandidateState] = useState<{
+    postId: string;
+    count: number;
+    posts: Post[];
+  }>({ postId: '', count: 0, posts: [] });
+
+  useEffect(() => {
+    if (
+      !isActive ||
+      !relatedEnabled ||
+      !shouldFetchArchive ||
+      !currentPostId ||
+      currentPostStatus !== 'published'
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const query = new URLSearchParams({ id: currentPostId, limit: String(safeRelatedCount) });
+    void vonFetch(`${API.getRelatedPosts}?${query}`, { signal: controller.signal })
+      .then(async (response) => {
+        const data = response.ok ? await response.json() : null;
+        if (controller.signal.aborted) return;
+        setArchiveCandidateState({
+          postId: currentPostId,
+          count: safeRelatedCount,
+          posts: Array.isArray(data?.posts) ? data.posts.map(normalizeRelatedPostCandidate) : [],
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setArchiveCandidateState({ postId: currentPostId, count: safeRelatedCount, posts: [] });
+        }
+      });
+    return () => controller.abort();
+  }, [
+    isActive,
+    relatedEnabled,
+    shouldFetchArchive,
+    currentPostId,
+    currentPostStatus,
+    safeRelatedCount,
+  ]);
 
   useEffect(() => {
     if (!isActive || !relatedEnabled || !currentPostId || currentPostStatus !== 'published') {
@@ -224,12 +268,22 @@ export function useRelatedPosts(
     hasCompleteLocalCandidateSet,
   ]);
 
-  const candidatePosts =
+  const recentCandidates =
     fallbackCandidateState.postId === currentPostId
       ? (fallbackCandidateState.posts ?? localCandidates)
       : hasCompleteLocalCandidateSet
         ? localCandidates
         : [];
+  const archiveCandidates =
+    shouldFetchArchive &&
+    archiveCandidateState.postId === currentPostId &&
+    archiveCandidateState.count === safeRelatedCount
+      ? archiveCandidateState.posts
+      : [];
+  const existingIds = new Set(recentCandidates.map((post) => post.id));
+  const candidatePosts = archiveCandidates.length
+    ? [...recentCandidates, ...archiveCandidates.filter((post) => !existingIds.has(post.id))]
+    : recentCandidates;
 
   if (!isActive || !currentPost || !config.enabled || candidatePosts.length === 0) return null;
 

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/DataBoundary.php';
 require_once __DIR__ . '/../core/ContentMetadata.php';
 require_once __DIR__ . '/../core/ContentRevision.php';
+require_once __DIR__ . '/../core/RelatedPostIndex.php';
 /**
  * VonCMS - Save Post API
  * Creates or updates a post in the database
@@ -674,6 +675,12 @@ try {
   // Commit Transaction
   $db->commit();
   $contentSlugLock->release();
+  if (
+    !$statusOnlyTransition &&
+    (!$isUpdate || ($existingPost['keywords'] ?? '') !== ($savedTimestamps['keywords'] ?? ''))
+  ) {
+    RelatedPostIndex::syncAfterResponse($db, (int) $finalId);
+  }
   voncms_public_cache_clear();
 
   // INDEXNOW INTEGRATION: Notify search engines instantly

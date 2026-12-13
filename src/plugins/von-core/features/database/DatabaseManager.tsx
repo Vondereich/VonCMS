@@ -130,6 +130,11 @@ const DatabaseManager: React.FC = () => {
             'Import completed. Run Database Repair to refresh publication capabilities before checking public dates. Do not repeat the import.'
           );
         }
+        if (data.archiveRepairRequired) {
+          toast(
+            'Run Database Repair to rebuild the Related Posts archive. Related Posts can still use recent articles.'
+          );
+        }
         // Refresh tables list
         window.location.reload();
         return;

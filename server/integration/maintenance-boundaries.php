@@ -130,6 +130,7 @@ if (in_array('--backup-mysql', $argv, true)) {
     copy($backupSource, $fixture . '/api/backup_db.php');
     copy($root . '/public/core/DataBoundary.php', $fixture . '/core/DataBoundary.php');
     copy($root . '/public/core/DatabaseBackup.php', $fixture . '/core/DatabaseBackup.php');
+    copy($root . '/public/core/RelatedPostIndex.php', $fixture . '/core/RelatedPostIndex.php');
     foreach (
       [
         'import_db.php',

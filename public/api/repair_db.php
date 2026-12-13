@@ -10,6 +10,7 @@ require_once __DIR__ . '/schema_repair_helper.php';
 require_once __DIR__ . '/public_cache_helper.php';
 require_once __DIR__ . '/publication_time_helper.php';
 require_once __DIR__ . '/../core/SettingsStorage.php';
+require_once __DIR__ . '/../core/RelatedPostIndex.php';
 
 // 2. Send Headers immediately
 sendApiHeaders('POST, OPTIONS');
@@ -420,6 +421,10 @@ try {
           : $repairResult['message']) . ' Publication capability restored.';
     }
     voncms_public_cache_clear();
+    if (!RelatedPostIndex::repair($pdo)) {
+      $repairResult['warnings'][] =
+        'The Related Posts archive index is pending. Run Repair Database again to continue indexing.';
+    }
     try {
       voncms_write_settings_json_mirror(
         __DIR__ . '/../data/site_settings.json',

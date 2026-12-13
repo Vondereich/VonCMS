@@ -498,9 +498,16 @@ async function main() {
     const local=Array.from({length:25},(_,i)=>record('local'+i,{category:'Business'}));
     const settings={siteName:'Related fixture',domainUrl:location.origin+base,permalinkStructure:'slug',timeZone:'UTC',activePlugins:['vp_related_posts'],pluginConfig:{vp_related_posts:{enabled:true,count:Number(params.get('count')||6),orderBy:params.get('sort')||'relevance',layout:'grid',showImage:false,showExcerpt:true,showDate:true,titleText:'Related Posts'}}};
     window.__qaRelatedRequests=[];
+    window.__qaArchiveRequests=[];
     window.fetch=async(input,options={})=>{
       const url=new URL(input,location.href);
       if(url.origin!==location.origin||options.method&&options.method!=='GET')throw new Error('Related fixture forbids writes and external requests');
+      if(url.pathname.endsWith('/api/get_related_posts.php')){
+        window.__qaArchiveRequests.push(url.pathname+url.search);
+        const failed=params.get('fault')==='archive';
+        const old=record('archive',{keywords:'football, archive',publishedAt:'2022-01-01T00:00:00Z'});
+        return new Response(JSON.stringify({posts:params.get('archive')==='1'?[old]:[]}),{status:failed?503:200,headers:{'Content-Type':'application/json'}});
+      }
       if(!url.pathname.endsWith('/api/get_posts.php'))throw new Error('Unexpected Related fixture endpoint');
       window.__qaRelatedRequests.push(url.pathname+url.search);
       const failed=params.get('fault')==='all'||params.get('fault')==='global'&&!url.searchParams.has('category');
@@ -510,7 +517,9 @@ async function main() {
       const route=useLocation(),navigate=useNavigate();
       const id=route.pathname.split('/').at(-1).replace('qa-','').toUpperCase();
       const selected=articles.find(post=>post.id===id)||null;
-      const related=useRelatedPosts(settings,selected,local,post=>navigate('/'+post.slug+route.search));
+      const current=selected&&params.get('archive')==='1'?{...selected,keywords:'football, archive'}:selected;
+      const candidates=params.get('local')==='1'?articles:local;
+      const related=useRelatedPosts(settings,current,candidates,post=>navigate('/'+post.slug+route.search));
       return React.createElement('main',{style:{maxWidth:1100,margin:'0 auto',padding:16}},
         React.createElement('h1',{id:'qa-related-title'},selected?.title||'Homepage'),
         React.createElement(Link,{id:'qa-related-entry',to:'/qa-a'+route.search},'Open article A'),related);
@@ -5098,6 +5107,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           8,
           'A/B/C/D each use at most the two existing batches'
         );
+        assert.equal(await evaluate('window.__qaArchiveRequests.length'), 4);
         await send('Page.reload');
         await wait(
           'document.querySelector("#qa-related-title")?.textContent==="Article D" && document.querySelectorAll(".related-posts a").length===6'
@@ -5109,12 +5119,44 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         ]) {
           await send('Page.navigate', { url: `http://127.0.0.1:${port}${base}/qa-a?${query}` });
           await wait(`document.querySelectorAll(".related-posts a").length===${count}`);
-          if (query.includes('sort=views'))
+          if (query.includes('sort=views')) {
             assert.equal(
               await evaluate('document.querySelector(".related-posts a h4").textContent'),
               'Article E19'
             );
+            assert.equal(await evaluate('window.__qaArchiveRequests.length'), 0);
+          }
           assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'), false);
+        }
+        for (const count of [3, 4, 6, 8]) {
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}${base}/qa-a?archive=1&local=1&count=${count}`,
+          });
+          await wait(
+            'document.querySelector(".related-posts a h4")?.textContent==="Article archive"'
+          );
+          assert.equal(
+            await evaluate('document.querySelectorAll(".related-posts a").length'),
+            count
+          );
+          assert.equal(await evaluate('window.__qaRelatedRequests.length'), 0);
+          assert.equal(await evaluate('window.__qaArchiveRequests.length'), 1);
+        }
+        for (const options of ['fault=archive', 'sort=date', 'sort=random']) {
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}${base}/qa-a?archive=1&${options}`,
+          });
+          await wait('document.querySelectorAll(".related-posts a").length===6');
+          assert.equal(
+            await evaluate(
+              'Array.from(document.querySelectorAll(".related-posts a")).some(a=>a.href.endsWith("/qa-archive"))'
+            ),
+            false
+          );
+          assert.equal(
+            await evaluate('window.__qaArchiveRequests.length'),
+            options === 'fault=archive' ? 1 : 0
+          );
         }
       }
       assert.deepEqual(errors, []);

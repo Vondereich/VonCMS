@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../core/DataBoundary.php';
 require_once __DIR__ . '/../../security.php';
 require_once __DIR__ . '/../public_cache_helper.php';
 require_once __DIR__ . '/../publication_time_helper.php';
+require_once __DIR__ . '/../../core/RelatedPostIndex.php';
 require_once __DIR__ . '/../content_embed_helper.php';
 require_once __DIR__ . '/../content_slug_helper.php';
 require_once __DIR__ . '/../../seo_schema_helper.php';
@@ -2158,6 +2159,7 @@ try {
             $insert,
             $postInsertValues,
           );
+          RelatedPostIndex::syncAfterResponse($conn, (int) $insertedId);
           $created = true;
           $imported++;
           debug_log("Imported Post: $title" . ($imageUrl ? ' [Has Image]' : ''));

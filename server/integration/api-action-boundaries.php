@@ -649,6 +649,7 @@ if (($argv[1] ?? '') === '--worker') {
   require $root . '/public/core/RateLimiter.php';
   require $root . '/public/core/ResponseHelper.php';
   require_once $root . '/public/core/ContentMetadata.php';
+  require_once $root . '/public/core/RelatedPostIndex.php';
   require $root . '/public/api/role_capability_helper.php';
   require $root . '/public/api/schema_repair_helper.php';
   require_once $root . '/public/api/publication_time_helper.php';

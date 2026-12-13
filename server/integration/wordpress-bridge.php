@@ -168,6 +168,7 @@ foreach (
     'public/api/content_embed_helper.php',
     'public/api/content_slug_helper.php',
     'public/api/redirect_loop_helper.php',
+    'public/core/RelatedPostIndex.php',
     'public/seo_schema_helper.php',
     'public/seo_response_helper.php',
   ]
