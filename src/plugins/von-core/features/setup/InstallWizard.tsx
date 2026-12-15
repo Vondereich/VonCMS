@@ -397,7 +397,7 @@ const InstallWizard: React.FC = () => {
                             value={formData.adminUsername}
                             onChange={handleChange}
                             className="w-full rounded-md border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-slate-950 outline-hidden transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
-                            placeholder="admin"
+                            placeholder="site_owner"
                           />
                         </div>
                       </div>

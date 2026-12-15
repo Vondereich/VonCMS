@@ -353,6 +353,30 @@ html[data-admin-palette='harbour-amber'] .admin-modal-layer:not(.dark) {
   border-color: #b91c1c;
 }
 
+/* Keep the clock luminous in dark mode while retaining the admin palette in light mode. */
+.dark .dashboard-clock-dial {
+  --clock-lume: #b7ffd2;
+  --clock-glow: rgb(61 235 147 / 0.5);
+}
+
+.dark .dashboard-clock-dial [data-clock-lume='numeral'] {
+  color: var(--clock-lume);
+  text-shadow: 0 0 6px var(--clock-glow);
+}
+
+.dark .dashboard-clock-dial [data-clock-hand],
+.dark .dashboard-clock-dial [data-clock-lume='pin'] {
+  background-color: var(--clock-lume);
+  box-shadow:
+    0 0 5px var(--clock-glow),
+    0 0 9px rgb(61 235 147 / 0.23);
+}
+
+.dark .dashboard-clock-dial [data-clock-lume='index'] {
+  background-color: #77dba5;
+  box-shadow: 0 0 4px rgb(61 235 147 / 0.36);
+}
+
 /* Native report pickers and chart overlays follow the Dashboard's actual theme. */
 .dashboard-analytics-filters select {
   color-scheme: light;

@@ -1,5 +1,13 @@
 <?php
 
+if (
+  is_string($_SERVER['SCRIPT_FILENAME'] ?? null) &&
+  realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__FILE__)
+) {
+  http_response_code(403);
+  exit('Forbidden');
+}
+
 require_once __DIR__ . '/../api/publication_time_helper.php';
 require_once __DIR__ . '/DataBoundary.php';
 
@@ -394,7 +402,7 @@ final class RelatedPostIndex
          SELECT p.id, COUNT(*) AS match_count, {$date} AS effective_date
          FROM related_post_keywords k JOIN posts p ON p.id = k.post_id
          WHERE {$public} AND p.category = ?
-           AND CAST(LOWER(TRIM(p.category)) AS BINARY) = CAST(? AS BINARY)
+           AND CAST(LOWER(TRIM(p.category)) AS BINARY) = CAST(LOWER(TRIM(?)) AS BINARY)
            AND p.id <> ? AND {$date} < ?
            AND k.keyword IN ({$keywords})
          GROUP BY p.id, effective_date
@@ -402,7 +410,7 @@ final class RelatedPostIndex
        ) hits JOIN posts p ON p.id = hits.id
        ORDER BY hits.match_count DESC, hits.effective_date DESC, hits.id DESC",
     );
-    $statement->execute([$now, $category, $normalizedCategory, $postId, $cutoff, ...$terms]);
+    $statement->execute([$now, $category, $category, $postId, $cutoff, ...$terms]);
     $rows = DataBoundary::rows($statement->fetchAll(PDO::FETCH_ASSOC));
     foreach ($rows as $row) {
       $score = count(array_intersect($terms, self::terms((string) $row['keywords'])));

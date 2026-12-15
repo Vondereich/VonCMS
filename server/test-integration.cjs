@@ -5617,7 +5617,7 @@ assertIncludes(
     "type: 'profile'",
     "case 'profile'",
     'settings.adminProfile',
-    'Profile widget uses the existing General Settings profile data.',
+    'Edit the display name, bio and image under Settings → Profile.',
     'font-bold text-slate-900 dark:text-white mb-6 border-b pb-4 text-left',
     'Drag rows to reorder',
     'Sidebar widget area',
@@ -5790,16 +5790,9 @@ if (
 assertIncludes(
   'Sidebar Profile Avatar Fallback Contract',
   read('src/plugins/von-core/features/public/components/Sidebar.tsx'),
-  [
-    "import Gravatar from '../../../../../components/Gravatar';",
-    "src={profile.avatar || ''}",
-    'profile.email ? (',
-    '<Gravatar',
-    'email={profile.email}',
-    'default="identicon"',
-  ],
-  'Sidebar Profile Avatar Fallback Contract: profile widgets use avatar URL, then public-email Gravatar, then initials.',
-  'Sidebar Profile Avatar Fallback Contract: profile widgets do not fall back through Gravatar from the public email.'
+  ["src={profile.avatar || ''}", 'fallback={', "(profile.name || 'A').charAt(0).toUpperCase()"],
+  'Sidebar Profile Avatar Fallback Contract: profile widgets use their configured avatar or initials.',
+  'Sidebar Profile Avatar Fallback Contract: profile widgets are missing the configured avatar or initial fallback.'
 );
 
 assertIncludes(
@@ -5809,9 +5802,9 @@ assertIncludes(
     'Avatar URL',
     "value={profile.avatar || ''}",
     "handleProfileChange('avatar'",
-    'Leave empty to use Gravatar from Public Email.',
+    'Leave empty to use a default avatar.',
   ],
-  'Admin Profile Avatar URL Field: General Settings exposes an optional public avatar URL with Gravatar fallback guidance.',
+  'Admin Profile Avatar URL Field: General Settings exposes an optional public avatar URL with fallback guidance.',
   'Admin Profile Avatar URL Field: General Settings cannot set an optional public profile avatar URL.'
 );
 
@@ -7360,12 +7353,12 @@ assertIncludes(
     'const MEDIUM_ARTICLE_WORDS = 1000;',
     "querySelectorAll('script, style, iframe, pre, code, table, figure, figcaption')",
     'const seenText = new Set<string>();',
-    'if (shorterPointSize < 4) return false;',
-    'return sharedWords / shorterPointSize >= 0.8;',
-    'extractHeadings(html, Number.MAX_SAFE_INTEGER)',
+    'if (shorterPointSize < 4) continue;',
+    'if (sharedWords / shorterPointSize >= 0.8) return true;',
+    '.sort((a, b) => a.order - b.order)',
     'count > 1 ? Math.max(1, Math.min(headingLimit, count - 1)) : 1;',
     'if (wordCount < MIN_SUMMARY_WORDS) return [];',
-    '? Math.min(count, 2)',
+    "? Math.min(count, method === 'hybrid' ? 3 : 2)",
     '? Math.min(count, 3)',
     "import React, { useMemo } from 'react';",
     'const summaryPoints = useMemo(',
@@ -7373,7 +7366,7 @@ assertIncludes(
     'Ranked Sentences',
     'Maximum Points',
     'Headings Only (H2-H4)',
-    'Hybrid blends descriptive headings with ranked article sentences.',
+    'Hybrid blends descriptive headings with ranked article sentences in reading order.',
     'Uses article H2-H4 headings in document order.',
     'Ranks distinct article sentences, then restores their document order.',
   ],
@@ -7392,30 +7385,41 @@ try {
   class SummaryFixtureDOMParser {
     parseFromString(html) {
       let source = String(html || '');
-      const toText = () =>
-        source
+      const toText = (markup) =>
+        markup
           .replace(/<br\s*\/?>/gi, '\n')
           .replace(/<[^>]+>/g, ' ')
           .replace(/&nbsp;/gi, ' ')
           .replace(/&amp;/gi, '&');
       const body = {};
       Object.defineProperties(body, {
-        innerText: { get: toText },
-        textContent: { get: toText },
+        innerText: { get: () => toText(source) },
+        textContent: { get: () => toText(source) },
       });
 
       return {
         body,
-        querySelectorAll: () => [
-          {
-            remove: () => {
-              source = source.replace(
-                /<(script|style|iframe|pre|code|table|figure|figcaption)\b[^>]*>[\s\S]*?<\/\1>/gi,
-                ' '
-              );
+        querySelectorAll: (selector) => {
+          if (selector === 'h1, h2, h3, h4, h5, h6') {
+            return [...source.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((match) => ({
+              tagName: `H${match[1]}`,
+              textContent: toText(match[2]),
+              replaceWith: (text) => {
+                source = source.replace(match[0], () => text);
+              },
+            }));
+          }
+          return [
+            {
+              remove: () => {
+                source = source.replace(
+                  /<(script|style|iframe|pre|code|table|figure|figcaption)\b[^>]*>[\s\S]*?<\/\1>/gi,
+                  ' '
+                );
+              },
             },
-          },
-        ],
+          ];
+        },
       };
     }
   }
@@ -7461,6 +7465,24 @@ try {
     'hybrid',
     5
   );
+  const shortHybrid = extractSummary(
+    buildSummaryFixture(5, 50, 'lead') +
+      '<h2>Government announces the complete public recovery timetable</h2>',
+    'hybrid',
+    3
+  );
+  const repeatedHeading = 'Government announces the complete public recovery timetable.';
+  const duplicateHybrid = extractSummary(
+    buildSummaryFixture(1, 65, 'unique').repeat(3) +
+      `<h2>${repeatedHeading}</h2><p>${repeatedHeading}</p><h2>${repeatedHeading}</h2>`,
+    'hybrid',
+    3
+  );
+  const excludedHybrid = extractSummary(
+    buildSummaryFixture(5, 50, 'narrative') + `<figure><h2>${repeatedHeading}</h2></figure>`,
+    'hybrid',
+    5
+  );
 
   if (
     thinSummary.length === 0 &&
@@ -7470,18 +7492,25 @@ try {
     duplicateSummary.length === 4 &&
     nonNarrativeSummary.length === 0 &&
     laterHeadingSummary.length === 5 &&
+    laterHeadingSummary[0].type === 'sentence' &&
     laterHeadingSummary.filter((point) => point.type === 'heading').length === 3 &&
     laterHeadingSummary.filter((point) => point.type === 'sentence').length === 2 &&
     laterHeadingSummary
       .filter((point) => point.type === 'sentence')
-      .every((point) => point.text.includes('headingbody'))
+      .every((point) => point.text.includes('headingbody')) &&
+    shortHybrid.map((point) => point.type).join(',') === 'sentence,sentence,heading' &&
+    shortHybrid[0].text.startsWith('lead point 0 ') &&
+    duplicateHybrid.length === 2 &&
+    duplicateHybrid.filter((point) => point.text === repeatedHeading).length === 1 &&
+    excludedHybrid.length === 3 &&
+    excludedHybrid.every((point) => point.type === 'sentence')
   ) {
     pass(
-      'AI Summary Adaptive Runtime: thin, short, medium, long, duplicate, non-narrative, and later-heading fixtures produce the bounded output contract.'
+      'AI Summary Adaptive Runtime: thin, short, medium, long, duplicate, and non-narrative fixtures retain the output contract. Hybrid shows three distinct points when available and follows article order.'
     );
   } else {
     fail(
-      `AI Summary Adaptive Runtime: output counts drifted. ${JSON.stringify({ thin: thinSummary.length, short: shortSummary.length, medium: mediumSummary.length, long: longSummary.length, duplicate: duplicateSummary.length, nonNarrative: nonNarrativeSummary.length, laterHeadings: laterHeadingSummary.length })}`
+      `AI Summary Adaptive Runtime: output drifted. ${JSON.stringify({ thin: thinSummary.length, short: shortSummary.length, medium: mediumSummary.length, long: longSummary.length, duplicate: duplicateSummary.length, nonNarrative: nonNarrativeSummary.length, laterHeadings: laterHeadingSummary.length, shortHybrid: shortHybrid.map((point) => point.type), duplicateHybrid: duplicateHybrid.length, excludedHybrid: excludedHybrid.length })}`
     );
   }
 } catch (error) {
@@ -8249,9 +8278,11 @@ if (
   publicProfileHookContent.includes('const requestIdRef = useRef(0);') &&
   publicProfileHookContent.includes('const abortController = new AbortController();') &&
   publicProfileHookContent.includes('signal: abortController.signal') &&
-  publicProfileHookContent.includes('if (requestId !== requestIdRef.current) return;') &&
-  publicProfileHookContent.includes('data.user.username === selectedProfile') &&
-  publicProfileHookContent.includes('fetchedProfile?.username === selectedProfile') &&
+  publicProfileHookContent.includes('requestId !== requestIdRef.current') &&
+  publicProfileHookContent.includes(
+    'user.username.toLowerCase() === selectedProfile.toLowerCase()'
+  ) &&
+  publicProfileHookContent.includes('hasSettled ? fetchedProfile : null') &&
   publicProfileHookContent.includes('const isPendingProfileFetch = useMemo(() => {') &&
   publicProfileHookContent.includes('isLoading: isLoading || isPendingProfileFetch') &&
   appShellContent.includes(
@@ -8276,20 +8307,25 @@ if (
 try {
   let hookIndex = 0;
   const hookValues = [null, false, null];
-  const profileRuntime = loadTsModuleForSmokeWithMocks('src/hooks/usePublicProfile.ts', {
-    react: {
-      useState: () => [hookValues[hookIndex++], () => {}],
-      useEffect: () => {},
-      useMemo: (factory) => factory(),
-      useRef: () => ({ current: 0 }),
-    },
-    '../config/site.config': { API: {} },
-    '../utils/api': {
-      vonFetch: () => {
-        throw new Error('Profile handoff must not start a request during render');
+  const profileWindow = {};
+  const profileRuntime = loadTsModuleForSmokeWithMocks(
+    'src/hooks/usePublicProfile.ts',
+    {
+      react: {
+        useState: () => [hookValues[hookIndex++], () => {}],
+        useEffect: () => {},
+        useMemo: (factory) => factory(),
+        useRef: () => ({ current: 0 }),
+      },
+      '../config/site.config': { API: {} },
+      '../utils/api': {
+        vonFetch: () => {
+          throw new Error('Profile handoff must not start a request during render');
+        },
       },
     },
-  });
+    { window: profileWindow }
+  );
   const renderProfile = (username, users = []) => {
     hookIndex = 0;
     return profileRuntime.usePublicProfile(username, users);
@@ -8305,6 +8341,7 @@ try {
 
   const fetched = { username: 'qa-profile', display_name: 'Fresh fetched profile' };
   hookValues[0] = fetched;
+  hookValues[2] = 'qa-profile';
   if (renderProfile('qa-profile').targetProfile !== fetched)
     throw new Error('A matching fetched profile must retain priority over cache');
   const listed = { username: 'qa-profile', display_name: 'Listed profile' };
@@ -8316,8 +8353,17 @@ try {
     throw new Error('Another username must not reuse the fetched or cached profile');
   if (renderProfile(null).targetProfile !== null)
     throw new Error('Leaving the profile route must not retain the previous user');
+
+  profileWindow.__INITIAL_STATE__ = {
+    contentType: 'profile',
+    profile: { alias: 'Admin', username: 'Old site profile', bio: 'Old bio' },
+  };
+  if (renderProfile('Admin').targetProfile !== null)
+    throw new Error('An old bootstrap alias must not create a public profile');
+  if (renderProfile('qa-profile').targetProfile !== fetched)
+    throw new Error('An old bootstrap alias must not invalidate a fetched account');
   pass(
-    'Public Profile Handoff Runtime: before-effects renders resolve the shared cache, preserve source priority and isolate other usernames.'
+    'Public Profile Handoff Runtime: before-effects renders resolve the shared cache, preserve source priority, isolate usernames and ignore stale aliases.'
   );
 } catch (error) {
   fail('Public Profile Handoff Runtime: ' + error.message);
@@ -10127,15 +10173,13 @@ assertIncludes(
   'Dashboard User Total Truth Contract',
   dashboardUserTotalContent + '\n' + getUserStatsContent + '\n' + read('src/config/site.config.ts'),
   [
-    'const [activeUsers, setActiveUsers] = useState(users.length);',
     'getUserStats: `${BASE_PATH}api/get_user_stats.php`',
     'SessionManager::requireStaff();',
     'SELECT COUNT(*) FROM users',
-    'vonFetch(API.getUserStats)',
-    "!['admin', 'root', 'moderator', 'writer'].includes(role || '')",
-    'Number(data?.meta?.total)',
-    'setActiveUsers(Math.max(users.length, resolvedTotal));',
-    "value={activeUsersLoading ? '...' : activeUsers.toString()}",
+    "['users', API.getUserStats]",
+    "['admin', 'root', 'moderator', 'writer'].includes(",
+    'Number(data?.meta?.total ?? NaN)',
+    "value={formatTotal('users', users.length)}",
   ],
   'Dashboard User Total Truth Contract: Active Users fetches count-only staff user metadata and hides hydrated fallback counts while loading.',
   'Dashboard User Total Truth Contract: Active Users can still show a hydrated fallback count before count-only metadata resolves.'
@@ -11217,7 +11261,7 @@ assertIncludes(
     'count($publicRouteSegments) === 2 &&',
     "strtolower($publicRouteSegments[0]) === 'profile'",
     '$profileUsername = $publicRouteSegments[1];',
-    'SELECT username, display_name, avatar, bio FROM users WHERE username = ? LIMIT 1',
+    '$profileUser = voncms_resolve_public_profile($pdo, $profileUsername);',
     "ResponseHelper::scrubAvatarUrl((string) ($profileUser['avatar'] ?? ''))",
     "$seoOgType = 'profile';",
     "'@type' => 'ProfilePage'",
@@ -11529,10 +11573,9 @@ assertIncludes(
   'Shared Empty Sidebar Visibility Guard',
   sidebarVisibilityContent + '\n' + read('src/themes/shared/index.ts'),
   [
-    "Pick<SiteSettings, 'newsletter' | 'sidebarLayout' | 'publicCategories'>",
-    "Pick<SiteSettings, 'sidebarLayout' | 'publicCategories'>",
-    "new Set(['trending', 'profile', 'custom'])",
-    'renderableSidebarWidgetTypes.has(widget.type as string)',
+    "Pick<SiteSettings, 'sidebarLayout' | 'publicCategories' | 'adminProfile'>",
+    "SidebarSettings & Pick<SiteSettings, 'newsletter'>",
+    "widget.type === 'profile'",
     "widget.type === 'categories'",
     'settings.publicCategories || []',
     'settings.newsletter?.enabled',
@@ -11558,6 +11601,10 @@ try {
     newsletter: newsletterDisabled,
     sidebarLayout: [{ id: 'custom', type: 'custom', isVisible: true }],
   };
+  const trendingOnly = {
+    newsletter: newsletterDisabled,
+    sidebarLayout: [{ id: 'trending', type: 'trending', isVisible: true }],
+  };
   const emptyCategoriesWidget = {
     newsletter: newsletterDisabled,
     sidebarLayout: [{ id: 'categories', type: 'categories', isVisible: true }],
@@ -11572,12 +11619,43 @@ try {
     newsletter: { enabled: true, position: 'sidebar' },
     sidebarLayout: [],
   };
+  const aboutCardOnly = {
+    newsletter: newsletterDisabled,
+    sidebarLayout: [{ id: 'about', type: 'profile', isVisible: true }],
+  };
+  const aboutCardCases = [
+    ['no profile', aboutCardOnly, false],
+    ['empty profile', { ...aboutCardOnly, adminProfile: { name: '', bio: '', avatar: '' } }, false],
+    ['email only', { ...aboutCardOnly, adminProfile: { email: 'owner@example.invalid' } }, false],
+    ['name only', { ...aboutCardOnly, adminProfile: { name: 'About the team' } }, true],
+    ['bio only', { ...aboutCardOnly, adminProfile: { bio: 'Meet our team' } }, true],
+    ['image only', { ...aboutCardOnly, adminProfile: { avatar: '/uploads/team.webp' } }, true],
+    [
+      'disabled card with content',
+      {
+        ...aboutCardOnly,
+        sidebarLayout: [{ id: 'about', type: 'profile', isVisible: false }],
+        adminProfile: { bio: 'Meet our team' },
+      },
+      false,
+    ],
+  ];
+  for (const [scenario, settings, visible] of aboutCardCases) {
+    if (
+      hasVisibleSidebarWidgets(settings) !== visible ||
+      hasActiveSidebarContent(settings) !== visible
+    ) {
+      throw new Error(`About Profile Card visibility is wrong for ${scenario}`);
+    }
+  }
 
   if (
     hasVisibleSidebarWidgets(legacySearchOnly) === false &&
     hasActiveSidebarContent(legacySearchOnly) === false &&
     hasVisibleSidebarWidgets(supportedWidget) === true &&
     hasActiveSidebarContent(supportedWidget) === true &&
+    hasVisibleSidebarWidgets(trendingOnly) === true &&
+    hasActiveSidebarContent(trendingOnly) === true &&
     hasVisibleSidebarWidgets(emptyCategoriesWidget) === false &&
     hasActiveSidebarContent(emptyCategoriesWidget) === false &&
     hasVisibleSidebarWidgets(populatedCategoriesWidget) === true &&
@@ -11585,7 +11663,7 @@ try {
     hasActiveSidebarContent(sidebarNewsletterOnly) === true
   ) {
     pass(
-      'Shared Empty Sidebar Runtime Guard: unsupported and empty category widgets cannot reserve a blank column while populated widgets and sidebar newsletters remain active.'
+      'Shared Empty Sidebar Runtime Guard: unsupported or empty widgets do not reserve a column; visible About Cards, category lists, other supported widgets and sidebar newsletters stay active.'
     );
   } else {
     fail(
@@ -14401,17 +14479,17 @@ assertIncludes(
 );
 
 assertIncludes(
-  'Admin Profile Public Email Boundary',
+  'Admin Profile Settings Email Boundary',
   getSettingsContent + '\n' + read('public/api/save_settings.php'),
   [
-    '$adminProfilePublicEmail = null;',
-    "$settings['adminProfile']['email'] = $adminProfilePublicEmail;",
+    '$adminProfileEmail = null;',
+    "$settings['adminProfile']['email'] = $adminProfileEmail;",
     'voncms_preserve_admin_profile_email_placeholder',
     "SELECT setting_value FROM settings WHERE setting_group = 'general' AND setting_key = 'admin_profile' LIMIT 1",
     '******** (PROTECTED)',
   ],
-  'Admin Profile Public Email Boundary: adminProfile.email remains a public profile field while protected placeholders cannot overwrite it.',
-  'Admin Profile Public Email Boundary: adminProfile.email can still be masked as a secret or saved back as a protected placeholder.'
+  'Admin Profile Settings Email Boundary: authorized Settings keep the stored email and ignore protected placeholders on save.',
+  'Admin Profile Settings Email Boundary: authorized Settings lose the email or can overwrite it with a protected placeholder.'
 );
 
 assertIncludes(
@@ -14427,12 +14505,11 @@ assertIncludes(
     read('src/plugins/von-core/features/settings/components/ProfileSettings.tsx'),
   [
     'function voncms_project_public_admin_profile',
-    "$publicAdminProfile = voncms_project_public_admin_profile($settings['adminProfile'] ?? null);",
-    'if ($publicAdminProfile !== null) {',
-    "'email' => trim((string) ($profile['email'] ?? ''))",
-    "$settings['adminProfile'] = $publicAdminProfile;",
+    '$profile = voncms_project_public_admin_profile($storedAdminProfile);',
+    "($widget['isVisible'] ?? true) !== false",
+    "$settings['adminProfile'] = $profile;",
     "unset($settings['adminProfile']);",
-    "ResponseHelper::scrubAvatarUrl((string) ($profile['avatar'] ?? ''))",
+    "ResponseHelper::scrubAvatarUrl($profile['avatar'] ?? '')",
     'readOnly={!canManageSecrets}',
     'readOnly?: boolean;',
     'disabled={readOnly}',
@@ -14684,7 +14761,8 @@ if (
   );
 }
 
-const publicProfileContent = read('public/api/get_public_profile.php');
+const publicProfileContent =
+  read('public/api/get_public_profile.php') + phpPublicRenderHelperContent;
 const usePublicProfileContent = read('src/hooks/usePublicProfile.ts');
 const profileUtilsContent = read('src/utils/profileUtils.ts');
 const profileOwnerSyncContent =
@@ -14711,9 +14789,7 @@ const sharedPrivacyHelperContent = readSecurityContract();
 if (
   !publicProfileContent.includes('SELECT id, username, role') &&
   !publicProfileContent.includes('created_at AS createdAt') &&
-  usePublicProfileContent.includes(
-    'id: data.user.id ? String(data.user.id) : `public:${data.user.username}`'
-  ) &&
+  usePublicProfileContent.includes('id: `public:${data.username}`') &&
   usePublicProfileContent.includes("role: 'Member'") &&
   !usePublicProfileContent.includes('createdAt: data.user.createdAt')
 ) {
@@ -16849,22 +16925,18 @@ assertIncludes(
   'Dashboard Content Totals Truth',
   dashboardContent + '\n' + read('public/api/get_posts.php'),
   [
-    'const [contentTotals, setContentTotals] = useState({',
-    'const [contentTotalsLoading, setContentTotalsLoading] = useState({',
-    'articles: true,',
-    'pages: true,',
-    "postCountParams.set('countOnly', 'true');",
-    "postCountParams.set('scope', 'all');",
-    'vonFetch(`${API.getPosts}?${postCountParams.toString()}`)',
-    'vonFetch(`${API.getPages}?limit=1`)',
+    '`${API.getPosts}?limit=1&countOnly=true&scope=all`',
+    '`${API.getPages}?limit=1`',
+    'countSnapshot?.identity === countIdentity',
+    '}, [canReadTotals, countIdentity]);',
     "$countOnly = filter_var($queryValue('countOnly', 'false'), FILTER_VALIDATE_BOOLEAN);",
     "$countScope = strtolower((string) $queryValue('scope', ''));",
     '$countStatusClause =',
     "$canReadProtectedPosts && $canReviewPosts && $countScope === 'all'",
     "? ' WHERE 1=1' . ($statusFilter !== null ? ' AND p.status = :statusFilter' : '')",
     'data?.meta?.total',
-    "value={contentTotalsLoading.articles ? '...' : contentTotals.articles.toString()}",
-    "value={contentTotalsLoading.pages ? '...' : contentTotals.pages.toString()}",
+    "value={formatTotal('articles', posts.length)}",
+    "value={formatTotal('pages', pages.length)}",
   ],
   'Dashboard Content Totals Truth: welcome stats use count-only reviewer totals while writer totals stay ownership-scoped.',
   'Dashboard Content Totals Truth: dashboard totals can still use capped preload data or bypass writer ownership.'
@@ -16873,11 +16945,10 @@ assertIncludes(
   'Dashboard Staff Count Loading Truth',
   dashboardContent,
   [
-    'const [activeUsersLoading, setActiveUsersLoading] = useState(true);',
-    'const [totalCommentsLoading, setTotalCommentsLoading] = useState(true);',
-    'vonFetch(API.getUserStats)',
-    "value={totalCommentsLoading ? '...' : totalComments.toString()}",
-    "value={activeUsersLoading ? '...' : activeUsers.toString()}",
+    "canReadTotals && total === undefined ? '...' : String(total ?? fallback)",
+    "['users', API.getUserStats]",
+    "value={formatTotal('comments', fallbackCommentTotal)}",
+    "value={formatTotal('users', users.length)}",
   ],
   'Dashboard Staff Count Loading Truth: comments and active users show loading placeholders until count-only totals resolve.',
   'Dashboard Staff Count Loading Truth: comments or active users can still flash preload fallback counts before count-only totals resolve.'
@@ -19276,6 +19347,7 @@ if (!phpBinary) {
       'api/login.php',
       'api/save_comments.php',
       'api/register.php',
+      'api/username_policy_helper.php',
       'api/newsletter_subscribe.php',
       'api/reset_password.php',
       'api/mail_helper.php',
@@ -23644,7 +23716,11 @@ $postsKey = voncms_public_cache_key('posts-list', [
   'public' => true,
 ]);
 voncms_public_cache_set($postsKey, '{"cached":"posts"}');
-$settingsKey = voncms_public_cache_key('settings-public', ['scope' => 'guest']);
+$legacySettingsKey = voncms_public_cache_key('settings-public', ['scope' => 'guest']);
+voncms_public_cache_set($legacySettingsKey, '{"adminProfile":{"email":"old-profile@example.invalid"}}');
+$oldDigestSettingsKey = voncms_public_cache_key('settings-public', ['scope' => 'guest', 'profileProjection' => 3]);
+voncms_public_cache_set($oldDigestSettingsKey, '{"adminProfile":{"name":"Stale Digest card"}}');
+$settingsKey = voncms_public_cache_key('settings-public', ['scope' => 'guest', 'profileProjection' => 4]);
 voncms_public_cache_set($settingsKey, '{"cached":"settings"}');
 `,
     'utf8'
@@ -23705,7 +23781,7 @@ require ${JSON.stringify(path.join(earlyCacheApiDirectory, 'get_settings.php').r
     !earlyCacheConfigWasLoaded
   ) {
     pass(
-      'Public API Early Cache Hit Runtime: warm subfolder posts and settings responses return without executing von_config.php or opening PDO.'
+      'Public API Early Cache Hit Runtime: warm subfolder responses skip PDO and settings ignore pre-upgrade cached profile data.'
     );
   } else {
     fail(

@@ -545,7 +545,7 @@ export interface SiteSettings {
     'plain' | 'slug' | 'date' | 'day_name' | 'month_name' | 'post_name' | 'category';
   adminProfile?: {
     name: string;
-    email: string;
+    email?: string;
     bio?: string;
     avatar?: string;
   };

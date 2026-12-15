@@ -653,6 +653,7 @@ if (($argv[1] ?? '') === '--worker') {
   require $root . '/public/api/role_capability_helper.php';
   require $root . '/public/api/schema_repair_helper.php';
   require_once $root . '/public/api/publication_time_helper.php';
+  require_once $root . '/public/api/username_policy_helper.php';
   $rateStorage = new ReflectionProperty(RateLimiter::class, 'storageDir');
   $rateStorage->setValue(null, $directory . '/rates/');
   if (!RateLimiter::getStorageHealth()['healthy']) {
@@ -835,6 +836,9 @@ if (($argv[1] ?? '') === '--worker') {
     require_once $root . '/public/search_query_helper.php';
     require_once $root . '/public/media_variants.php';
     require_once $root . '/public/content_metrics_helper.php';
+    if ($endpoint === 'get_public_profile.php') {
+      require_once $root . '/public/public_render_helper.php';
+    }
     // Only suppress scheduled publishing: these reads must not write outside the owned QA DB.
     function voncms_run_scheduler_if_due(PDO $pdo, string $lockFile): int
     {
@@ -2079,6 +2083,104 @@ function actionMysqlDeleteChecks(): void
 }
 
 /** Read the real Settings controller/projection with isolated SQL and fixture authority. */
+function actionReservedUsernameChecks(): void
+{
+  $directory = actionFixture('reserved-usernames');
+  $db = actionDatabase($directory);
+  $db->exec("INSERT INTO settings VALUES('general','admin_profile','{\"name\":\"MediaTeam\"}')");
+  foreach (
+    ['Admin', 'ADMIN', 'administrator', 'root', 'Moderator', 'system', 'VonCMS']
+    as $position => $username
+  ) {
+    $input = [
+      'username' => $username,
+      'email' => 'new@example.invalid',
+      'password' => 'Fixture_New9!',
+    ];
+    foreach (
+      [
+        [
+          'endpoint' => 'register.php',
+          'ip' => '198.51.100.' . ($position + 1),
+          'input' => $input + ['confirmPassword' => $input['password']],
+        ],
+        ['endpoint' => 'save_user.php', 'input' => ['id' => null] + $input],
+        ['endpoint' => 'save_user.php', 'input' => ['id' => '2'] + $input],
+      ]
+      as $request
+    ) {
+      $result = actionRun($directory, [$request])[0];
+      actionCheck(
+        $result['status'] === 400 &&
+          ($result['body']['error'] ?? null) === 'Username not available',
+        'Reserved name produced the wrong result: ' .
+          $request['endpoint'] .
+          ' ' .
+          $username .
+          ' ' .
+          $result['output'],
+      );
+    }
+  }
+  actionCheck(
+    (int) $db->query('SELECT COUNT(*) FROM users')->fetchColumn() === 1,
+    'Reserved attempts changed account count.',
+  );
+  actionCheck(
+    $db->query('SELECT username FROM users WHERE id = 2')->fetchColumn() === 'qa_member',
+    'Reserved rename changed the account.',
+  );
+  actionCheck(
+    (int) $db->query('SELECT COUNT(*) FROM mail_calls')->fetchColumn() === 0,
+    'Reserved signup sent mail.',
+  );
+
+  $db->exec("UPDATE users SET username = 'admin' WHERE id = 2");
+  $retained = actionRun($directory, [
+    [
+      'endpoint' => 'save_user.php',
+      'case' => 'profile-only',
+      'input' => ['username' => 'admin', 'bio' => 'Existing account'],
+    ],
+  ])[0];
+  actionCheck(
+    $retained['status'] === 200 &&
+      $db->query('SELECT username FROM users WHERE id = 2')->fetchColumn() === 'admin',
+    'Unchanged legacy username was blocked.',
+  );
+  $ordinary = actionRun($directory, [
+    [
+      'endpoint' => 'register.php',
+      'ip' => '198.51.100.20',
+      'input' => [
+        'username' => 'MEDIATeam',
+        'email' => 'ordinary@example.invalid',
+        'password' => 'Fixture_New9!',
+        'confirmPassword' => 'Fixture_New9!',
+      ],
+    ],
+  ])[0];
+  actionCheck(
+    $ordinary['status'] === 200 && !empty($ordinary['body']['requiresVerification']),
+    'A matching card name blocked an otherwise valid signup: ' . $ordinary['output'],
+  );
+  $db->exec(
+    "UPDATE settings SET setting_value = '{\"name\":\"MediaDesk\"}' WHERE setting_key = 'admin_profile'",
+  );
+  $renamed = actionRun($directory, [
+    [
+      'endpoint' => 'save_user.php',
+      'case' => 'profile-only',
+      'input' => ['username' => 'MediaDesk'],
+    ],
+  ])[0];
+  actionCheck(
+    $renamed['status'] === 200 &&
+      $db->query('SELECT username FROM users WHERE id = 2')->fetchColumn() === 'MediaDesk',
+    'A matching card name blocked an otherwise valid username change.',
+  );
+}
+
 function actionSettingsChecks(): void
 {
   $directory = actionFixture('settings-read');
@@ -2099,13 +2201,14 @@ function actionSettingsChecks(): void
         'admin_profile',
         json_encode([
           'name' => 'Owner',
-          'email' => 'public@example.invalid',
+          'email' => 'private-profile@example.invalid',
           'password' => 'PRIVATE_PROFILE',
         ]),
         'json',
       ],
       ['general', 'admin_palette', 'harbour-amber', 'string'],
       ['general', 'discussion_enabled', 'false', 'boolean'],
+      ['sidebar', 'layout', '[{"type":"profile","isVisible":true}]', 'json'],
       ['theme', 'active_theme_id', 'theme-digest', 'string'],
       [
         'theme',
@@ -2204,10 +2307,18 @@ function actionSettingsChecks(): void
       $settings['publicCategories'] === ['Visible'],
       'Settings public category projection changed.',
     );
-    actionCheck(
-      $settings['adminProfile']['email'] === 'public@example.invalid',
-      'Settings lost intentional public contact email.',
-    );
+    if ($admin) {
+      actionCheck(
+        $settings['adminProfile']['email'] === 'private-profile@example.invalid',
+        'Authorized Settings lost the private contact email.',
+      );
+    } else {
+      actionCheck(
+        $settings['adminProfile'] === ['name' => 'Owner', 'bio' => '', 'avatar' => ''] &&
+          !str_contains($response['output'], 'private-profile@example.invalid'),
+        'Public Profile Card returned extra fields or lost its name.',
+      );
+    }
     actionCheck(
       !str_contains($response['output'], 'PRIVATE_API'),
       'Settings leaked provider credential.',
@@ -2237,6 +2348,31 @@ function actionSettingsChecks(): void
       );
     }
   }
+
+  [$cardName, $account] = actionRun($directory, [
+    ['endpoint' => 'get_public_profile.php', 'guest' => true, 'query' => ['username' => 'Owner']],
+    [
+      'endpoint' => 'get_public_profile.php',
+      'guest' => true,
+      'query' => ['username' => 'qa_member'],
+    ],
+  ]);
+  actionCheck($cardName['status'] === 404, 'A card display name resolved through the public API.');
+  actionCheck(
+    $account['status'] === 200 && ($account['body']['user']['username'] ?? null) === 'qa_member',
+    'A registered account no longer resolves through the public API.',
+  );
+
+  $pdo->exec(
+    "UPDATE settings SET setting_value='[]' WHERE setting_group='sidebar' AND setting_key='layout'",
+  );
+  $guest = actionRun($directory, [['endpoint' => 'get_settings.php']])[0];
+  actionCheck(
+    $guest['status'] === 200 &&
+      !array_key_exists('adminProfile', $guest['body']) &&
+      !str_contains($guest['output'], 'private-profile@example.invalid'),
+    'Guest Settings still includes the profile when the Profile Card is off.',
+  );
 
   // An intentional empty canonical row must beat old enabled aliases for every reader.
   $insert->execute(['ads', 'configuration', '{"adsEnabled":true,"headerAd":"LEGACY_AD"}', 'json']);
@@ -3786,6 +3922,11 @@ require_once __DIR__ . '/editor/revisions.php';
 require_once __DIR__ . '/users/author-lifecycle.php';
 
 try {
+  if (($argv[1] ?? '') === '--reserved-usernames') {
+    actionReservedUsernameChecks();
+    echo "PASS Reserved usernames: $checks checks through registration and User Manager with disposable SQLite.\n";
+    return;
+  }
   if (($argv[1] ?? '') === '--author-lifecycle') {
     actionAuthorLifecycleChecks();
     echo "PASS Author lifecycle: $checks checks; real Save User/Delete User/Post/Page/Profile controllers with disposable SQLite. Auth/session are fixture boundaries; no installed data.\n";
@@ -3861,6 +4002,7 @@ try {
     return;
   }
   actionSettingsChecks();
+  actionReservedUsernameChecks();
   actionQcRecoveryChecks();
   actionMaintenanceChecks();
   if (($argv[1] ?? '') === '--settings-read') {

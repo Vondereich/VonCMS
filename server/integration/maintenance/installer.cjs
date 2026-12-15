@@ -179,6 +179,7 @@ async function run() {
       'api/publication_time_helper.php',
       'api/install.php',
       'api/schema_repair_helper.php',
+      'api/username_policy_helper.php',
       'api/activity/schema.php',
     ]) {
       fs.copyFileSync(path.join(root, 'public', file), path.join(site, file));
@@ -327,6 +328,8 @@ async function run() {
         };
         for (const [fields, expected] of [
           [{ adminUsername: '<b>bad</b>' }, /^Admin username/],
+          [{ adminUsername: 'ADMIN' }, /^Username not available$/],
+          [{ adminUsername: 'VonCMS' }, /^Username not available$/],
           [{ adminEmail: 'not-an-email' }, /^Please enter a valid admin email/],
           [{}, /^Could not connect to the database/],
         ]) {

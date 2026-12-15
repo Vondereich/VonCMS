@@ -59,6 +59,20 @@ interface DashboardProps {
   canManageAnalytics?: boolean;
 }
 
+type DashboardTotals = Record<'articles' | 'pages' | 'users' | 'comments', number | null>;
+
+async function readDashboardTotal(url: string, signal: AbortSignal): Promise<number | null> {
+  try {
+    const response = await vonFetch(url, { signal });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const total = Number(data?.meta?.total ?? NaN);
+    return Number.isFinite(total) && total >= 0 ? total : null;
+  } catch {
+    return null;
+  }
+}
+
 interface DashboardActivity {
   title: string;
   description: string;
@@ -225,48 +239,64 @@ const DashboardClock: React.FC<{ timeZone: string; canChangeTimeZone: boolean }>
         </div>
         <div
           aria-hidden="true"
-          className="relative aspect-square w-36 shrink-0 rounded-full border border-slate-200 bg-slate-50 md:w-28 dark:border-admin-border dark:bg-admin-inset"
+          className="dashboard-clock-dial relative aspect-square w-36 shrink-0 rounded-full border border-slate-200 bg-slate-50 md:w-32 dark:border-admin-border dark:bg-admin-inset"
         >
           {Array.from({ length: 60 }, (_, tick) => (
             <span
               key={tick}
-              className="absolute inset-2.5"
+              className="absolute inset-2.5 md:inset-2"
               style={{ transform: `rotate(${tick * 6}deg)` }}
             >
               <span
-                className={`absolute left-1/2 top-0 -translate-x-1/2 ${tick % 5 === 0 ? 'h-2 w-0.5 bg-slate-500 dark:bg-neutral-400' : 'h-1 w-px bg-slate-300 dark:bg-neutral-600'}`}
+                data-clock-lume={tick % 5 === 0 ? 'index' : undefined}
+                className={`absolute left-1/2 top-0 -translate-x-1/2 ${tick % 5 === 0 ? 'h-2 w-0.5 bg-slate-500 md:h-1.5 dark:bg-neutral-400' : 'h-1 w-px bg-slate-300 dark:bg-neutral-600'}`}
               />
             </span>
           ))}
-          <span className="absolute left-1/2 top-6 -translate-x-1/2 text-xs font-medium text-slate-500 md:top-4 dark:text-neutral-400">
+          <span
+            data-clock-lume="numeral"
+            className="absolute left-1/2 top-6 -translate-x-1/2 text-xs font-medium text-slate-500 md:top-4 md:leading-none dark:text-neutral-400"
+          >
             12
           </span>
-          <span className="absolute right-6 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-500 md:right-4 dark:text-neutral-400">
+          <span
+            data-clock-lume="numeral"
+            className="absolute right-6 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-500 md:right-4 dark:text-neutral-400"
+          >
             3
           </span>
-          <span className="absolute bottom-6 left-1/2 -translate-x-1/2 text-xs font-medium text-slate-500 md:bottom-4 dark:text-neutral-400">
+          <span
+            data-clock-lume="numeral"
+            className="absolute bottom-6 left-1/2 -translate-x-1/2 text-xs font-medium text-slate-500 md:bottom-4 md:leading-none dark:text-neutral-400"
+          >
             6
           </span>
-          <span className="absolute left-6 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-500 md:left-4 dark:text-neutral-400">
+          <span
+            data-clock-lume="numeral"
+            className="absolute left-6 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-500 md:left-4 dark:text-neutral-400"
+          >
             9
           </span>
           <span
             data-clock-hand="hour"
-            className="absolute bottom-1/2 left-1/2 h-[24%] w-1.5 origin-bottom rounded-full bg-blue-600 dark:bg-blue-400"
+            className="absolute bottom-1/2 left-1/2 h-[24%] w-1.5 origin-bottom rounded-full bg-blue-600 md:h-[21%] dark:bg-blue-400"
             style={{
               transform: `translateX(-50%) rotate(${(hour % 12) * 30 + minute * 0.5 + second / 120}deg)`,
             }}
           />
           <span
             data-clock-hand="minute"
-            className="absolute bottom-1/2 left-1/2 h-[35%] w-0.75 origin-bottom rounded-full bg-blue-600 dark:bg-blue-400"
+            className="absolute bottom-1/2 left-1/2 h-[35%] w-0.75 origin-bottom rounded-full bg-blue-600 md:h-[27%] dark:bg-blue-400"
             style={{ transform: `translateX(-50%) rotate(${minute * 6 + second * 0.1}deg)` }}
           />
-          <span className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600 dark:bg-blue-400" />
+          <span
+            data-clock-lume="pin"
+            className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600 dark:bg-blue-400"
+          />
         </div>
         <time
           dateTime={clockNow.toISOString()}
-          className="block font-mono text-lg font-bold tabular-nums text-slate-800 dark:text-white"
+          className="block font-mono text-lg font-bold tabular-nums text-slate-800 md:text-xl md:leading-tight dark:text-white"
           aria-label={`Current time in ${effectiveTimeZone}: ${formattedClockTime}`}
         >
           {formattedClockTime}
@@ -308,14 +338,6 @@ const VpDashboard: React.FC<DashboardProps> = ({
   const navigate = useNavigate();
   const [showAuditLog, setShowAuditLog] = useState(false);
   const [storageData, setStorageData] = useState({ used: '0 MB' });
-  const [contentTotals, setContentTotals] = useState({
-    articles: 0,
-    pages: 0,
-  });
-  const [contentTotalsLoading, setContentTotalsLoading] = useState({
-    articles: true,
-    pages: true,
-  });
   const [days, setDays] = useState(7);
   const [analyticsTab, setAnalyticsTab] = useState<'traffic' | 'articles'>('traffic');
   const [reportMode, setReportMode] = useState<AnalyticsReportMode>(
@@ -394,149 +416,48 @@ const VpDashboard: React.FC<DashboardProps> = ({
     }
   }, [canManageSystem, checkForUpdates]);
 
-  // Calculate Real Stats
-  const [activeUsers, setActiveUsers] = useState(users.length);
-  const [activeUsersLoading, setActiveUsersLoading] = useState(true);
+  const userId = currentUser?.id;
+  const role = currentUser?.role?.toLowerCase();
+  const countIdentity = useMemo(() => ({ userId, role }), [userId, role]);
+  const canReadTotals =
+    Boolean(userId) && ['admin', 'root', 'moderator', 'writer'].includes(role || '');
+  const [countSnapshot, setCountSnapshot] = useState<{
+    identity: typeof countIdentity;
+    totals: Partial<DashboardTotals>;
+  } | null>(null);
+  const serverTotals = countSnapshot?.identity === countIdentity ? countSnapshot.totals : undefined;
   const fallbackCommentTotal = useMemo(() => flattenComments(comments).length, [comments]);
-  const [totalComments, setTotalComments] = useState(fallbackCommentTotal);
-  const [totalCommentsLoading, setTotalCommentsLoading] = useState(true);
+  const formatTotal = (kind: keyof DashboardTotals, fallback: number) => {
+    const total = serverTotals?.[kind];
+    return canReadTotals && total === undefined ? '...' : String(total ?? fallback);
+  };
 
   useEffect(() => {
-    setActiveUsers((prev) => Math.max(prev, users.length));
-  }, [users.length]);
+    if (!canReadTotals) return;
 
-  useEffect(() => {
-    setTotalComments((prev) => Math.max(prev, fallbackCommentTotal));
-  }, [fallbackCommentTotal]);
+    const controller = new AbortController();
+    const requests: [keyof DashboardTotals, string][] = [
+      ['articles', `${API.getPosts}?limit=1&countOnly=true&scope=all`],
+      ['pages', `${API.getPages}?limit=1`],
+      ['users', API.getUserStats],
+      ['comments', `${API.getComments}?flat=true&page=1&limit=1`],
+    ];
 
-  useEffect(() => {
-    const role = currentUser?.role?.toLowerCase();
-    const fallbackArticleTotal = posts.length;
-    const fallbackPageTotal = pages.length;
-
-    if (!['admin', 'root', 'moderator', 'writer'].includes(role || '')) {
-      setContentTotals({
-        articles: fallbackArticleTotal,
-        pages: fallbackPageTotal,
+    for (const [kind, url] of requests) {
+      void readDashboardTotal(url, controller.signal).then((total) => {
+        if (controller.signal.aborted) return;
+        setCountSnapshot((previous) => ({
+          identity: countIdentity,
+          totals: {
+            ...(previous?.identity === countIdentity ? previous.totals : {}),
+            [kind]: total,
+          },
+        }));
       });
-      setContentTotalsLoading({
-        articles: false,
-        pages: false,
-      });
-      return;
     }
 
-    let cancelled = false;
-    setContentTotalsLoading({
-      articles: true,
-      pages: true,
-    });
-
-    const postCountParams = new URLSearchParams();
-    postCountParams.set('limit', '1');
-    postCountParams.set('countOnly', 'true');
-    postCountParams.set('scope', 'all');
-
-    Promise.all([
-      vonFetch(`${API.getPosts}?${postCountParams.toString()}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) =>
-          Number.isFinite(Number(data?.meta?.total))
-            ? Number(data?.meta?.total)
-            : fallbackArticleTotal
-        )
-        .catch(() => fallbackArticleTotal),
-      vonFetch(`${API.getPages}?limit=1`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) =>
-          Number.isFinite(Number(data?.meta?.total)) ? Number(data?.meta?.total) : fallbackPageTotal
-        )
-        .catch(() => fallbackPageTotal),
-    ]).then(([articles, totalPages]) => {
-      if (cancelled) return;
-      setContentTotals({
-        articles: Math.max(fallbackArticleTotal, articles),
-        pages: Math.max(fallbackPageTotal, totalPages),
-      });
-      setContentTotalsLoading({
-        articles: false,
-        pages: false,
-      });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.role, posts.length, pages.length]);
-
-  useEffect(() => {
-    const role = currentUser?.role?.toLowerCase();
-    if (!['admin', 'root', 'moderator', 'writer'].includes(role || '')) {
-      setActiveUsers(users.length);
-      setActiveUsersLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setActiveUsersLoading(true);
-
-    vonFetch(API.getUserStats)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        const resolvedTotal = Number(data?.meta?.total);
-        if (Number.isFinite(resolvedTotal)) {
-          setActiveUsers(Math.max(users.length, resolvedTotal));
-        }
-      })
-      .catch(() => setActiveUsers(users.length))
-      .finally(() => {
-        if (!cancelled) {
-          setActiveUsersLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.role, users.length]);
-
-  useEffect(() => {
-    const role = currentUser?.role?.toLowerCase();
-    if (!['admin', 'root', 'moderator', 'writer'].includes(role || '')) {
-      setTotalComments(fallbackCommentTotal);
-      setTotalCommentsLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setTotalCommentsLoading(true);
-    const params = new URLSearchParams({
-      flat: 'true',
-      page: '1',
-      limit: '1',
-    });
-
-    vonFetch(`${API.getComments}?${params.toString()}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        const resolvedTotal = Number(data?.meta?.total);
-        if (Number.isFinite(resolvedTotal)) {
-          setTotalComments(Math.max(fallbackCommentTotal, resolvedTotal));
-        }
-      })
-      .catch(() => setTotalComments(fallbackCommentTotal))
-      .finally(() => {
-        if (!cancelled) {
-          setTotalCommentsLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.role, fallbackCommentTotal]);
+    return () => controller.abort();
+  }, [canReadTotals, countIdentity]);
 
   // Storage scans the upload tree, so keep it independent from analytics period changes.
   useEffect(() => {
@@ -804,25 +725,25 @@ const VpDashboard: React.FC<DashboardProps> = ({
         <div className="grid min-w-0 grid-cols-2 gap-3 md:gap-2">
           <StatCard
             title="Articles"
-            value={contentTotalsLoading.articles ? '...' : contentTotals.articles.toString()}
+            value={formatTotal('articles', posts.length)}
             icon={<FileText size={18} />}
             iconColor="text-sky-600"
           />
           <StatCard
             title="Pages"
-            value={contentTotalsLoading.pages ? '...' : contentTotals.pages.toString()}
+            value={formatTotal('pages', pages.length)}
             icon={<FileStack size={18} />}
             iconColor="text-emerald-600"
           />
           <StatCard
             title="Comments"
-            value={totalCommentsLoading ? '...' : totalComments.toString()}
+            value={formatTotal('comments', fallbackCommentTotal)}
             icon={<MessageSquare size={18} />}
             iconColor="text-purple-600"
           />
           <StatCard
             title="Active Users"
-            value={activeUsersLoading ? '...' : activeUsers.toString()}
+            value={formatTotal('users', users.length)}
             icon={<Users size={18} />}
             iconColor="text-blue-600"
           />

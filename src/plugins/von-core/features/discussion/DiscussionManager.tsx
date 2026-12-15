@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import Gravatar from '../../../../components/Gravatar';
 import { SafeImage } from '../../../../components/SafeImage';
 import { Comment, Post, SiteSettings } from '../../../../types';
@@ -41,9 +41,10 @@ type ModerationTab = 'pending' | 'spam' | 'approved';
 interface DiscussionState {
   activeTab: ModerationTab;
   pageItems: Comment[];
-  meta: FetchMeta;
+  meta: FetchMeta | null;
   counts: Record<ModerationTab, number>;
   loading: boolean;
+  pageError: boolean;
   currentPage: number;
   searchQuery: string;
   searchInput: string;
@@ -55,9 +56,9 @@ interface DiscussionState {
 type DiscussionAction =
   | { type: 'setTab'; tab: ModerationTab }
   | { type: 'setCounts'; counts: Record<ModerationTab, number> }
-  | { type: 'setLoading'; loading: boolean }
+  | { type: 'loadPage'; page: number }
   | { type: 'setPage'; pageItems: Comment[]; meta: FetchMeta; currentPage: number }
-  | { type: 'resetPage' }
+  | { type: 'failPage' }
   | { type: 'setSearchInput'; searchInput: string }
   | { type: 'setSearchQuery'; searchQuery: string }
   | { type: 'clearSearch' }
@@ -84,9 +85,10 @@ const emptyCounts: Record<ModerationTab, number> = {
 const initialState: DiscussionState = {
   activeTab: 'pending',
   pageItems: [],
-  meta: emptyMeta,
+  meta: null,
   counts: emptyCounts,
   loading: true,
+  pageError: false,
   currentPage: 1,
   searchQuery: '',
   searchInput: '',
@@ -131,28 +133,55 @@ const getActiveTabLabel = (activeTab: ModerationTab) =>
 const discussionReducer = (state: DiscussionState, action: DiscussionAction): DiscussionState => {
   switch (action.type) {
     case 'setTab':
-      return { ...state, activeTab: action.tab };
+      return state.activeTab === action.tab
+        ? state
+        : {
+            ...state,
+            activeTab: action.tab,
+            meta: null,
+            currentPage: 1,
+            loading: true,
+            pageError: false,
+          };
     case 'setCounts':
       return { ...state, counts: action.counts };
-    case 'setLoading':
-      return { ...state, loading: action.loading };
+    case 'loadPage':
+      return { ...state, currentPage: action.page, loading: true, pageError: false };
     case 'setPage':
       return {
         ...state,
         pageItems: action.pageItems,
         meta: action.meta,
         currentPage: action.currentPage,
+        loading: false,
       };
-    case 'resetPage':
-      return { ...state, pageItems: [], meta: emptyMeta, currentPage: 1 };
+    case 'failPage':
+      return { ...state, loading: false, pageError: true };
     case 'setSearchInput':
       return { ...state, searchInput: action.searchInput };
     case 'setSearchQuery':
       return state.searchQuery === action.searchQuery
         ? state
-        : { ...state, searchQuery: action.searchQuery };
+        : {
+            ...state,
+            searchQuery: action.searchQuery,
+            meta: null,
+            currentPage: 1,
+            loading: true,
+            pageError: false,
+          };
     case 'clearSearch':
-      return { ...state, searchInput: '', searchQuery: '' };
+      return state.searchQuery
+        ? {
+            ...state,
+            searchInput: '',
+            searchQuery: '',
+            meta: null,
+            currentPage: 1,
+            loading: true,
+            pageError: false,
+          }
+        : { ...state, searchInput: '' };
     case 'setDeleting':
       return { ...state, isDeleting: action.commentId };
     case 'setUpdatingStatus':
@@ -166,18 +195,16 @@ const discussionReducer = (state: DiscussionState, action: DiscussionAction): Di
 
 interface HeaderProps {
   searchQuery: string;
-  totalComments: number;
+  summary: string | null;
   onClearSearch: () => void;
 }
 
-const DiscussionHeader: React.FC<HeaderProps> = ({ searchQuery, totalComments, onClearSearch }) => (
+const DiscussionHeader: React.FC<HeaderProps> = ({ searchQuery, summary, onClearSearch }) => (
   <div className="flex items-center justify-between">
     <div className="flex flex-col gap-2">
       <div>
         <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Discussion Moderation</h2>
-        <p className="text-sm text-slate-500">
-          Manage user comments and discussions ({totalComments} total).
-        </p>
+        {summary && <p className="text-sm text-slate-500">{summary}</p>}
       </div>
       {searchQuery && (
         <div className="flex items-center gap-2 text-sm">
@@ -428,6 +455,7 @@ const CommentRow: React.FC<CommentRowProps> = ({
 
 interface CommentsPanelProps {
   loading: boolean;
+  pageError: boolean;
   settings: SiteSettings;
   pageItems: Comment[];
   currentPage: number;
@@ -438,12 +466,14 @@ interface CommentsPanelProps {
   activeTabLabel: string;
   getPostTitle: (postId: string) => string;
   onPageChange: (page: number) => void;
+  onRetry: () => void;
   onStatusChange: (commentId: string, status: ModerationTab) => void;
   onDeleteClick: (comment: Comment) => void;
 }
 
 const CommentsPanel: React.FC<CommentsPanelProps> = ({
   loading,
+  pageError,
   settings,
   pageItems,
   currentPage,
@@ -454,9 +484,27 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
   activeTabLabel,
   getPostTitle,
   onPageChange,
+  onRetry,
   onStatusChange,
   onDeleteClick,
 }) => {
+  if (pageError) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center dark:border-admin-border dark:bg-admin-panel">
+        <p role="alert" className="text-sm text-slate-600 dark:text-slate-300">
+          {searchQuery ? 'Could not load search results.' : 'Could not load comments.'}
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-3 min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-medium dark:border-admin-border"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-12 shadow-xs dark:border-admin-border dark:bg-admin-panel">
@@ -592,6 +640,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
     meta,
     counts,
     loading,
+    pageError,
     currentPage,
     searchQuery,
     searchInput,
@@ -601,7 +650,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
   } = state;
   const isSearchMode = searchQuery !== '';
 
-  const fetchCounts = useCallback(async (search?: string) => {
+  const fetchCounts = useCallback(async () => {
     const requestId = ++countsRequestId.current;
     try {
       const tabs: ModerationTab[] = ['pending', 'approved', 'spam'];
@@ -613,7 +662,6 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
             limit: '1',
           });
           params.set('status', status);
-          if (search) params.set('search', search);
 
           const res = await vonFetch(`${API.getComments}?${params.toString()}`);
           if (!res.ok) {
@@ -645,7 +693,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
   const fetchCommentsPage = useCallback(
     async (page: number, filters?: { search?: string }) => {
       const requestId = ++commentsRequestId.current;
-      dispatch({ type: 'setLoading', loading: true });
+      dispatch({ type: 'loadPage', page });
 
       const params = new URLSearchParams({
         flat: 'true',
@@ -663,15 +711,25 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
 
         const data = await res.json();
         if (requestId !== commentsRequestId.current) return;
+        const total: unknown = data?.meta?.total;
+        if (
+          data?.success !== true ||
+          !Array.isArray(data.comments) ||
+          typeof total !== 'number' ||
+          !Number.isSafeInteger(total) ||
+          total < 0
+        ) {
+          throw new Error('Invalid comments response');
+        }
 
         const resolvedPage = Number(data?.meta?.page || page);
         dispatch({
           type: 'setPage',
-          pageItems: Array.isArray(data?.comments) ? data.comments : [],
+          pageItems: data.comments,
           meta: {
             page: resolvedPage,
             limit: Number(data?.meta?.limit || itemsPerPage),
-            total: Number(data?.meta?.total || 0),
+            total,
             totalPages: Math.max(1, Number(data?.meta?.totalPages || 1)),
             hasMore: Boolean(data?.meta?.hasMore),
           },
@@ -680,11 +738,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
       } catch (error) {
         if (requestId === commentsRequestId.current) {
           console.warn('Failed to fetch comments page:', error);
-          dispatch({ type: 'resetPage' });
-        }
-      } finally {
-        if (requestId === commentsRequestId.current) {
-          dispatch({ type: 'setLoading', loading: false });
+          dispatch({ type: 'failPage' });
         }
       }
     },
@@ -693,10 +747,14 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
 
   const refreshComments = useCallback(async () => {
     await Promise.all([
-      fetchCounts(searchQuery || undefined),
+      searchQuery ? undefined : fetchCounts(),
       fetchCommentsPage(currentPage, { search: searchQuery || undefined }),
     ]);
   }, [currentPage, fetchCommentsPage, fetchCounts, searchQuery]);
+  const latestRefreshComments = useRef(refreshComments);
+  useLayoutEffect(() => {
+    latestRefreshComments.current = refreshComments;
+  }, [refreshComments]);
 
   useEffect(() => {
     const trimmedQuery = searchInput.trim();
@@ -708,7 +766,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
   }, [searchInput]);
 
   useEffect(() => {
-    void fetchCounts(searchQuery || undefined);
+    if (!searchQuery) void fetchCounts();
   }, [fetchCounts, searchQuery]);
 
   useEffect(() => {
@@ -728,7 +786,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
   };
 
   const handlePageChange = (page: number) => {
-    if (page < 1 || page > meta.totalPages) {
+    if (!meta || page < 1 || page > meta.totalPages) {
       return;
     }
 
@@ -739,7 +797,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
     dispatch({ type: 'setDeleting', commentId });
     try {
       await Promise.resolve(onDeleteComment(commentId));
-      await refreshComments();
+      await latestRefreshComments.current();
     } finally {
       dispatch({ type: 'setDeleting', commentId: null });
     }
@@ -765,7 +823,7 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
     try {
       const success = await Promise.resolve(onUpdateCommentStatus(commentId, status));
       if (success) {
-        await refreshComments();
+        await latestRefreshComments.current();
       }
     } finally {
       statusUpdateInFlight.current = false;
@@ -778,14 +836,21 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
     return post?.title || `Post #${postId}`;
   };
 
-  const totalComments = counts.pending + counts.approved + counts.spam;
+  const searchTotal = meta?.total;
+  const countSummary = isSearchMode
+    ? pageError
+      ? null
+      : searchTotal === undefined
+        ? 'Searching comments and discussions…'
+        : `${searchTotal} ${searchTotal === 1 ? 'match' : 'matches'}`
+    : `Manage user comments and discussions (${counts.pending + counts.approved + counts.spam} total).`;
   const activeTabLabel = getActiveTabLabel(activeTab);
 
   return (
     <div className="space-y-6">
       <DiscussionHeader
         searchQuery={searchQuery}
-        totalComments={totalComments}
+        summary={countSummary}
         onClearSearch={clearSearch}
       />
 
@@ -800,9 +865,6 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:border-admin-border dark:bg-admin-panel/60 dark:text-slate-300">
           Searching all statuses for{' '}
           <span className="font-semibold text-slate-900 dark:text-white">"{searchQuery}"</span>
-          <span className="ml-2 text-slate-500 dark:text-slate-400">
-            {meta.total} {meta.total === 1 ? 'match' : 'matches'}
-          </span>
         </div>
       )}
 
@@ -823,15 +885,17 @@ const DiscussionManager: React.FC<DiscussionManagerProps> = ({
       <CommentsPanel
         settings={settings}
         loading={loading}
+        pageError={pageError}
         pageItems={pageItems}
         currentPage={currentPage}
-        meta={meta}
+        meta={meta ?? emptyMeta}
         isDeleting={isDeleting}
         updatingStatusId={updatingStatusId}
         searchQuery={searchQuery}
         activeTabLabel={activeTabLabel}
         getPostTitle={getPostTitle}
         onPageChange={handlePageChange}
+        onRetry={() => void fetchCommentsPage(currentPage, { search: searchQuery || undefined })}
         onStatusChange={(commentId, status) => void handleStatusChange(commentId, status)}
         onDeleteClick={(comment) => dispatch({ type: 'setDeleteConfirm', comment })}
       />

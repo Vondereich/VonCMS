@@ -5,12 +5,24 @@ import { vonFetch } from '../utils/api';
 
 interface AdminProfile {
   name?: string;
-  email?: string;
-  bio?: string;
 }
 
-const publicProfileCache = new Map<string, User>();
+const normalizePublicUser = (data: {
+  username: string;
+  display_name?: string;
+  avatar?: string;
+  bio?: string;
+}): User => ({
+  id: `public:${data.username}`,
+  username: data.username,
+  display_name: data.display_name || '',
+  email: '',
+  role: 'Member',
+  bio: data.bio || '',
+  avatar: data.avatar || '',
+});
 
+const publicProfileCache = new Map<string, User>();
 export const invalidatePublicProfileCache = (username: string): void => {
   publicProfileCache.delete(username.trim());
 };
@@ -42,22 +54,23 @@ export const updatePublicProfileCache = (username: string | undefined, updates: 
  *
  * Resolution priority:
  * 1. Find in allUsers array
- * 2. Fetch from public API if not found
- * 3. Fall back to adminProfile settings
- * 4. Return null for unresolved profiles so the route can 404
+ * 2. Use the fetched or cached profile for this username
+ * 3. Fetch from the public API if unresolved
  */
 export const usePublicProfile = (
   selectedProfile: string | undefined | null,
   allUsers: User[],
-  adminProfile?: AdminProfile
+  // Preserve the hook signature for themes using the existing theme SDK.
+  _legacySettingsProfile?: AdminProfile
 ) => {
   const [fetchedProfile, setFetchedProfile] = useState<User | null>(() =>
     selectedProfile ? publicProfileCache.get(selectedProfile) || null : null
   );
   const [isLoading, setIsLoading] = useState(false);
-  const [settledProfile, setSettledProfile] = useState<string | null>(() =>
+  const [settledUsername, setSettledUsername] = useState<string | null>(() =>
     selectedProfile && publicProfileCache.has(selectedProfile) ? selectedProfile : null
   );
+  const hasSettled = settledUsername !== null && settledUsername === selectedProfile;
   const cachedProfile = selectedProfile ? publicProfileCache.get(selectedProfile) : undefined;
   const requestIdRef = useRef(0);
 
@@ -66,16 +79,15 @@ export const usePublicProfile = (
     if (!selectedProfile) {
       requestIdRef.current += 1;
       setFetchedProfile(null);
-      setSettledProfile(null);
+      setSettledUsername(null);
       setIsLoading(false);
       return;
     }
-
     const existsInUsers = allUsers.find((u) => u.username === selectedProfile);
     if (existsInUsers) {
       requestIdRef.current += 1;
       setFetchedProfile(null);
-      setSettledProfile(selectedProfile);
+      setSettledUsername(selectedProfile);
       setIsLoading(false);
       return;
     }
@@ -84,15 +96,7 @@ export const usePublicProfile = (
     if (cachedProfile) {
       requestIdRef.current += 1;
       setFetchedProfile(cachedProfile);
-      setSettledProfile(selectedProfile);
-      setIsLoading(false);
-      return;
-    }
-
-    if (adminProfile && (selectedProfile === 'Admin' || selectedProfile === adminProfile.name)) {
-      requestIdRef.current += 1;
-      setFetchedProfile(null);
-      setSettledProfile(selectedProfile);
+      setSettledUsername(selectedProfile);
       setIsLoading(false);
       return;
     }
@@ -102,7 +106,7 @@ export const usePublicProfile = (
     const abortController = new AbortController();
     setIsLoading(true);
     setFetchedProfile(null);
-    setSettledProfile(null);
+    setSettledUsername(null);
 
     vonFetch(`${API.getPublicProfile}?username=${encodeURIComponent(selectedProfile)}`, {
       signal: abortController.signal,
@@ -110,28 +114,25 @@ export const usePublicProfile = (
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (requestId !== requestIdRef.current) return;
-        if (data?.success && data.user && data.user.username === selectedProfile) {
-          const nextProfile = {
-            id: data.user.id ? String(data.user.id) : `public:${data.user.username}`,
-            username: data.user.username,
-            display_name: data.user.display_name || '',
-            email: '', // Not exposed in public API
-            role: 'Member',
-            bio: data.user.bio || '',
-            avatar: data.user.avatar || '',
-          } as User;
+        const user = data?.user;
+        if (
+          data?.success &&
+          typeof user?.username === 'string' &&
+          user.username.toLowerCase() === selectedProfile.toLowerCase()
+        ) {
+          const nextProfile = normalizePublicUser(user);
           publicProfileCache.set(selectedProfile, nextProfile);
           setFetchedProfile(nextProfile);
         } else {
           setFetchedProfile(null);
         }
-        setSettledProfile(selectedProfile);
+        setSettledUsername(selectedProfile);
       })
       .catch((err) => {
         if ((err as Error)?.name === 'AbortError') return;
         if (requestId !== requestIdRef.current) return;
         setFetchedProfile(null);
-        setSettledProfile(selectedProfile);
+        setSettledUsername(selectedProfile);
       })
       .finally(() => {
         if (requestId === requestIdRef.current) {
@@ -143,7 +144,7 @@ export const usePublicProfile = (
       requestIdRef.current += 1;
       abortController.abort();
     };
-  }, [selectedProfile, allUsers, adminProfile]);
+  }, [selectedProfile, allUsers]);
 
   // Resolve target profile with priority
   const targetProfile = useMemo(() => {
@@ -154,33 +155,17 @@ export const usePublicProfile = (
     if (fromUsers) return fromUsers;
 
     // 2. Check fetched profile
-    if (fetchedProfile?.username === selectedProfile) return fetchedProfile;
-    if (cachedProfile?.username === selectedProfile) return cachedProfile;
-
-    // 3. Check admin profile settings
-    if (adminProfile && (selectedProfile === 'Admin' || selectedProfile === adminProfile.name)) {
-      return {
-        id: 'admin',
-        username: adminProfile.name || 'Admin',
-        display_name: adminProfile.name || 'Admin',
-        email: adminProfile.email || '',
-        role: 'Admin',
-        bio: adminProfile.bio || '',
-      } as User;
-    }
-
-    // 4. Invalid profile should stay unresolved so the route can become a real 404.
-    return null;
-  }, [selectedProfile, allUsers, fetchedProfile, cachedProfile, adminProfile]);
+    return (hasSettled ? fetchedProfile : null) ?? cachedProfile ?? null;
+  }, [selectedProfile, allUsers, fetchedProfile, cachedProfile, hasSettled]);
 
   const isPendingProfileFetch = useMemo(() => {
     if (!selectedProfile || targetProfile) return false;
-    return settledProfile !== selectedProfile;
-  }, [selectedProfile, targetProfile, settledProfile]);
+    return !hasSettled;
+  }, [selectedProfile, targetProfile, hasSettled]);
 
   return {
     targetProfile,
-    fetchedProfile,
+    fetchedProfile: hasSettled ? fetchedProfile : null,
     isLoading: isLoading || isPendingProfileFetch,
   };
 };

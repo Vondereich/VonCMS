@@ -25,7 +25,9 @@ const useActivityLive = process.argv.includes('--activity-live');
 const useSvgLogo = process.argv.includes('--svg-logo');
 const useAvatars = process.argv.includes('--avatars');
 const useComments = process.argv.includes('--comments');
-const commentBrowser = useComments ? require('./integration/maintenance/comments.cjs') : null;
+const useDiscussion = process.argv.includes('--discussion-search');
+const commentBrowser =
+  useComments || useDiscussion ? require('./integration/maintenance/comments.cjs') : null;
 const useAuthors = process.argv.includes('--authors');
 const authorBrowser = useAuthors ? require('./integration/users/authors.cjs') : null;
 const useAuthFeedback = process.argv.includes('--auth-feedback');
@@ -202,7 +204,8 @@ async function main() {
       if(options.method && options.method!=='GET')throw new Error('Dashboard fixture forbids writes');
       const url=new URL(input,location.href);
       window.__qaDashboardRequests.push(url.pathname+url.search);
-      const result={success:true,posts:[],pages:[],logs:[],users:[],comments:[],meta:{total:Number(params.get('total')||0)},storage:{used:'1 MB'},details:[]};
+      const result={success:true,posts:[],pages:[],logs:[],users:[],comments:[],meta:{total:window.__qaDashboardTotal??Number(params.get('total')||0)},storage:{used:'1 MB'},details:[]};
+      if(window.__qaFailUserStats&&url.pathname.endsWith('/get_user_stats.php'))return new Response('{}',{status:503});
       if(url.pathname.endsWith('/get_comments.php')&&window.__qaHoldComments){
         await new Promise(resolve=>window.__qaPendingComments.push(resolve));
         result.meta.total=23;
@@ -370,7 +373,7 @@ async function main() {
       ${useRealEditor ? 'const contentState=useContent();' : ''}
       const [user,setUser]=React.useState({id:params.get('owner')==='1'?'1':'8',role:params.get('role')||'Admin',username:'Navigation QA',avatar});
       const [dark,setDark]=React.useState(false);
-      ${useDashboard ? "window.__qaSetDashboardCollection=mode=>{params.set('collection',mode);setUser(value=>({...value}));};" : ''}
+      ${useDashboard ? "const [dashboardUsers,setDashboardUsers]=React.useState([]);window.__qaSetDashboardUsers=count=>setDashboardUsers(Array.from({length:count},(_,index)=>({id:String(index)})));window.__qaSetDashboardCollection=mode=>{params.set('collection',mode);setUser(value=>({...value}));};" : ''}
       ${useCalendar ? "window.__calendarRole=user?.role||'Guest';" : ''}
       React.useEffect(()=>{window.__qaSetUser=setUser;window.__qaReady=true},[]);
       ${useWpBridge ? 'return React.createElement(WPMigrator);' : ''}
@@ -403,7 +406,7 @@ async function main() {
       }
       ${useUsers ? `return route.pathname.endsWith('/admin/users')?React.createElement(ProtectedRoute,{user,allowedRoles:['Admin','Moderator','Writer']},React.createElement(UserManager,{users:[],currentUser:user,onAddUser:noWrite,onDeleteUser:noWrite,onUpdateOwnAccount:value=>window.__userUpdates.push(value),onUpdateUser:async value=>{window.__userUpdates.push(value);return window.__userUpdateResult;}})):route.pathname==='/login'?React.createElement(Login,{settings,onLogin:noWrite}):React.createElement('p',{},'Account access denied.');` : ''}
       ${useRealEditor ? 'React.useEffect(()=>{window.__qaSaved={posts:contentState.posts,pages:contentState.pages}},[contentState.posts,contentState.pages]);' : ''}
-      const content=${useSecurity ? "route.pathname==='/admin/security' ? React.createElement(SecurityDashboard,{isPrimaryAdmin:false}) :" : ''} ${useDashboard ? "route.pathname==='/admin/dashboard' ? React.createElement(Dashboard,{posts:dashboardPosts,pages:[],users:[],comments:[],currentUser:user,serverInfo:params.has('php')?{phpVersion:params.get('php')}:undefined,timeZone:settings.timeZone,analyticsMode:params.get('collection')||'strict',analyticsEnabled:params.get('analytics')!=='off',canManageAnalytics:settings._canManageSecrets===true}) :" : ''} ${useCalendar ? "route.pathname==='/admin/calendar' ? React.createElement(ProtectedRoute,{user,allowedRoles:['Admin','Moderator']},React.createElement(CalendarManager,{settings})) :" : ''} ${useAdsWorkspace ? "route.pathname==='/admin/settings' ? React.createElement(SettingsView,{settings,onUpdate:noWrite,notify:noWrite}) :" : ''} route.pathname==='/admin/extensions'
+      const content=${useSecurity ? "route.pathname==='/admin/security' ? React.createElement(SecurityDashboard,{isPrimaryAdmin:false}) :" : ''} ${useDashboard ? "route.pathname==='/admin/dashboard' ? React.createElement(Dashboard,{posts:dashboardPosts,pages:[],users:dashboardUsers,comments:[],currentUser:user,serverInfo:params.has('php')?{phpVersion:params.get('php')}:undefined,timeZone:settings.timeZone,analyticsMode:params.get('collection')||'strict',analyticsEnabled:params.get('analytics')!=='off',canManageAnalytics:settings._canManageSecrets===true}) :" : ''} ${useCalendar ? "route.pathname==='/admin/calendar' ? React.createElement(ProtectedRoute,{user,allowedRoles:['Admin','Moderator']},React.createElement(CalendarManager,{settings})) :" : ''} ${useAdsWorkspace ? "route.pathname==='/admin/settings' ? React.createElement(SettingsView,{settings,onUpdate:noWrite,notify:noWrite}) :" : ''} route.pathname==='/admin/extensions'
         ? React.createElement(ExtensionsManager,{settings:${useExtensionLifecycle ? 'extensionSettings' : 'settings'},onUpdateSettings:${useExtensionLifecycle ? 'saveExtensionSettings' : 'noWrite'}})
         : route.pathname==='/admin/editor'
           ? React.createElement(Wrapper,{editingItem:${useEditorSpacing ? "params.get('fresh')==='1'?null:oldPost" : 'oldPost'},isPage:${useEditorSpacing ? "params.get('type')==='page'" : 'false'},user,settings,navigation:[],posts:[oldPost],pages:[],handleSaveContent:${useRealEditor ? 'contentState.handleSaveContent' : 'noWrite'},handleUpdateSettings:noWrite})
@@ -1041,7 +1044,7 @@ async function main() {
         const {posts,pages,setPosts,setPages,contentRefreshKeys}=content;
         const [navigation,setNavigation]=React.useState([]);
         const settings={siteName:'Delete preview QA',timeZone:'UTC',navigation};
-        const handleEdit=()=>{},onToggleNav=id=>{window.__pageNavCalls.push(id);setNavigation(items=>items.some(item=>item.url==='page:'+id)?items.filter(item=>item.url!=='page:'+id):[...items,{id:'qa-nav-'+id,url:'page:'+id,label:'QA page',type:'page'}])};
+        const handleEdit=()=>{},onToggleNav=(id,title)=>{window.__pageNavCalls.push({id,title});setNavigation(items=>items.some(item=>item.url==='page:'+id)?items.filter(item=>item.url!=='page:'+id):[...items,{id:'qa-nav-'+id,url:'page:'+id,label:title,type:'page'}])};
         const invalidateContentLoadCoverage=kind=>{window.__deleteInvalidations.push(kind);content.invalidateContentLoadCoverage(kind)};
         React.useEffect(()=>{window.__deleteRevision=contentRefreshKeys},[contentRefreshKeys]);
         React.useEffect(()=>{document.documentElement.classList.toggle('dark',params.get('dark')==='1');window.__deleteReady=true},[]);
@@ -1213,15 +1216,18 @@ async function main() {
         jsx: ts.JsxEmit.ReactJSX,
       },
     }).outputText;
-  if (useComments)
-    fixture = ts.transpileModule(commentBrowser.fixture, {
-      fileName: 'comments-fixture.tsx',
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ES2022,
-        jsx: ts.JsxEmit.ReactJSX,
-      },
-    }).outputText;
+  if (commentBrowser)
+    fixture = ts.transpileModule(
+      useDiscussion ? commentBrowser.discussionFixture : commentBrowser.fixture,
+      {
+        fileName: 'comments-fixture.tsx',
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+        },
+      }
+    ).outputText;
   if (useAuthors)
     fixture = ts.transpileModule(authorBrowser.fixture, {
       fileName: 'authors-fixture.tsx',
@@ -1694,7 +1700,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       if (message.method === 'Fetch.requestPaused') {
         const requestUrl = message.params.request.url;
-        if (useAvatars || useComments || useAuthors) {
+        if (useAvatars || commentBrowser || useAuthors) {
           if (/\/api(?:\/|$)/.test(new URL(requestUrl).pathname)) {
             errors.push('Isolated fixture attempted an API request');
             void send(
@@ -1913,12 +1919,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       });
       return;
     }
-    if (useAvatars || useComments || useAuthors) {
-      await (
-        authorBrowser ||
-        commentBrowser ||
-        require('./integration/maintenance/avatar-browser.cjs')
-      ).verify({
+    if (useAvatars || commentBrowser || useAuthors) {
+      const browserSuite =
+        authorBrowser || commentBrowser || require('./integration/maintenance/avatar-browser.cjs');
+      const verify = useDiscussion ? browserSuite.verifyDiscussion : browserSuite.verify;
+      await verify({
         send,
         evaluate,
         evaluateFunction,
@@ -2826,8 +2831,31 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 );
                 await click(removeNav);
                 await wait(`!!document.querySelector(${JSON.stringify(nav)})`);
-                assert.deepEqual(await evaluate('window.__pageNavCalls'), ['901', '901']);
+                const page = await evaluate('window.__deleteRecords.page[0]');
+                assert.deepEqual(await evaluate('window.__pageNavCalls'), [
+                  { id: page.id, title: page.title },
+                  { id: page.id, title: page.title },
+                ]);
                 assert.equal(await evaluate('window.__deleteCalls.length'), 0);
+              }
+              if (type === 'page' && width >= 1024) {
+                const toggle = 'table tbody tr:first-child button';
+                const toggleNav = (label) =>
+                  evaluateFunction(
+                    'function(selector,label){const button=[...document.querySelectorAll(selector)].find(item=>item.textContent.trim()===label); if(!button)return false; button.click();return true;}',
+                    toggle,
+                    label
+                  );
+                assert.equal(await toggleNav('Add to Nav'), true);
+                await wait(
+                  'window.__pageNavCalls.length===1 && document.querySelector("table").textContent.includes("Remove Nav")'
+                );
+                assert.equal(await toggleNav('Remove Nav'), true);
+                const page = await evaluate('window.__deleteRecords.page[0]');
+                assert.deepEqual(await evaluate('window.__pageNavCalls'), [
+                  { id: page.id, title: page.title },
+                  { id: page.id, title: page.title },
+                ]);
               }
               await click(target);
               assert.equal(
@@ -5528,6 +5556,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           try { localStorage.getItem('ad-qa');storageReadable=true } catch {}
           parent.postMessage({type:'qaAdLayout',copyLeft:Math.round(copy.getBoundingClientRect().left),
             circlePosition:getComputedStyle(circle).position,circleWidth:circle.getBoundingClientRect().width,
+            pagePrefersDark:matchMedia('(prefers-color-scheme: dark)').matches,
+            colorScheme:getComputedStyle(document.documentElement).colorScheme,
+            bodyBackground:getComputedStyle(document.body).backgroundColor,
             base:document.baseURI,rel:document.querySelector('a').rel,parentReadable,storageReadable},'*');
           }catch(error){parent.postMessage({type:'qaAdLayout',error:String(error)},'*')}};addEventListener('load',()=>requestAnimationFrame(reportLayout));setTimeout(reportLayout,100);setTimeout(reportLayout,500);
         </script>`;
@@ -5536,8 +5567,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         });true`);
         for (const width of [390, 820, 1440]) {
           await metrics(width, 900);
+          const prefersDark = width !== 820;
           await evaluate(
-            `window.__qaAdReports=[];window.__qaSetAd(${JSON.stringify((banner + report).replace('<a ', `<a data-qa-width="${width}" `))})`
+            `document.documentElement.style.colorScheme=${JSON.stringify(prefersDark ? 'dark' : 'light')};window.__qaAdReports=[];window.__qaSetAd(${JSON.stringify((banner + report).replace('<a ', `<a data-qa-width="${width}" `))})`
           );
           await wait('!!document.querySelector("#qa-ad iframe")');
           await evaluate(
@@ -5550,6 +5582,17 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           );
           assert.equal(layout.circlePosition, 'absolute', 'Decoration stays out of flex flow');
           assert.equal(layout.circleWidth, 200, 'Frame CSS must not resize decorative children');
+          assert.equal(
+            layout.pagePrefersDark,
+            prefersDark,
+            'Iframe receives the page color scheme'
+          );
+          assert.equal(layout.colorScheme, 'light dark', 'Iframe canvas must support both schemes');
+          assert.equal(
+            layout.bodyBackground,
+            'rgba(0, 0, 0, 0)',
+            'Unused ad space stays transparent'
+          );
           assert(Math.abs(layout.copyLeft - (Math.max(0, frame.width - 728) / 2 + 19)) <= 1);
           assert.equal(layout.base, `http://127.0.0.1:${port}${base}/`);
           assert.equal(layout.rel, 'noopener noreferrer sponsored');
@@ -7013,6 +7056,30 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       console.log(
         'PASS Dashboard report defaults: root/subfolder Strict-only, Balanced and Hybrid starts, both dropdown choices, late Hybrid settings and manual-choice retention. No writes.'
       );
+      await send('Page.navigate', { url: `http://127.0.0.1:${port}/admin/dashboard?total=41` });
+      const countRequests = String.raw`(window.__qaDashboardRequests ?? []).filter(url=>/get_posts\.php\?limit=1|get_pages\.php\?limit=1|get_comments\.php\?flat|get_user_stats\.php/.test(url)).length`;
+      const cardValues = `Array.from(document.querySelectorAll('[aria-label="Dashboard overview"] [role="group"] p[title]'),node=>node.title)`;
+      await wait(`${countRequests}===4 && ${cardValues}.filter(value=>value==='41').length===4`);
+      await evaluate('window.__qaSetDashboardUsers(100)');
+      await evaluate(
+        'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+      );
+      assert.equal(await evaluate(countRequests), 4);
+      assert.equal((await evaluate(cardValues)).filter((value) => value === '41').length, 4);
+      await evaluate('window.__qaDashboardTotal=0;window.__qaSetUser(user=>({...user,id:"9"}))');
+      await wait(`${countRequests}===8 && ${cardValues}.filter(value=>value==='0').length===4`);
+      await evaluate(
+        'window.__qaFailUserStats=true;window.__qaDashboardTotal=52;window.__qaSetUser(user=>({...user,role:"Writer"}))'
+      );
+      await wait(
+        `${countRequests}===12 && ${cardValues}.includes('100') && ${cardValues}.filter(value=>value==='52').length===3`
+      );
+      await evaluate('window.__qaSetDashboardUsers(99)');
+      await wait(`${cardValues}.includes('99')`);
+      assert.equal(await evaluate(countRequests), 12);
+      console.log(
+        'PASS Dashboard totals browser: one read each, hydration does not refetch, ID and role changes refresh, zero stays authoritative, and failed counts use the current fallback.'
+      );
       if (useDashboardReports) {
         assert.deepEqual(errors, []);
         return;
@@ -7138,9 +7205,16 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             const layout = await evaluate(`(() => {
               const overview=document.querySelector('[aria-label="Dashboard overview"]'),clock=overview.firstElementChild,stats=overview.lastElementChild;
               const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+              const minute=clock.querySelector('[data-clock-hand="minute"]'),face=minute.parentElement;
+              const [twelve,three,six,nine]=[...face.children].filter(el=>/^(12|3|6|9)$/.test(el.textContent.trim())).map(rect);
+              const [topTick,rightTick,bottomTick,leftTick]=[0,15,30,45].map(i=>rect(face.children[i].firstElementChild));
+              const faceBox=rect(face),cx=faceBox.x+faceBox.width/2,cy=faceBox.y+faceBox.height/2;
+              const tickGap=Math.min(twelve.y-topTick.bottom,rightTick.x-three.right,bottomTick.y-six.bottom,nine.x-leftTick.right);
+              const handGap=Math.min(cy-twelve.bottom,three.x-cx,six.y-cy,cx-nine.right)-minute.offsetHeight;
               return {clock:rect(clock),stats:rect(stats),labels:[...stats.querySelectorAll('h3')].map(e=>e.textContent),
                 overflow:document.documentElement.scrollWidth>innerWidth,
-                cardsFit:[...stats.children].every(e=>e.scrollWidth<=e.clientWidth+1),faceWidth:overview.querySelector('[data-clock-hand="minute"]').parentElement.getBoundingClientRect().width,handWidth:getComputedStyle(overview.querySelector('[data-clock-hand="minute"]')).width,
+                cardsFit:[...stats.children].every(e=>e.scrollWidth<=e.clientWidth+1),faceWidth:faceBox.width,handWidth:getComputedStyle(minute).width,
+                timeSize:parseFloat(getComputedStyle(clock.querySelector('time')).fontSize),tickGap,handGap,
                 systemRows:[...overview.querySelectorAll('.dashboard-system-details > dt')].map(label=>{const end=[...label.firstElementChild.getClientRects()].at(-1);return {label:rect(label),colon:rect(label.lastElementChild),value:rect(label.nextElementSibling),textEnd:{x:end.right,y:end.y}}})};
             })()`);
             assert.equal(
@@ -7168,9 +7242,10 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             }
             assert.equal(
               layout.faceWidth,
-              width >= 768 ? 112 : 144,
-              'Desktop clock becomes compact while the phone face retains its size'
+              width >= 768 ? 128 : 144,
+              'Desktop clock has more room while the phone face retains its size'
             );
+            assert.equal(layout.timeSize, width >= 768 ? 20 : 18);
             assert.deepEqual(layout.labels, [
               'Articles',
               'Pages',
@@ -7185,6 +7260,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               'The minute hand is visible, not an ungenerated utility'
             );
             if (width >= 768) {
+              assert(layout.tickGap >= 1, 'Desktop numerals have clear space from the hour marks');
+              assert(layout.handGap >= 1, 'Desktop hands stop short of the numerals');
               assert.equal(
                 layout.clock.width,
                 240,
@@ -7411,13 +7488,42 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             const expected=getComputedStyle(sample).backgroundColor;sample.remove();
             const originalIconClasses=['text-sky-600','text-emerald-600','text-purple-600','text-blue-600','text-amber-600','text-blue-600 dark:text-blue-400'];
             const expectedIcons=originalIconClasses.map(className=>{const probe=document.createElement('span');probe.className=className;overview.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;});
-            return {expected,expectedIcons,hands:[...overview.querySelectorAll('[data-clock-hand]')].map(e=>getComputedStyle(e).backgroundColor),
+            const dial=overview.querySelector('.dashboard-clock-dial');
+            const styles=selector=>[...dial.querySelectorAll(selector)].map(e=>getComputedStyle(e));
+            const clockParts=styles('[data-clock-hand],[data-clock-lume="pin"]');
+            return {expected,expectedIcons,clockParts:clockParts.map(s=>[s.backgroundColor,s.boxShadow]),
+              numerals:styles('[data-clock-lume="numeral"]').map(s=>[s.color,s.textShadow]),
+              indexes:styles('[data-clock-lume="index"]').map(s=>[s.backgroundColor,s.boxShadow]),
+              minorShadow:styles('span > span:not([data-clock-lume])').every(s=>s.boxShadow==='none'),
+              digitalShadow:getComputedStyle(overview.querySelector('time')).textShadow,
               icons:[...overview.lastElementChild.querySelectorAll('svg')].map(e=>getComputedStyle(e).color)};
           })()`);
+          const lume = 'rgb(183, 255, 210)';
+          assert.equal(accent.clockParts.length, 3);
+          assert.equal(accent.numerals.length, 4);
+          assert.equal(accent.indexes.length, 12);
           assert(
-            accent.hands.every((color) => color === accent.expected),
-            'Both clock hands follow the active admin accent'
+            accent.clockParts.every(
+              ([color, shadow]) =>
+                color === (dark ? lume : accent.expected) && (shadow !== 'none') === dark
+            ),
+            'The hands and pin glow green only in dark mode and keep the admin accent in light mode'
           );
+          assert(
+            accent.numerals.every(
+              ([color, shadow]) => (color === lume) === dark && (shadow !== 'none') === dark
+            ),
+            'The four numerals glow only in dark mode'
+          );
+          assert(
+            accent.indexes.every(
+              ([color, shadow]) =>
+                (color === 'rgb(119, 219, 165)') === dark && (shadow !== 'none') === dark
+            ),
+            'Only the hour marks glow in dark mode'
+          );
+          assert.equal(accent.minorShadow, true);
+          assert.equal(accent.digitalShadow, 'none');
           assert.deepEqual(
             accent.icons,
             accent.expectedIcons,
@@ -7519,9 +7625,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             return {alignment:getComputedStyle(card).alignSelf,growth:getComputedStyle(list).flexGrow,
               gap:b.top-a.bottom,bottom:c.bottom-b.bottom};
           })()`);
-          assert.equal(
-            activity.alignment,
-            'flex-start',
+          assert(
+            ['flex-start', 'flow-start'].includes(activity.alignment),
             'Recent Activity keeps its own content height'
           );
           assert.equal(

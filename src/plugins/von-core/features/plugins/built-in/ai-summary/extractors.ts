@@ -10,9 +10,27 @@ const MIN_SUMMARY_WORDS = 180;
 const SHORT_ARTICLE_WORDS = 500;
 const MEDIUM_ARTICLE_WORDS = 1000;
 
+type OrderedPoint = SummaryPoint & { order: number };
+
 function getParser(): DOMParser {
   if (!domParser) domParser = new DOMParser();
   return domParser;
+}
+
+function parseArticle(cleanHtml: string): Document {
+  const doc = getParser().parseFromString(cleanHtml, 'text/html');
+  doc
+    .querySelectorAll('script, style, iframe, pre, code, table, figure, figcaption')
+    .forEach((node) => node.remove());
+  return doc;
+}
+
+function withBlockSeparators(html: string): string {
+  return html.replace(/<\/(p|div|h[1-6]|li|br)>/gi, '$&\n');
+}
+
+function articleText(doc: Document): string {
+  return doc.body.innerText || doc.body.textContent || '';
 }
 
 function normalizePointText(text: string): string {
@@ -39,25 +57,32 @@ function isDescriptiveHeading(text: string): boolean {
   return true;
 }
 
-/**
- * Method 1: Smart Sentence Extraction
- * Uses LAIR (Language-Agnostic Intelligent Ranking) to find the most relevant points.
- */
-export function extractSentences(
-  html: string,
-  count: number = 5,
-  minChars: number = 25
-): SummaryPoint[] {
-  const parser = getParser();
+function pointKey(text: string): string {
+  return text
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-  // Inject newlines for block elements to ensure clean text separation
-  const cleanHtml = html.replace(/<\/(p|div|h[1-6]|li|br)>/gi, '$&\n');
-  const parsedDoc = parser.parseFromString(cleanHtml, 'text/html');
-  parsedDoc
-    .querySelectorAll('script, style, iframe, pre, code, table, figure, figcaption')
-    .forEach((node) => node.remove());
+function isDuplicatePoint(key: string, seenText: Set<string>): boolean {
+  if (!key || seenText.has(key)) return true;
+  const candidateWords = new Set(key.split(' '));
+  for (const selectedKey of seenText) {
+    const selectedWords = new Set(selectedKey.split(' '));
+    const shorterPointSize = Math.min(candidateWords.size, selectedWords.size);
+    if (shorterPointSize < 4) continue;
 
-  const rawText = parsedDoc.body.innerText || parsedDoc.body.textContent || '';
+    let sharedWords = 0;
+    candidateWords.forEach((word) => {
+      if (selectedWords.has(word)) sharedWords += 1;
+    });
+    if (sharedWords / shorterPointSize >= 0.8) return true;
+  }
+  return false;
+}
+
+function readSentences(rawText: string): string[] {
   const blocks = rawText
     .replace(/\u00A0/g, ' ')
     .split(/\n+/)
@@ -67,25 +92,30 @@ export function extractSentences(
 
   if (blocks.length === 0) return [];
 
-  let sentences: string[] = [];
-
   // 1. Tokenization using Intl.Segmenter
   try {
     const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-    sentences = blocks.flatMap((block) =>
+    return blocks.flatMap((block) =>
       [...segmenter.segment(block)].map((s) => s.segment.trim()).filter((s) => s.length > 5)
     );
   } catch {
     // Fallback: Basic Regex split
-    sentences = blocks.flatMap((block) =>
+    return blocks.flatMap((block) =>
       block
         .split(/[.!?]+(?:\s+|$)/)
         .map((s) => s.trim())
         .filter((s) => s.length > 5)
     );
   }
+}
 
-  if (sentences.length === 0) return [];
+function rankSentences(
+  sentences: string[],
+  count: number,
+  minChars: number,
+  seenText: Set<string> = new Set()
+): { text: string; index: number }[] {
+  if (sentences.length === 0 || count < 1) return [];
 
   // 2. Intelligence: Scoring & Ranking
   // Calculate Global Word Frequency for Dynamic Filler Detection
@@ -142,48 +172,34 @@ export function extractSentences(
   });
 
   // Select the strongest distinct sentences, then restore article order.
-  const selectedSentences: Array<{ text: string; score: number; index: number }> = [];
-  const seenText = new Set<string>();
+  const selectedSentences: { text: string; index: number }[] = [];
 
   for (const candidate of scoredSentences.sort((a, b) => b.score - a.score)) {
     const normalizedText = normalizePointText(candidate.text);
-    const normalizedKey = normalizedText
-      .toLocaleLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!normalizedKey || seenText.has(normalizedKey)) continue;
-
-    const candidateWords = new Set(normalizedKey.split(' ').filter(Boolean));
-    const duplicatesExistingPoint = selectedSentences.some((selected) => {
-      const selectedWords = new Set(
-        selected.text
-          .toLocaleLowerCase()
-          .replace(/[^\p{L}\p{N}\s]/gu, '')
-          .split(/\s+/)
-          .filter(Boolean)
-      );
-      const shorterPointSize = Math.min(candidateWords.size, selectedWords.size);
-      if (shorterPointSize < 4) return false;
-
-      let sharedWords = 0;
-      candidateWords.forEach((word) => {
-        if (selectedWords.has(word)) sharedWords += 1;
-      });
-      return sharedWords / shorterPointSize >= 0.8;
-    });
-
-    if (duplicatesExistingPoint) continue;
+    const normalizedKey = pointKey(normalizedText);
+    if (isDuplicatePoint(normalizedKey, seenText)) continue;
 
     seenText.add(normalizedKey);
-    selectedSentences.push({ ...candidate, text: normalizedText });
+    selectedSentences.push({ index: candidate.index, text: normalizedText });
     if (selectedSentences.length >= count) break;
   }
 
-  return selectedSentences
-    .sort((a, b) => a.index - b.index)
-    .map(({ text }) => ({ text, type: 'sentence' as const }));
+  return selectedSentences.sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Method 1: Rank distinct sentences, then restore their article order.
+ */
+export function extractSentences(
+  html: string,
+  count: number = 5,
+  minChars: number = 25
+): SummaryPoint[] {
+  const text = articleText(parseArticle(withBlockSeparators(html)));
+  return rankSentences(readSentences(text), count, minChars).map(({ text }) => ({
+    text,
+    type: 'sentence',
+  }));
 }
 
 /**
@@ -222,42 +238,60 @@ export function extractHybrid(
   count: number = 5,
   headingLimit: number = 3
 ): SummaryPoint[] {
-  const headings = extractHeadings(html, Number.MAX_SAFE_INTEGER)
-    .filter((heading) => isDescriptiveHeading(heading.text))
-    .slice(0, count);
-  const narrativeHtml = html.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, ' ');
-  const sentences = extractSentences(narrativeHtml, count);
+  if (count < 1) return [];
+  const doc = parseArticle(withBlockSeparators(html));
+  const text = articleText(doc);
+  let markerId = 0;
+  let boundary = '\uE000heading\uE001';
+  while (text.includes(boundary)) boundary = `\uE000heading${++markerId}\uE001`;
 
-  if (headings.length === 0) return sentences;
+  // Keep each heading's position in the parsed document without extracting it as narrative.
+  const headingLabels = Array.from(doc.querySelectorAll('h1, h2, h3, h4, h5, h6'), (node) => {
+    const label = /^H[234]$/.test(node.tagName) ? normalizePointText(node.textContent || '') : '';
+    node.replaceWith(boundary);
+    return label;
+  });
+  const headings: OrderedPoint[] = [];
+  const sentences: { text: string; order: number }[] = [];
+  let order = 0;
+  articleText(doc)
+    .split(boundary)
+    .forEach((section, index) => {
+      for (const text of readSentences(section)) {
+        sentences.push({ text, order: order++ });
+      }
+      const label = headingLabels[index];
+      if (label && isDescriptiveHeading(label)) {
+        headings.push({ text: label, type: 'heading', order: order++ });
+      }
+    });
 
   const maximumHeadingPoints = count > 1 ? Math.max(1, Math.min(headingLimit, count - 1)) : 1;
-  const selectedHeadings = headings.slice(0, maximumHeadingPoints);
-  const selectedHeadingText = new Set(
-    selectedHeadings.map((heading) =>
-      heading.text
-        .toLocaleLowerCase()
-        .replace(/[^\p{L}\p{N}\s]/gu, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-    )
-  );
-  const selectedSentences = sentences
-    .filter((sentence) => {
-      const sentenceKey = sentence.text
-        .toLocaleLowerCase()
-        .replace(/[^\p{L}\p{N}\s]/gu, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      return sentenceKey !== '' && !selectedHeadingText.has(sentenceKey);
-    })
-    .slice(0, Math.max(0, count - selectedHeadings.length));
-  const remainingSlots = count - selectedHeadings.length - selectedSentences.length;
-  const fallbackHeadings =
-    remainingSlots > 0
-      ? headings.slice(selectedHeadings.length, selectedHeadings.length + remainingSlots)
-      : [];
+  const seenText = new Set<string>();
+  const selected: OrderedPoint[] = [];
+  let headingIndex = 0;
+  const addHeadings = (limit: number) => {
+    while (headingIndex < headings.length && selected.length < limit) {
+      const heading = headings[headingIndex++];
+      const key = pointKey(heading.text);
+      if (isDuplicatePoint(key, seenText)) continue;
+      seenText.add(key);
+      selected.push(heading);
+    }
+  };
 
-  return [...selectedHeadings, ...selectedSentences, ...fallbackHeadings].slice(0, count);
+  addHeadings(maximumHeadingPoints);
+  for (const { index, text } of rankSentences(
+    sentences.map((sentence) => sentence.text),
+    count - selected.length,
+    25,
+    seenText
+  )) {
+    selected.push({ text, type: 'sentence', order: sentences[index].order });
+  }
+  addHeadings(count);
+
+  return selected.sort((a, b) => a.order - b.order).map(({ text, type }) => ({ text, type }));
 }
 
 /**
@@ -268,13 +302,9 @@ export function extractSummary(
   method: 'sentences' | 'headings' | 'hybrid',
   count: number = 5
 ): SummaryPoint[] {
-  const parser = getParser();
-  const parsedDoc = parser.parseFromString(html, 'text/html');
-  parsedDoc
-    .querySelectorAll('script, style, iframe, pre, code, table, figure, figcaption')
-    .forEach((node) => node.remove());
+  const parsedDoc = parseArticle(html);
 
-  const visibleText = (parsedDoc.body.innerText || parsedDoc.body.textContent || '')
+  const visibleText = articleText(parsedDoc)
     .replace(/\u00A0/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -293,7 +323,7 @@ export function extractSummary(
 
   const effectiveCount =
     wordCount < SHORT_ARTICLE_WORDS
-      ? Math.min(count, 2)
+      ? Math.min(count, method === 'hybrid' ? 3 : 2)
       : wordCount < MEDIUM_ARTICLE_WORDS
         ? Math.min(count, 3)
         : count;

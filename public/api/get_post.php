@@ -158,7 +158,7 @@ try {
     'excerpt' =>
       $normalized['excerpt'] ??
       (isset($normalized['content'])
-        ? substr(strip_tags((string) $normalized['content']), 0, 200)
+        ? mb_substr(strip_tags((string) $normalized['content']), 0, 200, 'UTF-8')
         : ''),
     'readTime' => $readTime,
     'status' => $normalized['status'] ?? 'published',

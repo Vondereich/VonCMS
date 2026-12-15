@@ -100,7 +100,7 @@ export const AISummarySettings: React.FC<AISummarySettingsProps> = ({
             </select>
             <p className="text-xs text-slate-500 dark:text-gray-400">
               {config.extractMethod === 'hybrid'
-                ? 'Hybrid blends descriptive headings with ranked article sentences.'
+                ? 'Hybrid blends descriptive headings with ranked article sentences in reading order.'
                 : config.extractMethod === 'headings'
                   ? 'Uses article H2-H4 headings in document order.'
                   : 'Ranks distinct article sentences, then restores their document order.'}
@@ -149,6 +149,9 @@ export const AISummarySettings: React.FC<AISummarySettingsProps> = ({
                 </button>
               ))}
             </div>
+            <p className="text-xs text-slate-500 dark:text-gray-400">
+              Short articles or articles with repeated points may show fewer.
+            </p>
           </div>
 
           {/* Show Label */}

@@ -3,7 +3,7 @@
  * Handles site settings and navigation management
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { SiteSettings, Page } from '../types';
+import { SiteSettings } from '../types';
 import { API, BASE_PATH } from '../config/site.config';
 import { getAuthHeader } from '../config/auth.config';
 import { vonFetch } from '../utils/api';
@@ -478,15 +478,14 @@ export function useSettings() {
   );
 
   // Toggle navigation item
-  const onToggleNav = useCallback(async (pageId: string, pages: Page[]) => {
+  const onToggleNav = useCallback(async (pageId: string, title: string) => {
     // Compute new navigation state once — shared between UI and server save
     const computeNavigation = (currentNav: SiteSettings['navigation']) => {
       const exists = currentNav.find((n) => n.url === `page:${pageId}`);
       if (exists) {
         return currentNav.filter((n) => n.url !== `page:${pageId}`);
       }
-      const pg = pages.find((p) => p.id === pageId);
-      const label = pg ? pg.title : `Page ${pageId}`;
+      const label = title || `Page ${pageId}`;
       return [
         ...currentNav,
         {

@@ -21,6 +21,7 @@ require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/schema_repair_helper.php';
 require_once __DIR__ . '/../core/RelatedPostIndex.php';
 require_once __DIR__ . '/publication_time_helper.php';
+require_once __DIR__ . '/username_policy_helper.php';
 
 // 2. Send Headers immediately
 sendApiHeaders('POST, OPTIONS');
@@ -81,7 +82,7 @@ $dbName = DataBoundary::inputText($input['dbName'] ?? '');
 $dbUser = DataBoundary::inputText($input['dbUser'] ?? '');
 $dbPass = DataBoundary::inputText($input['dbPass'] ?? '');
 $siteTitle = $input['siteTitle'] ?? 'My Website';
-$adminUsername = trim(DataBoundary::inputText($input['adminUsername'] ?? 'admin'));
+$adminUsername = trim(DataBoundary::inputText($input['adminUsername'] ?? ''));
 $adminEmail = trim(DataBoundary::inputText($input['adminEmail'] ?? ''));
 $adminPass = $input['adminPass'] ?? '';
 
@@ -89,6 +90,9 @@ if (!$dbName || !$dbUser || !$adminUsername || !$adminEmail || !$adminPass) {
   ResponseHelper::sendError('Missing required fields.', 400);
 }
 
+if (voncms_is_reserved_username($adminUsername)) {
+  ResponseHelper::sendError('Username not available', 400);
+}
 if (preg_match('/^[A-Za-z0-9_]{3,50}$/D', $adminUsername) !== 1) {
   ResponseHelper::sendError(
     'Admin username must contain 3 to 50 letters, numbers or underscores.',

@@ -3973,6 +3973,7 @@ async function checkAvatarState() {
   const publicProfiles = load('src/hooks/usePublicProfile.ts', {
     ...publicCacheState.hooks,
     useMemo: (fn) => fn(),
+    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
   });
   publicProfiles.updatePublicProfileCache(target.username, target);
   const emptyUsers = [];

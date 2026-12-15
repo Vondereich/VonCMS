@@ -7,6 +7,26 @@ interface AdSettingsProps {
   onChange: import('../../../../../types').SettingsFieldChange<SiteSettings['ads']>;
 }
 
+function BannerSnippetGuidance() {
+  return (
+    <>
+      <li>
+        <strong className="mb-0.5 block text-slate-700 dark:text-slate-300">Source</strong>
+        Paste the provider snippet exactly as supplied.
+      </li>
+      <li>
+        <strong className="mb-0.5 block text-slate-700 dark:text-slate-300">Center a banner</strong>
+        If a banner appears left-aligned, wrap the full provider snippet like this.
+        <pre className="mt-2 rounded-md border border-slate-200 bg-white p-2 text-slate-700 whitespace-pre-wrap wrap-anywhere dark:border-admin-border dark:bg-admin-panel dark:text-slate-200">
+          <code>
+            {'<div style="text-align: center;">\n  <!-- Paste the ad snippet here. -->\n</div>'}
+          </code>
+        </pre>
+      </li>
+    </>
+  );
+}
+
 export const AdSettings: React.FC<AdSettingsProps> = ({ settings, onChange }) => {
   return (
     <div className="bg-slate-50 dark:bg-admin-canvas/50 rounded-xl p-6 space-y-8 animate-fade-in max-w-6xl mx-auto">
@@ -107,14 +127,7 @@ export const AdSettings: React.FC<AdSettingsProps> = ({ settings, onChange }) =>
                     Shows above site content when the header slot is enabled.
                   </div>
                 </li>
-                <li className="flex gap-3 items-start">
-                  <div>
-                    <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                      Source
-                    </strong>
-                    Paste the provider snippet exactly as supplied.
-                  </div>
-                </li>
+                <BannerSnippetGuidance />
                 <li className="flex gap-3 items-start">
                   <div>
                     <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
@@ -202,6 +215,7 @@ export const AdSettings: React.FC<AdSettingsProps> = ({ settings, onChange }) =>
                     Use in-feed/native markup or a responsive display unit.
                   </div>
                 </li>
+                <BannerSnippetGuidance />
                 <li className="flex gap-3 items-start">
                   <div>
                     <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">

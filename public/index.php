@@ -599,12 +599,7 @@ try {
         strtolower($publicRouteSegments[0]) === 'profile'
       ) {
         $profileUsername = $publicRouteSegments[1];
-        $profileSelect = $hasDisplayNameColumn
-          ? 'SELECT username, display_name, avatar, bio FROM users WHERE username = ? LIMIT 1'
-          : 'SELECT username, NULL AS display_name, avatar, bio FROM users WHERE username = ? LIMIT 1';
-        $stmt = $pdo->prepare($profileSelect);
-        $stmt->execute([$profileUsername]);
-        $profileUser = $stmt->fetch(PDO::FETCH_ASSOC);
+        $profileUser = voncms_resolve_public_profile($pdo, $profileUsername);
 
         if ($profileUser) {
           $profileDisplayName = trim((string) ($profileUser['display_name'] ?? ''));
@@ -620,7 +615,7 @@ try {
           $profileAvatar = ResponseHelper::scrubAvatarUrl((string) ($profileUser['avatar'] ?? ''));
           $profileAvatar = voncms_normalize_public_media_url($profileAvatar);
           $profileAvatar = voncms_absolute_public_url($profileAvatar, $domainUrl);
-          $profilePath = '/profile/' . rawurlencode((string) ($profileUser['username'] ?? $profileUsername));
+          $profilePath = '/profile/' . rawurlencode((string) $profileUser['username']);
 
           $seoTitle = $profileName . ' | ' . $seoTitle;
           $seoDescription = $profileDescription;

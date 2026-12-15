@@ -22,6 +22,7 @@ if ($requestMethod !== 'POST' && $requestMethod !== 'OPTIONS') {
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/mail_helper.php';
 require_once __DIR__ . '/schema_repair_helper.php';
+require_once __DIR__ . '/username_policy_helper.php';
 sendApiHeaders('POST, OPTIONS');
 
 if ($requestMethod === 'OPTIONS') {
@@ -143,11 +144,14 @@ if (!preg_match('/^[a-zA-Z0-9_]+$/', $username)) {
   $errors[] = 'Username can only contain letters, numbers, and underscores';
 }
 
-if (!empty($errors)) {
-  ResponseHelper::sendError(implode('. ', $errors), 400);
-}
-
 try {
+  if (voncms_is_reserved_username($username)) {
+    ResponseHelper::sendError('Username not available', 400);
+  }
+  if ($errors !== []) {
+    ResponseHelper::sendError(implode('. ', $errors), 400);
+  }
+
   // Check if username already exists
   $stmt = $pdo->prepare('SELECT id FROM users WHERE username = ? OR email = ?');
   $stmt->execute([$username, $email]);

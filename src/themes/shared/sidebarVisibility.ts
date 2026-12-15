@@ -4,20 +4,23 @@ interface SidebarContentOptions {
   includeNewsletter?: boolean;
 }
 
-const renderableSidebarWidgetTypes = new Set(['trending', 'profile', 'custom']);
+type SidebarSettings = Pick<SiteSettings, 'sidebarLayout' | 'publicCategories' | 'adminProfile'>;
 
-export const hasVisibleSidebarWidgets = (
-  settings: Pick<SiteSettings, 'sidebarLayout' | 'publicCategories'>
-): boolean =>
-  (settings.sidebarLayout || []).some(
+const renderableSidebarWidgetTypes = new Set(['trending', 'custom']);
+
+export const hasVisibleSidebarWidgets = (settings: SidebarSettings): boolean => {
+  const profile = settings.adminProfile;
+  return (settings.sidebarLayout || []).some(
     (widget) =>
       widget.isVisible !== false &&
       (renderableSidebarWidgetTypes.has(widget.type as string) ||
+        (widget.type === 'profile' && Boolean(profile?.name || profile?.bio || profile?.avatar)) ||
         (widget.type === 'categories' &&
           (settings.publicCategories || []).some(
             (category) => typeof category === 'string' && category.trim() !== ''
           )))
   );
+};
 
 export const hasSidebarNewsletter = (settings: Pick<SiteSettings, 'newsletter'>): boolean =>
   Boolean(
@@ -26,7 +29,7 @@ export const hasSidebarNewsletter = (settings: Pick<SiteSettings, 'newsletter'>)
   );
 
 export const hasActiveSidebarContent = (
-  settings: Pick<SiteSettings, 'newsletter' | 'sidebarLayout' | 'publicCategories'>,
+  settings: SidebarSettings & Pick<SiteSettings, 'newsletter'>,
   { includeNewsletter = true }: SidebarContentOptions = {}
 ): boolean =>
   hasVisibleSidebarWidgets(settings) || (includeNewsletter && hasSidebarNewsletter(settings));

@@ -9,7 +9,7 @@ require_once __DIR__ . '/../core/DataBoundary.php';
 
 // 1. Load Security Layer FIRST
 require_once __DIR__ . '/../security.php';
-require_once __DIR__ . '/publication_time_helper.php';
+require_once __DIR__ . '/../public_render_helper.php';
 
 // 2. Send Headers immediately
 sendApiHeaders('GET, OPTIONS');
@@ -36,7 +36,7 @@ $username = isset($_GET['username']) ? trim(DataBoundary::inputText($_GET['usern
 if ($username === '') {
   ResponseHelper::sendError('Username is required', 400);
 }
-if (mb_strlen($username) > 100 || !preg_match('/^[a-zA-Z0-9_.-]+$/', $username)) {
+if (voncms_public_route_segments('/profile/' . rawurlencode($username)) === null) {
   ResponseHelper::sendError('Invalid username', 400);
 }
 
@@ -45,19 +45,8 @@ try {
     throw new Exception('Database connection not established.');
   }
 
-  // Select public presentation fields only.
-  $hasDisplayNameColumn = voncms_has_display_name_column($pdo);
-  $displayNameSelect = $hasDisplayNameColumn ? 'display_name' : 'NULL AS display_name';
-  $stmt = $pdo->prepare(
-    "SELECT username, $displayNameSelect, avatar, bio FROM users WHERE username = ? LIMIT 1",
-  );
-  $stmt->execute([$username]);
-  $user = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC));
-
-  if ($user) {
-    if (isset($user['avatar'])) {
-      $user['avatar'] = ResponseHelper::scrubAvatarUrl($user['avatar']);
-    }
+  $user = voncms_resolve_public_profile($pdo, $username);
+  if ($user !== null) {
     echo json_encode([
       'success' => true,
       'user' => $user,

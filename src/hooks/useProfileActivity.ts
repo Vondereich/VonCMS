@@ -156,7 +156,12 @@ export function useProfileActivity(targetUser: User, limit: number = 6) {
 
   useEffect(() => {
     setArticles({ items: [], meta: emptyMeta(limit), loading: true, error: null });
-    setProfileComments({ items: [], meta: emptyMeta(limit), loading: true, error: null });
+    setProfileComments({
+      items: [],
+      meta: emptyMeta(limit),
+      loading: true,
+      error: null,
+    });
     void fetchArticles(1, false);
     void fetchComments(1, false);
 
@@ -164,7 +169,7 @@ export function useProfileActivity(targetUser: User, limit: number = 6) {
       articleRequestIdRef.current += 1;
       commentRequestIdRef.current += 1;
     };
-  }, [fetchArticles, fetchComments, limit, targetUser.id, targetUser.username]);
+  }, [fetchArticles, fetchComments, limit]);
 
   const loadMoreArticles = useCallback(async () => {
     if (articles.loading || !articles.meta.hasMore) return;
