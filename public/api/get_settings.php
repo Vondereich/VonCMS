@@ -33,7 +33,10 @@ if (!file_exists($configFile)) {
 
 $hasSessionUser = isset($_SESSION['user']);
 $canUsePublicSettingsCache = !$hasSessionUser;
-$publicSettingsCacheKey = voncms_public_cache_key('settings-public', ['scope' => 'guest']);
+$publicSettingsCacheKey = voncms_public_cache_key('settings-public', [
+  'scope' => 'guest',
+  'profileProjection' => 4,
+]);
 $publicSettingsCacheGate = null;
 
 if ($canUsePublicSettingsCache) {
@@ -374,14 +377,14 @@ try {
   }
   // Readiness hint only: appointed admins also receive complete, secret-masked settings.
   $settings['_settingsScope'] = 'admin';
-  $adminProfilePublicEmail = null;
+  $adminProfileEmail = null;
   if (
     isset($settings['adminProfile']) &&
     is_array($settings['adminProfile']) &&
     isset($settings['adminProfile']['email']) &&
     is_scalar($settings['adminProfile']['email'])
   ) {
-    $adminProfilePublicEmail = (string) $settings['adminProfile']['email'];
+    $adminProfileEmail = (string) $settings['adminProfile']['email'];
   }
 
   // --- SERVER INFO INJECTION (Smart Check) ---
@@ -408,11 +411,11 @@ try {
   if (!$isPrimaryAdmin) {
     voncms_mask_settings_projection($settings);
     if (
-      $adminProfilePublicEmail !== null &&
+      $adminProfileEmail !== null &&
       isset($settings['adminProfile']) &&
       is_array($settings['adminProfile'])
     ) {
-      $settings['adminProfile']['email'] = $adminProfilePublicEmail;
+      $settings['adminProfile']['email'] = $adminProfileEmail;
     }
     $settings['_canManageSecrets'] = false;
   }

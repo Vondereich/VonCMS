@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../core/DataBoundary.php';
+require_once __DIR__ . '/../core/RelatedPostIndex.php';
 /**
  * VonCMS - Database Backup API
  * Generates SQL dump of all tables for download
@@ -138,7 +139,10 @@ try {
   if ($tableQuery === false) {
     throw new RuntimeException('Unable to list database tables.');
   }
-  $tables = DataBoundary::column($tableQuery->fetchAll(PDO::FETCH_COLUMN));
+  $tables = array_filter(
+    DataBoundary::column($tableQuery->fetchAll(PDO::FETCH_COLUMN)),
+    static fn($table): bool => !RelatedPostIndex::isDerivedTable((string) $table),
+  );
 
   if (empty($tables)) {
     ResponseHelper::sendError('No tables found', 404);

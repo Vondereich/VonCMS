@@ -2,6 +2,12 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
+**Upgrading to v1.28.10 (12 December 2026).** Sandboxed ad slots blend into the surrounding theme in dark mode while retaining the creative's own colors and size. An up-to-date v1.28.9 installation can upgrade without Database Repair. Apply the complete Deploy package using the update instructions below and reload open browser tabs.
+
+**Related Posts archive matching.** On an existing installation, sign in as Primary Admin and run **Database Repair** to build the keyword index for **Relevance**. If Repair reports that the index is pending, run it again to continue indexing. Related Posts continues to use its regular candidates while the index is being built. Fresh installations start index initialization during setup.
+
+The **About Profile Card** keeps your saved name, bio and image from **Settings → Profile**. Enable the card in **Widgets** to show it in the sidebar. Public profile URLs now resolve registered accounts only. Update any link in your menus that previously pointed to a site profile alias.
+
 **Upgrading to v1.28.9 (12 December 2026):** Removes the brief theme or loader flash when opening or reloading a post, page or profile URL that PHP has confirmed is missing. The shared routing fix covers all bundled themes and keeps configured legacy Admin profile aliases available. This package also improves light-mode profile article title contrast in three themes and refreshes compatible dependencies. PHP limiter policies are unchanged. An up-to-date v1.28.8 installation needs no new Database Repair or schema migration. Apply the complete Deploy package using the instructions below and reload open browser tabs.
 
 **Upgrading to v1.28.8 (10 December 2026):** Restores the original Home ticker position above navigation in TechPress and Digest. On browsers with the Navigation API, initial loads stay at the top while category/fragment Back/Forward restoration remains native; older browsers retain the existing route reset. The patch also includes editor type compatibility and compatible dependency updates. Existing ticker visibility/settings and the v1.28.7 persistent navigation and pending-footer fixes are retained. An up-to-date v1.28.7 installation needs no new Database Repair or schema migration. Apply the complete Deploy package using the update instructions below and reload open browser tabs.

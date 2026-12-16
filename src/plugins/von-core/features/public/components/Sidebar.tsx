@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import Gravatar from '../../../../../components/Gravatar';
 import { SidebarWidget, SiteSettings, Post } from '../../../../../types';
 import { API } from '../../../../../config/site.config';
 import { vonFetch } from '../../../../../utils/api';
@@ -138,7 +137,7 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
     };
   }, [widget.isVisible, widget.itemCount, widget.type]);
 
-  if (!widget.isVisible) return null;
+  if (widget.type === 'profile' ? widget.isVisible === false : !widget.isVisible) return null;
 
   // Premium Card Style for Sidebar - use themeColors if provided
   const boxStyle = {
@@ -289,7 +288,7 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
 
     case 'profile': {
       const profile = settings.adminProfile;
-      if (!profile || (!profile.name && !profile.bio && !profile.email && !profile.avatar)) {
+      if (!profile || (!profile.name && !profile.bio && !profile.avatar)) {
         return null;
       }
 
@@ -308,36 +307,22 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
                 alt={profile.name || 'Profile'}
                 className="h-full w-full object-cover"
                 fallback={
-                  profile.email ? (
-                    <Gravatar
-                      email={profile.email}
-                      alt={profile.name || 'Profile avatar'}
-                      size={80}
-                      default="identicon"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-2xl font-black text-slate-400 dark:text-slate-500">
-                      {(profile.name || 'A').charAt(0).toUpperCase()}
-                    </span>
-                  )
+                  <span className="text-2xl font-black text-slate-400 dark:text-slate-500">
+                    {(profile.name || 'A').charAt(0).toUpperCase()}
+                  </span>
                 }
               />
             </div>
             <div>
-              <p className="font-black text-slate-900 dark:text-white">{profile.name || 'Admin'}</p>
-              {profile.bio && (
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {profile.bio}
+              {profile.name && (
+                <p className="break-words font-black text-slate-900 dark:text-white">
+                  {profile.name}
                 </p>
               )}
-              {profile.email && (
-                <a
-                  href={`mailto:${profile.email}`}
-                  className="mt-3 inline-block text-xs font-bold text-(--color-primary) hover:underline"
-                >
-                  {profile.email}
-                </a>
+              {profile.bio && (
+                <p className="mt-2 whitespace-pre-line break-words text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {profile.bio}
+                </p>
               )}
             </div>
           </div>

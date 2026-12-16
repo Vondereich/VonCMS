@@ -47,9 +47,9 @@ const SUPPORTED_WIDGET_TYPES: WidgetTypeOption[] = [
   },
   {
     type: 'profile',
-    label: 'Profile Card',
+    label: 'About Profile Card',
     defaultTitle: 'About',
-    description: 'Shows the existing Admin Profile from Settings as a sidebar card.',
+    description: 'Shows the About details from Settings → Profile in the sidebar.',
   },
   {
     type: 'custom',
@@ -502,7 +502,7 @@ const WidgetsManager: React.FC<WidgetsManagerProps> = ({ settings, onUpdateSetti
                         )}
                         {widget.type === 'profile' && (
                           <p className="text-xs text-slate-500 dark:text-gray-400">
-                            Profile widget uses the existing General Settings profile data.
+                            Edit the display name, bio and image under Settings → Profile.
                           </p>
                         )}
                       </div>

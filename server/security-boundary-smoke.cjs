@@ -86,6 +86,10 @@ function testRegistrationStopsBeforePersistence() {
       path.join(apiDir, 'register.php')
     );
     fs.copyFileSync(
+      path.join(rootDir, 'public/api/username_policy_helper.php'),
+      path.join(apiDir, 'username_policy_helper.php')
+    );
+    fs.copyFileSync(
       path.join(rootDir, 'public/api/mail_helper.php'),
       path.join(apiDir, 'mail_helper.php')
     );

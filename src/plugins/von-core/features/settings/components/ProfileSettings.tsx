@@ -25,23 +25,18 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   return (
     <div className="bg-white dark:bg-admin-panel rounded-xl shadow-xs border border-slate-200 dark:border-admin-border p-6 space-y-6 animate-fade-in">
       <h3 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white border-b border-slate-100 dark:border-admin-border pb-2">
-        Admin Profile
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100">
-          Public
-        </span>
+        About Profile Card
       </h3>
       <p className="text-sm text-slate-500 dark:text-gray-400">
-        This information may be displayed in the "About Author" widget or contact sections.
+        These details appear in the sidebar when the About Profile Card is enabled in Widgets.
       </p>
       <aside
         id="profilesettings-public-notice"
         aria-label="Public profile information"
         className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
       >
-        Name, email, bio and avatar URL are public site data, even if no widget displays them. Use
-        an email address you are willing to publish. Never enter private API keys, passwords or
-        access tokens in these fields. This is the site's public profile, not your account's login
-        or password settings.
+        The display name is a label for the card. The contact email stays in Settings and may be
+        used by the server for Contact Form delivery when no site email is configured.
       </aside>
 
       <div className="grid grid-cols-1 gap-6">
@@ -55,7 +50,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             id="profilesettings-30"
             name="profilesettings30"
             type="text"
-            value={profile.name}
+            value={profile.name ?? ''}
             disabled={readOnly}
             onChange={(e) => handleProfileChange('name', e.target.value)}
             className={fieldClass}
@@ -64,15 +59,15 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
         </div>
         <div>
           <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
-            Public Email
+            Contact Email
           </span>
           <input
             id="profilesettings-42"
             name="profilesettings42"
-            aria-label="Public Email"
+            aria-label="Contact Email"
             aria-describedby="profilesettings-public-notice"
             type="email"
-            value={profile.email}
+            value={profile.email ?? ''}
             disabled={readOnly}
             onChange={(e) => handleProfileChange('email', e.target.value)}
             className={fieldClass}
@@ -96,7 +91,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             placeholder="https://example.com/avatar.jpg"
           />
           <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
-            Leave empty to use Gravatar from Public Email.
+            Leave empty to use a default avatar.
           </p>
         </div>
         <div>
@@ -109,7 +104,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             aria-label="Bio / About"
             aria-describedby="profilesettings-public-notice"
             rows={4}
-            value={profile.bio}
+            value={profile.bio ?? ''}
             disabled={readOnly}
             onChange={(e) => handleProfileChange('bio', e.target.value)}
             className={fieldClass}

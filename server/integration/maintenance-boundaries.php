@@ -130,6 +130,7 @@ if (in_array('--backup-mysql', $argv, true)) {
     copy($backupSource, $fixture . '/api/backup_db.php');
     copy($root . '/public/core/DataBoundary.php', $fixture . '/core/DataBoundary.php');
     copy($root . '/public/core/DatabaseBackup.php', $fixture . '/core/DatabaseBackup.php');
+    copy($root . '/public/core/RelatedPostIndex.php', $fixture . '/core/RelatedPostIndex.php');
     foreach (
       [
         'import_db.php',
@@ -533,6 +534,7 @@ eval(
     'function voncms_validate_managed_user_identity(',
   )
 );
+require_once $root . '/public/api/username_policy_helper.php';
 
 $body =
   '<p>Syarat kelayakan: jika x&lt;y maka keputusan adalah benar dan ayat seterusnya cukup panjang untuk ringkasan.</p>';
@@ -611,23 +613,30 @@ check(
   str_contains(file_get_contents($root . '/public/api/login.php'), 'strlen($password) > 4096'),
   'Legacy login compatibility changed',
 );
-voncms_validate_managed_user_identity(['username' => 'valid_qa', 'email' => 'qa@example.invalid']);
+$usernameFixture = new PDO('sqlite::memory:');
+$usernameFixture->exec(
+  'CREATE TABLE settings (setting_group TEXT, setting_key TEXT, setting_value TEXT)',
+);
+voncms_validate_managed_user_identity($usernameFixture, [
+  'username' => 'valid_qa',
+  'email' => 'qa@example.invalid',
+]);
 rejects(
-  fn() => voncms_validate_managed_user_identity([
+  fn() => voncms_validate_managed_user_identity($usernameFixture, [
     'username' => 'bad space',
     'email' => 'qa@example.invalid',
   ]),
   400,
 );
 rejects(
-  fn() => voncms_validate_managed_user_identity([
+  fn() => voncms_validate_managed_user_identity($usernameFixture, [
     'username' => 'valid_qa',
     'email' => 'not-an-email',
   ]),
   400,
 );
 $legacy = ['username' => 'legacy.name', 'email' => 'legacy-value'];
-voncms_validate_managed_user_identity($legacy, $legacy);
+voncms_validate_managed_user_identity($usernameFixture, $legacy, $legacy);
 check(true, 'Unchanged legacy identity remains editable');
 foreach ([[false, false], [true, false], [true, true]] as [$staff, $primary]) {
   $text = $shapeCommentPayload(

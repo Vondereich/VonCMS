@@ -36,15 +36,13 @@ if (!function_exists('voncms_project_public_admin_profile')) {
     }
 
     $publicProfile = [
-      'name' => trim((string) ($profile['name'] ?? '')),
-      'email' => trim((string) ($profile['email'] ?? '')),
-      'bio' => trim((string) ($profile['bio'] ?? '')),
-      'avatar' => ResponseHelper::scrubAvatarUrl((string) ($profile['avatar'] ?? '')),
+      'name' => is_scalar($profile['name'] ?? null) ? trim((string) $profile['name']) : '',
+      'bio' => is_scalar($profile['bio'] ?? null) ? trim((string) $profile['bio']) : '',
+      'avatar' => ResponseHelper::scrubAvatarUrl($profile['avatar'] ?? ''),
     ];
 
     if (
       $publicProfile['name'] === '' &&
-      $publicProfile['email'] === '' &&
       $publicProfile['bio'] === '' &&
       $publicProfile['avatar'] === ''
     ) {
@@ -53,6 +51,28 @@ if (!function_exists('voncms_project_public_admin_profile')) {
 
     return $publicProfile;
   }
+}
+
+/** Resolve the registered account behind a public profile route. */
+function voncms_resolve_public_profile(PDO $pdo, string $username): ?array
+{
+  $displayName = voncms_has_display_name_column($pdo) ? 'display_name' : 'NULL AS display_name';
+  $stmt = DataBoundary::statement(
+    $pdo->prepare(
+      "SELECT username, $displayName, avatar, bio FROM users WHERE username = ? LIMIT 1",
+    ),
+  );
+  $stmt->execute([$username]);
+  $user = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC));
+  if (
+    $user === false ||
+    !is_string($user['username']) ||
+    mb_strtolower($user['username'], 'UTF-8') !== mb_strtolower($username, 'UTF-8')
+  ) {
+    return null;
+  }
+  $user['avatar'] = ResponseHelper::scrubAvatarUrl($user['avatar'] ?? '');
+  return $user;
 }
 
 if (!function_exists('voncms_normalize_public_categories')) {
@@ -364,6 +384,16 @@ if (!function_exists('voncms_project_public_runtime_settings')) {
       $publicTheme[$themeKey] = $theme[$themeKey];
     }
     $settings['theme'] = $publicTheme === [] ? new stdClass() : $publicTheme;
+    $digestTheme = $publicTheme['digest'] ?? null;
+    // Digest defaults to an open sidebar and uses JavaScript truthiness for saved values.
+    $digestSidebarHidden =
+      $themeKey === 'digest' &&
+      is_array($digestTheme) &&
+      array_key_exists('showSidebar', $digestTheme) &&
+      in_array($digestTheme['showSidebar'], [false, null, 0, 0.0, ''], true);
+    if (!in_array($themeKey, ['default', 'digest', 'techpress'], true) || $digestSidebarHidden) {
+      unset($settings['adminProfile']);
+    }
 
     // OFF is explicit. Remove unused content, not flags/zeroes or active empty values.
     if (is_array($settings['ads'] ?? null) && ($settings['ads']['adsEnabled'] ?? null) === false) {
@@ -584,25 +614,24 @@ if (!function_exists('voncms_build_public_settings_projection')) {
       $settings['navigation'] ?? [],
     );
 
-    $publicAdminProfileEmail = null;
-    if (
-      isset($settings['adminProfile']) &&
-      is_array($settings['adminProfile']) &&
-      isset($settings['adminProfile']['email'])
-    ) {
-      $publicAdminProfileEmail = (string) $settings['adminProfile']['email'];
+    $storedAdminProfile = $settings['adminProfile'] ?? null;
+    unset($settings['adminProfile']);
+    $sidebarLayout = $settings['sidebarLayout'] ?? null;
+    foreach (is_array($sidebarLayout) ? $sidebarLayout : [] as $widget) {
+      if (
+        is_array($widget) &&
+        ($widget['type'] ?? null) === 'profile' &&
+        ($widget['isVisible'] ?? true) !== false
+      ) {
+        $profile = voncms_project_public_admin_profile($storedAdminProfile);
+        if ($profile !== null) {
+          $settings['adminProfile'] = $profile;
+        }
+        break;
+      }
     }
 
     voncms_mask_settings_projection($settings);
-    $publicAdminProfile = voncms_project_public_admin_profile($settings['adminProfile'] ?? null);
-    if ($publicAdminProfile !== null) {
-      if ($publicAdminProfileEmail !== null) {
-        $publicAdminProfile['email'] = $publicAdminProfileEmail;
-      }
-      $settings['adminProfile'] = $publicAdminProfile;
-    } else {
-      unset($settings['adminProfile']);
-    }
     $settings['_canManageSecrets'] = false;
 
     return voncms_project_public_runtime_settings($settings);

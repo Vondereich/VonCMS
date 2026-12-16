@@ -274,4 +274,157 @@ async function verify({ send, evaluate, evaluateFunction, wait, port, errors }) 
   );
 }
 
-module.exports = { runtime, fixture, responseFor, verify };
+// Actual moderation UI, with an isolated endpoint and disposable comments.
+const discussionFixture = `
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import DiscussionManager from '/src/plugins/von-core/features/discussion/DiscussionManager.tsx';
+import '/src/index.css';
+const statuses=['pending','approved','spam'];
+const rows=Array.from({length:23},(_,i)=>({
+ id:String(i+1),postId:'42',status:i===22?'pending':statuses[i%3],username:'QA Reader',userAvatar:'/qa-avatar.svg',
+ content:i===22?'Separate comment':'Archive fixture '+(i+1),createdAt:'2026-11-30T00:00:00Z',likes:0
+}));
+window.__discussionReads=[];
+window.fetch=async(input)=>{
+ const url=new URL(String(input),location.href);
+ if(url.origin!==location.origin||!url.pathname.endsWith('/api/get_comments.php')){
+   throw Error('Unexpected request in the moderation fixture');
+ }
+ const search=url.searchParams.get('search'),status=url.searchParams.get('status');
+ const page=Number(url.searchParams.get('page')),limit=Number(url.searchParams.get('limit'));
+ window.__discussionReads.push({search,status,page,limit});
+ if(window.__discussionHold){
+   window.__discussionHold=false;
+   const statusCode=await new Promise(resolve=>{window.__discussionRespond=resolve;});
+   if(statusCode!==200)return Response.json({success:false},{status:statusCode});
+ }
+ if(window.__discussionReject){
+   window.__discussionReject=false;
+   return Response.json({success:false});
+ }
+ const matches=rows.filter(row=>search?row.content.toLowerCase().includes(search.toLowerCase()):row.status===status);
+ const total=matches.length,totalPages=Math.max(1,Math.ceil(total/limit));
+ const resolvedPage=Math.min(page,totalPages),offset=(resolvedPage-1)*limit;
+ return Response.json({success:true,comments:matches.slice(offset,offset+limit),
+   meta:{total,totalPages,page:resolvedPage,limit,hasMore:resolvedPage<totalPages}});
+};
+createRoot(document.getElementById('root')).render(<DiscussionManager
+ comments={[]} posts={[]} settings={{siteName:'Discussion QA',timeZone:'UTC'}}
+ onUpdateCommentStatus={(id,status)=>{rows.find(row=>row.id===id).status=status;return true;}}
+ onDeleteComment={id=>rows.splice(rows.findIndex(row=>row.id===id),1)}
+/>);
+`;
+
+async function verifyDiscussion({ send, evaluate, evaluateFunction, wait, port, errors }) {
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  const bodyContains = (value) =>
+    wait('document.body.textContent.includes(' + JSON.stringify(value) + ')');
+  const fill = (value) =>
+    evaluateFunction(
+      `function(value){
+        const input=document.querySelector('input[aria-label="Search comments"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      }`,
+      value
+    );
+  const click = (selector) =>
+    evaluateFunction('function(selector){document.querySelector(selector).click();}', selector);
+  const clickButton = (label, selector = 'button') =>
+    evaluateFunction(
+      'function(label,selector){[...document.querySelectorAll(selector)].find(button=>button.textContent.trim()===label).click();}',
+      label,
+      selector
+    );
+  const reads = () => evaluate('window.__discussionReads.splice(0)');
+  const read = (search = null, status = null, page = 1, limit = 20) => ({
+    search,
+    status,
+    page,
+    limit,
+  });
+  const search = 'Archive fixture';
+  const countReads = ['pending', 'approved', 'spam'].map((status) => read(null, status, 1, 1));
+  const header = 'document.querySelector("h2").nextElementSibling?.textContent';
+  const alert = 'document.querySelector("[role=alert]")?.textContent';
+  for (const base of ['', '/zangetsu']) {
+    await send('Page.navigate', { url: 'http://127.0.0.1:' + port + base + '/admin/discussion' });
+    await bodyContains('(23 total)');
+    await bodyContains('Separate comment');
+    assert.deepEqual(await reads(), [...countReads, read(null, 'pending')]);
+
+    await fill(search);
+    await bodyContains('22 matches');
+    assert.deepEqual(await reads(), [read(search)]);
+
+    await evaluate('window.__discussionHold=true');
+    await click('button[title="Next Page"]');
+    await wait(
+      'Boolean(window.__discussionRespond)&&document.body.textContent.includes("Loading...")'
+    );
+    assert.equal(await evaluate(header), '22 matches', 'Keep the known total while paging');
+    await evaluate('window.__discussionRespond(503)');
+    await wait(alert + '==="Could not load search results."');
+    assert.equal(
+      await evaluate(header),
+      undefined,
+      'Avoid a false result count after HTTP failure'
+    );
+    assert.deepEqual(await reads(), [read(search, null, 2)]);
+
+    await clickButton('Try again');
+    await bodyContains('Archive fixture 22');
+    assert.equal(await evaluate(header), '22 matches');
+    assert.deepEqual(await reads(), [read(search, null, 2)]);
+    await click('button[title="Previous Page"]');
+    await wait('Boolean(document.querySelector(\'button[title="Mark as Spam"]\'))');
+    assert.deepEqual(await reads(), [read(search)]);
+
+    await click('button[title="Mark as Spam"]');
+    await wait(
+      'Boolean(document.querySelector(\'button[title="Delete"]\'))&&!document.querySelector(\'[aria-label="Updating comment status"]\')'
+    );
+    assert.equal(await evaluate(header), '22 matches');
+    assert.deepEqual(
+      await reads(),
+      [read(search)],
+      'Moderating during search refreshes results only'
+    );
+    await click('button[title="Delete"]');
+    await wait('Boolean(document.querySelector(\'[role="dialog"][aria-label="Delete comment"]\'))');
+    await clickButton('Delete Comment', '[role="dialog"] button');
+    await bodyContains('21 matches');
+    assert.deepEqual(
+      await reads(),
+      [read(search)],
+      'Deleting during search refreshes results only'
+    );
+
+    await evaluate('window.__discussionReject=true');
+    await fill('No matching words');
+    await wait(alert + '==="Could not load search results."');
+    assert.equal(await evaluate(header), undefined, 'Avoid a false zero on success:false');
+    assert.deepEqual(await reads(), [read('No matching words')]);
+    await clickButton('Try again');
+    await bodyContains('No comments found');
+    assert.equal(await evaluate(header), '0 matches');
+    assert.deepEqual(await reads(), [read('No matching words')]);
+
+    await clickButton('Clear');
+    await bodyContains('(22 total)');
+    await bodyContains('Separate comment');
+    assert.deepEqual(await reads(), [...countReads, read(null, 'pending')]);
+    await evaluate(`Array.from(document.querySelectorAll('button'))
+      .find(button=>button.firstChild.textContent==='Spam / Banned').click()`);
+    await bodyContains('Archive fixture 21');
+    assert.equal(await evaluate(header), 'Manage user comments and discussions (22 total).');
+    assert.deepEqual(await reads(), [read(null, 'spam')]);
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    'PASS Discussion browser: single search read, retained count, page-two retry, moderation, delete, true zero, clear and normal tabs at root and subfolder. Synthetic transport.'
+  );
+}
+
+module.exports = { runtime, fixture, responseFor, verify, discussionFixture, verifyDiscussion };

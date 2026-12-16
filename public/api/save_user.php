@@ -6,6 +6,7 @@ global $pdo;
 require_once __DIR__ . '/public_cache_helper.php';
 require_once __DIR__ . '/schema_repair_helper.php';
 require_once __DIR__ . '/role_capability_helper.php';
+require_once __DIR__ . '/username_policy_helper.php';
 sendApiHeaders('POST, OPTIONS');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -58,12 +59,14 @@ $rawBio = trim((string) ($input['bio'] ?? ''));
  * @param array{username: string, email: string} $input
  * @param array<array-key, scalar|null> $existing
  */
-function voncms_validate_managed_user_identity(array $input, array $existing = []): void
+function voncms_validate_managed_user_identity(PDO $pdo, array $input, array $existing = []): void
 {
-  if (
-    ($input['username'] ?? '') !== ($existing['username'] ?? null) &&
-    !preg_match('/^[a-zA-Z0-9_]{3,50}$/', $input['username'])
-  ) {
+  $usernameChanged = $input['username'] !== ($existing['username'] ?? null);
+  if ($usernameChanged && voncms_is_reserved_username($input['username'])) {
+    $pdo->rollBack();
+    ResponseHelper::sendError('Username not available', 400);
+  }
+  if ($usernameChanged && !preg_match('/^[a-zA-Z0-9_]{3,50}$/', $input['username'])) {
     ResponseHelper::sendError('Username must be 3-50 letters, numbers, or underscores.', 400);
   }
   if (
@@ -178,7 +181,7 @@ try {
       ResponseHelper::sendError('Invalid user role', 400);
     }
 
-    voncms_validate_managed_user_identity($input);
+    voncms_validate_managed_user_identity($pdo, $input);
     // Check for duplicate username/email - LOCKING READ
     $stmt = $pdo->prepare('SELECT id FROM users WHERE username = ? OR email = ? FOR UPDATE');
     $stmt->execute([$input['username'], $input['email']]);
@@ -313,7 +316,7 @@ try {
     }
 
     // Update existing user
-    voncms_validate_managed_user_identity($input, $targetUser);
+    voncms_validate_managed_user_identity($pdo, $input, $targetUser);
     $duplicateStmt = $pdo->prepare(
       'SELECT id FROM users WHERE (username = ? OR email = ?) AND id <> ? LIMIT 1 FOR UPDATE',
     );

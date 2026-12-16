@@ -41,6 +41,12 @@ if ($start === false || $end === false || $end <= $start) {
   throw new RuntimeException('Could not isolate the actual public router.');
 }
 $router = substr($source, $start, $end - $start);
+$catchStart = strpos($source, '} catch (Exception $e) {', $end);
+$catchEnd = strpos($source, '// A public request without a configured canonical origin', $end);
+if ($catchStart === false || $catchEnd === false || $catchEnd <= $catchStart) {
+  throw new RuntimeException('Could not isolate the public render catch.');
+}
+$renderCatch = substr($source, $catchStart, $catchEnd - $catchStart);
 $hydrationStart = strpos($source, "$" . "initialState = ['status' => 'idle'");
 $hydrationEnd = $hydrationStart === false ? false : strpos($source, '?>', $hydrationStart);
 if ($hydrationStart === false || $hydrationEnd === false) {
@@ -50,11 +56,15 @@ $hydrator = substr($source, $hydrationStart, $hydrationEnd - $hydrationStart);
 final class PublicRouteFixturePDO extends PDO
 {
   public int $contentLookups = 0;
+  public ?string $failContentLookup = null;
 
   public function prepare(string $query, array $options = []): PDOStatement|false
   {
-    if (preg_match('/\bFROM\s+(?:posts|pages)\b/i', $query) === 1) {
+    if (preg_match('/\bFROM\s+(posts|pages)\b/i', $query, $matches) === 1) {
       $this->contentLookups++;
+      if ($this->failContentLookup === strtolower($matches[1])) {
+        throw new PDOException('fixture-private-database-detail');
+      }
     }
     return parent::prepare($query, $options);
   }
@@ -147,7 +157,8 @@ $runRoute = static function (
   string $basePath,
   string $domainUrl,
   string $style,
-) use ($pdo, $router, $hydrator): array {
+  bool $includeRenderCatch = false,
+) use ($pdo, $router, $hydrator, $renderCatch): array {
   $_SERVER['REQUEST_URI'] = $request;
   $_SERVER['QUERY_STRING'] = (string) (parse_url($request, PHP_URL_QUERY) ?? '');
   $publicContentCurrentTime = '2026-10-17 00:00:00';
@@ -165,8 +176,12 @@ $runRoute = static function (
   $lookupsBefore = $pdo->contentLookups;
   http_response_code(200);
   try {
-    eval($router);
-    eval($hydrator);
+    if ($includeRenderCatch) {
+      eval("try {\n" . $router . "\n" . $renderCatch . "\n" . $hydrator);
+    } else {
+      eval($router);
+      eval($hydrator);
+    }
     return [
       'status' => http_response_code(),
       'id' => $post ? (int) $post['id'] : null,
@@ -176,7 +191,7 @@ $runRoute = static function (
       'description' => $seoDescription,
       'profile' => $profileUser ?? null,
       'contentLookups' => $pdo->contentLookups - $lookupsBefore,
-      'hydration' => $initialState,
+      'hydration' => $initialState ?? null,
     ];
   } catch (NumericRouteRedirect $redirect) {
     return [
@@ -188,6 +203,62 @@ $runRoute = static function (
 };
 
 $checks = 0;
+$renderLog = tempnam(sys_get_temp_dir(), 'von-render-');
+if ($renderLog === false) {
+  throw new RuntimeException('Could not create the public render fixture log.');
+}
+$previousLog = ini_get('error_log');
+ini_set('error_log', $renderLog);
+try {
+  foreach (
+    ['/' => 'https://example.test', '/blog/' => 'https://example.test/blog']
+    as $base => $domain
+  ) {
+    foreach (['posts' => 'ordinary', 'pages' => 'disclaimer'] as $table => $slug) {
+      $pdo->failContentLookup = $table;
+      ob_start();
+      try {
+        $unavailable = $runRoute($base . $slug, $base, $domain, 'slug', true);
+      } finally {
+        $body = ob_get_clean();
+        $pdo->failContentLookup = null;
+      }
+      if (
+        ($unavailable['status'] ?? 0) !== 503 ||
+        $unavailable['hydration'] !== null ||
+        !str_contains($body, 'content="noindex, nofollow"') ||
+        str_contains($body, 'fixture-private-database-detail')
+      ) {
+        throw new RuntimeException(
+          'Failed ' . $table . ' lookup must return a safe 503: ' . json_encode($unavailable),
+        );
+      }
+      $recovered = $runRoute($base . $slug, $base, $domain, 'slug', true);
+      if ($recovered['status'] !== 200 || ($recovered['hydration']['status'] ?? '') !== 'loaded') {
+        throw new RuntimeException('Existing content did not recover after a failed lookup.');
+      }
+      $checks += 2;
+    }
+    $missing = $runRoute($base . 'missing-fixture-content', $base, $domain, 'slug', true);
+    if ($missing['status'] !== 404 || ($missing['hydration']['status'] ?? '') !== 'not_found') {
+      throw new RuntimeException('A successful empty content lookup must remain a 404.');
+    }
+    $checks++;
+  }
+  $logged = (string) file_get_contents($renderLog);
+  if (
+    substr_count($logged, 'VonCMS public content lookup failed') !== 4 ||
+    str_contains($logged, 'fixture-private-database-detail')
+  ) {
+    throw new RuntimeException(
+      'Public content render must log failures without PDO message details.',
+    );
+  }
+  $checks++;
+} finally {
+  ini_set('error_log', is_string($previousLog) ? $previousLog : '');
+  unlink($renderLog);
+}
 // A legacy row without a category must agree with both the public API and the canonical.
 $pdo->exec('UPDATE posts SET category = NULL WHERE id = 56');
 foreach (

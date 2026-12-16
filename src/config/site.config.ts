@@ -33,6 +33,7 @@ export const API = {
 
   // Content endpoints
   getPosts: `${BASE_PATH}api/get_posts.php`,
+  getRelatedPosts: `${BASE_PATH}api/get_related_posts.php`,
   getPost: `${BASE_PATH}api/get_post.php`, // Single post with full content
   getPages: `${BASE_PATH}api/get_pages.php`,
   savePost: `${BASE_PATH}api/save_post.php`,

@@ -46,7 +46,7 @@ interface ContentManagerProps {
   navigation?: NavItem[];
   onEdit: (id: string | null, isPage?: boolean) => void;
   onDelete?: (id: string, isPage?: boolean) => Promise<boolean>;
-  onToggleNav?: (pageId: string) => void;
+  onToggleNav?: (pageId: string, title: string) => void;
   refreshKey?: number; // External trigger to re-fetch current page (after delete/save)
   userRole?: UserRole;
 }
@@ -732,7 +732,7 @@ const ContentManager: React.FC<ContentManagerProps> = ({
                         {type === 'page' && onToggleNav && (
                           <button
                             type="button"
-                            onClick={() => onToggleNav(item.id)}
+                            onClick={() => onToggleNav(item.id, item.title)}
                             aria-label={`${isInNavigation ? 'Remove from navigation' : 'Add to navigation'}: ${decodeEntities(item.title)}`}
                             aria-pressed={isInNavigation}
                             title={isInNavigation ? 'Remove from navigation' : 'Add to navigation'}
@@ -966,7 +966,7 @@ const ContentManager: React.FC<ContentManagerProps> = ({
                             </button>
                             {type === 'page' && onToggleNav && (
                               <button
-                                onClick={() => onToggleNav(item.id)}
+                                onClick={() => onToggleNav(item.id, item.title)}
                                 type="button"
                                 className="min-h-11 text-sm px-3 py-1 rounded-lg border border-slate-200 dark:border-admin-border hover:bg-slate-50 dark:hover:bg-admin-hover"
                               >

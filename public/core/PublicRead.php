@@ -38,7 +38,7 @@ function voncms_is_stateless_public_read(): bool
   $script = strtolower(str_replace('\\', '/', DataBoundary::serverString('SCRIPT_NAME')));
   if (
     preg_match(
-      '#/api/(get_posts|get_post|get_settings|get_pages|get_comments|check_auth)\.php$#D',
+      '#/api/(get_posts|get_post|get_related_posts|get_settings|get_pages|get_comments|check_auth)\.php$#D',
       $script,
     )
   ) {
@@ -107,7 +107,7 @@ function voncms_register_public_cache_policy(bool $stateless): void
     if (
       in_array(
         strtolower(basename(DataBoundary::serverString('SCRIPT_NAME'))),
-        ['check_auth.php', 'index.php'],
+        ['check_auth.php', 'get_related_posts.php', 'index.php'],
         true,
       )
     ) {

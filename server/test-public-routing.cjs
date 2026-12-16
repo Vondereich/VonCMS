@@ -70,16 +70,13 @@ const profileWrapper = ast.statements
 const profileStatements = profileWrapper.initializer.body.statements;
 const profileDecision = profileStatements.find(
   (statement) =>
-    ts.isIfStatement(statement) &&
-    statement.expression.getText(ast) === 'isInitialNotFound && !isAdminProfileAlias'
+    ts.isIfStatement(statement) && statement.expression.getText(ast) === 'isInitialNotFound'
 );
 const profileBootstrapStatements = profileStatements.filter(
   (statement) =>
     ts.isVariableStatement(statement) &&
-    statement.declarationList.declarations.some((declaration) =>
-      ['isInitialNotFound', 'adminProfile', 'isAdminProfileAlias'].includes(
-        declaration.name.getText(ast)
-      )
+    statement.declarationList.declarations.some(
+      (declaration) => declaration.name.getText(ast) === 'isInitialNotFound'
     )
 );
 assert.ok(profileDecision, 'The actual public route decision is required');
@@ -93,14 +90,13 @@ const profileDecisionCode = ts.transpileModule(
   ].join('\n'),
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
 ).outputText;
-const decideProfile = (base, username, status, documentUsername = username, adminProfile) =>
+const decideProfile = (base, username, status, documentUsername = username) =>
   vm.runInNewContext(profileDecisionCode, {
     username,
     injectedState: status ? { status } : undefined,
     INITIAL_DOCUMENT_URL: base + '/profile/' + documentUsername,
     location: { pathname: '/profile/' + username, search: '' },
     getBasePathPrefix: () => base,
-    props: { settings: { adminProfile } },
   });
 for (const base of ['', '/zangetsu']) {
   const missing = decideProfile(base, 'missing-user', 'not_found');
@@ -120,13 +116,11 @@ for (const base of ['', '/zangetsu']) {
     !next.isNotFound && next.selectedProfile === 'public-user',
     'An earlier document 404 must not poison a later profile destination: ' + base
   );
-  for (const username of ['Admin', 'Site Writer']) {
-    const alias = decideProfile(base, username, 'not_found', username, { name: 'Site Writer' });
-    check(
-      !alias.isNotFound && alias.selectedProfile === username,
-      'Configured legacy admin profile aliases must retain their fallback: ' + username
-    );
-  }
+  const legacyAdmin = decideProfile(base, 'Admin', 'loaded');
+  check(
+    !legacyAdmin.isNotFound && legacyAdmin.selectedProfile === 'Admin',
+    'A server-resolved legacy Admin account must use the profile route'
+  );
 }
 assert.ok(topRoutes, 'The actual App route tree is required');
 const routes = [];
@@ -317,12 +311,20 @@ async function browser() {
   let server, chrome, socket, send;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const exceptions = [];
+  const profileFixture = {
+    name: 'QA Site Writer',
+    bio: 'QA site author profile',
+    avatar: '/qa-profile-avatar.svg',
+  };
   const fixture = `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
     import App from '/src/App.tsx';
     import '/src/index.css';
     window.__qaFetches=[];
+    const launchParams=new URLSearchParams(location.search);
+    const profileSave=launchParams.get('profileSave')==='1';
+    let savedProfile={...${JSON.stringify(profileFixture)}};
     const nativeFetch=window.fetch.bind(window);
     window.fetch=async(input,options={})=>{
       const u=new URL(typeof input==='string'?input:input.url,location.href);
@@ -335,7 +337,12 @@ async function browser() {
       const role=params.get('actor')||'Guest';
       const user=role==='Guest'?null:{id:({Root:'1',Admin:'2',Moderator:'3',Writer:'4',Member:'9'})[role],username:'fixture-user',role,email_verified:1,avatar:''};
       if(endpoint==='check_auth.php')return reply({success:true,authenticated:!!user,user,csrf_token:'fixture-only'});
-      if(endpoint==='get_settings.php')return reply({...window.__INITIAL_SETTINGS__,_settingsScope:['Root','Admin'].includes(role)?'admin':'public'});
+      if(endpoint==='get_settings.php')return reply({...window.__INITIAL_SETTINGS__,...(profileSave&&role==='Root'?{adminProfile:savedProfile,_canManageSecrets:true}:{}),_settingsScope:['Root','Admin'].includes(role)?'admin':'public'});
+      if(endpoint==='save_settings.php'&&profileSave){
+        if(window.__qaRejectProfileSave)return new Response(JSON.stringify({error:'Controlled profile save failure'}),{status:503});
+        savedProfile={...savedProfile,...JSON.parse(options.body).adminProfile};
+        return reply({success:true});
+      }
       if(endpoint==='api.php')return reply({success:true,csrf_token:'fixture-only',installed:true});
       if(endpoint==='get_post.php'){
         const token=u.searchParams.get('slug');
@@ -354,7 +361,12 @@ async function browser() {
         const pages=params.get('qaType')==='page'&&u.searchParams.get('slug')==='0'?[{id:'703',slug:'0',title:'Literal zero Page',content:'<p>Literal zero Page body.</p>',status:'published'}]:[];
         return reply({success:true,pages,meta:{total:pages.length,totalPages:1,hasMore:false}});
       }
-      if(endpoint==='get_public_profile.php')return reply({success:true,user:{username:'public-user',bio:'Public QA profile'}});
+      if(endpoint==='get_public_profile.php'){
+        const alias=u.searchParams.get('username');
+        if(alias==='Admin'&&params.get('legacyAdmin')==='1')return reply({success:true,user:{username:'Admin',display_name:'Registered QA Admin',bio:'Registered account profile'}});
+        if(alias==='public-user')return reply({success:true,user:{username:'public-user',display_name:'Public User',bio:'Public QA profile'}});
+        return new Response('{}',{status:404});
+      }
       if(endpoint==='get_comments.php')return reply({success:true,comments:[],meta:{total:0,hasMore:false}});
       if(endpoint==='get_users.php')return reply({success:true,users:[],meta:{total:0}});
       if(endpoint==='get_storage.php')return reply({success:true,totalSize:0,used:0});
@@ -398,16 +410,44 @@ async function browser() {
               )
                 return next();
               const url = new URL(req.url, 'http://fixture');
+              if (url.pathname === '/qa-profile-avatar.svg') {
+                res.setHeader('Content-Type', 'image/svg+xml');
+                res.end(
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="blue"/></svg>'
+                );
+                return;
+              }
               const base =
                 url.pathname.startsWith('/blog/') && !url.searchParams.has('qaRoot')
                   ? '/blog/'
                   : '/';
               const promo = url.searchParams.get('promo');
+              const showProfileCard = url.searchParams.get('profileCard') === 'on';
+              const profileCase = url.searchParams.get('profileCase') || 'named';
+              const profileCard =
+                profileCase === 'named'
+                  ? profileFixture
+                  : profileCase === 'bio'
+                    ? { name: '', bio: profileFixture.bio, avatar: '' }
+                    : null;
+              const isProfileRoute = url.pathname.slice(base.length).startsWith('profile/');
+              const alias = decodeURIComponent(url.pathname.slice(base.length).split('/')[1] || '');
+              const themeId =
+                url.searchParams.get('theme') || (promo ? 'theme-corporate-pro' : 'theme-default');
+              const sidebarTheme = ['theme-default', 'theme-digest', 'theme-techpress'].includes(
+                themeId
+              );
               const settings = {
                 siteName: 'Routing QA',
-                domainUrl: 'http://127.0.0.1',
-                activeThemeId: promo ? 'theme-corporate-pro' : 'theme-default',
-                activePlugins: promo ? ['vp_promo_bar'] : [],
+                siteDescription: 'Routing fixture description',
+                domainUrl:
+                  'http://127.0.0.1' + (process.argv.includes('--profile-card') ? base : ''),
+                activeThemeId: themeId,
+                activePlugins: promo
+                  ? ['vp_promo_bar']
+                  : process.argv.includes('--profile-card')
+                    ? ['vp_von_seo']
+                    : [],
                 pluginConfig: promo
                   ? {
                       vp_promo_bar: {
@@ -422,11 +462,16 @@ async function browser() {
                 customPlugins: [],
                 categories: ['Business'],
                 navigation: [],
-                sidebarLayout: [],
+                sidebarLayout: showProfileCard
+                  ? [{ id: 'qa-profile-card', type: 'profile', title: 'QA Profile Card' }]
+                  : [],
+                ...(showProfileCard && sidebarTheme && profileCard
+                  ? { adminProfile: profileCard }
+                  : {}),
                 postsPerPage: 6,
                 timeZone: 'UTC',
                 registrationEnabled: true,
-                discussionEnabled: false,
+                discussionEnabled: url.searchParams.get('discussion') === 'on',
                 permalinkStructure:
                   new URL(req.url, 'http://fixture').searchParams.get('qaType') === 'fallback'
                     ? 'slug'
@@ -434,7 +479,13 @@ async function browser() {
                 analytics: { cookieConsent: false, measurementMode: 'strict' },
                 theme: { primaryColor: '#123456' },
               };
-              const missing = url.searchParams.get('boot404') === '1';
+              const missing =
+                url.searchParams.get('boot404') === '1' ||
+                (process.argv.includes('--profile-card') &&
+                  isProfileRoute &&
+                  alias !== 'public-user' &&
+                  !(alias === 'Admin' && url.searchParams.get('legacyAdmin') === '1'));
+              const state = missing ? { status: 'not_found', slug } : undefined;
               const html = await vite.transformIndexHtml(
                 req.url,
                 '<!doctype html><html><head><meta name="voncms-tracking" content="excluded"><meta name="robots" content="noindex, follow"></head><body><div id="root"></div><script>window.VON_BASE=' +
@@ -442,10 +493,11 @@ async function browser() {
                   ';window.__INITIAL_SETTINGS__=' +
                   JSON.stringify(settings) +
                   ';window.__INITIAL_SETTINGS_READY__=true;window.__INITIAL_DATA__=[];window.__INITIAL_STATE__=' +
-                  JSON.stringify(missing ? { status: 'not_found', slug } : undefined) +
+                  JSON.stringify(state) +
                   ';</script><script type="module" src="/__routing-fixture.js"></script></body></html>'
               );
               res.setHeader('Content-Type', 'text/html');
+              if (process.argv.includes('--profile-card') && missing) res.statusCode = 404;
               res.end(html);
             });
           },
@@ -651,6 +703,166 @@ async function browser() {
       return;
     }
     const visible404 = 'document.body.innerText.includes("This Page Isn\'t Available")';
+    if (process.argv.includes('--discussion')) {
+      const commentRequests =
+        'window.__qaFetches.filter(r => r.path.endsWith("/get_comments.php")).length';
+      for (const base of ['', '/blog']) {
+        for (const enabled of [false, true]) {
+          await navigate(base + '/business/' + slug + '?discussion=' + (enabled ? 'on' : 'off'));
+          await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+          if (enabled) await wait(commentRequests + ' > 0');
+          else
+            await wait('document.body.innerText.includes("Comments are disabled for this site.")');
+          await evaluate(
+            'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+          );
+          const actual = await evaluate(commentRequests);
+          check(
+            actual === Number(enabled),
+            'Discussion ' +
+              (enabled ? 'on' : 'off') +
+              ': ' +
+              actual +
+              ' comment requests on ' +
+              (base || '/')
+          );
+        }
+      }
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
+    if (process.argv.includes('--profile-card')) {
+      const themes = ['default', 'digest', 'techpress', 'prism', 'portfolio', 'corporate-pro'];
+      const cardVisible = 'document.body.innerText.includes("QA Profile Card")';
+      const profileVisible =
+        'document.body.innerText.includes(' + JSON.stringify(profileFixture.bio) + ')';
+      const profileReads =
+        'window.__qaFetches.filter(r=>r.path.endsWith("get_public_profile.php"))';
+      const go = (url) =>
+        evaluate(
+          'history.pushState({idx:0}, "", ' +
+            JSON.stringify(url) +
+            '); dispatchEvent(new PopStateEvent("popstate"));'
+        );
+      const cardPath = '/profile/' + encodeURIComponent(profileFixture.name);
+      for (const base of ['', '/blog']) {
+        for (const theme of themes) {
+          const query = '?theme=theme-' + theme;
+          const article = base + '/business/' + slug + query;
+          const sidebar = ['default', 'digest', 'techpress'].includes(theme);
+          for (const widget of ['on', 'off']) {
+            await navigate(article + '&profileCard=' + widget);
+            await wait(articleVisible);
+            const visible = sidebar && widget === 'on';
+            check(
+              await evaluate('("adminProfile" in window.__INITIAL_SETTINGS__) === ' + visible),
+              'Unexpected About Card data in page source: ' + theme + '/' + widget
+            );
+            if (visible) {
+              await wait(cardVisible);
+              check(await evaluate(profileVisible), 'Visible About Card lost its bio: ' + theme);
+              await wait(
+                '[...document.images].some(img=>img.src.endsWith("/qa-profile-avatar.svg")&&img.naturalWidth>0)'
+              );
+              check(
+                !(await evaluate(
+                  '[...document.links].some(link=>new URL(link.href).pathname.endsWith(' +
+                    JSON.stringify(cardPath) +
+                    '))'
+                )),
+                'About Card links to a synthetic profile'
+              );
+            } else {
+              check(!(await evaluate(cardVisible)), 'Hidden About Card rendered: ' + theme);
+            }
+          }
+          for (const path of [cardPath, '/profile/Admin']) {
+            await navigate(base + path + query + '&profileCard=on');
+            await wait(visible404);
+            check(
+              (await evaluate(profileReads)).length === 0,
+              'PHP-confirmed missing profile fetched again: ' + theme + ' ' + path
+            );
+          }
+          await navigate(article + '&profileCard=on');
+          await wait(articleVisible);
+          const documentBefore = documentLoads;
+          await go(base + cardPath + query + '&profileCard=on');
+          await wait(visible404);
+          check(
+            (await evaluate(profileReads)).some(
+              (request) =>
+                new URLSearchParams(request.query).get('username') === profileFixture.name
+            ) && documentLoads === documentBefore,
+            'Missing card-name profile must settle to 404 through SPA routing: ' + theme
+          );
+          await go(base + '/profile/public-user' + query);
+          await wait(
+            'document.body.innerText.includes("@public-user") && /\\bMember\\b/i.test(document.body.innerText)'
+          );
+          await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+          check(
+            await evaluate(
+              'window.__qaFetches.some(r=>new URLSearchParams(r.query).get("author")==="public-user")'
+            ),
+            'A real account lost its article request: ' + theme
+          );
+        }
+
+        await navigate(base + '/profile/Admin?legacyAdmin=1');
+        await wait(
+          'document.body.innerText.includes("Registered account profile") && document.body.innerText.includes("@Admin")'
+        );
+        const query = '?actor=Root&profileSave=1&profileCard=on';
+        const article = base + '/business/' + slug + query;
+        await navigate(article);
+        await wait(profileVisible);
+        const originalDocument = documentLoads;
+        const bioField = '[aria-label="Bio / About"]';
+        const clickTextButton = (label) =>
+          evaluate(
+            '[...document.querySelectorAll("button")].find(b=>b.textContent.trim()===' +
+              JSON.stringify(label) +
+              ').click()'
+          );
+        const editBio = (value) =>
+          evaluate(
+            '(() => { const bio=document.querySelector(' +
+              JSON.stringify(bioField) +
+              ');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(bio,' +
+              JSON.stringify(value) +
+              ');bio.dispatchEvent(new Event("input",{bubbles:true})); })()'
+          );
+        const openProfileSettings = async () => {
+          await go(base + '/admin/settings' + query);
+          await wait(
+            '[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Profile")'
+          );
+          await clickTextButton('Profile');
+          await wait('document.querySelector(' + JSON.stringify(bioField) + ')?.disabled===false');
+        };
+        await openProfileSettings();
+        await evaluate('window.__qaRejectProfileSave=true');
+        await editBio('QA rejected card bio');
+        await clickTextButton('Save Changes');
+        await wait('document.body.innerText.includes("Controlled profile save failure")');
+        await go(article);
+        await wait(profileVisible);
+        await evaluate('window.__qaRejectProfileSave=false');
+        await openProfileSettings();
+        const savedBio = 'QA updated sidebar bio <b>in plain text</b>';
+        await editBio(savedBio);
+        await clickTextButton('Save Changes');
+        await wait('document.body.innerText.includes("Settings saved successfully!")');
+        await go(article);
+        await wait('document.body.innerText.includes(' + JSON.stringify(savedBio) + ')');
+        check(documentLoads === originalDocument, 'Saving the About Card reloaded the document');
+        await go(base + cardPath + query);
+        await wait(visible404);
+      }
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
     const requestedContentDetail =
       'window.__qaFetches.some(r=>/(?:get_post|get_public_profile)\\.php$/.test(r.path)' +
       ' || (/get_pages\\.php$/.test(r.path) && /[?&](?:slug|id)=/.test(r.query)))';
@@ -1199,14 +1411,36 @@ async function apache() {
 
 (async () => {
   if (process.argv.includes('--php')) phpPolicy();
-  if (process.argv.includes('--browser') || process.argv.includes('--promo-header'))
+  if (process.argv.includes('--profile-card')) {
+    const php = require('./lint-php.cjs').findPhpBinary();
+    if (!php) throw new Error('NOT_RUN: Profile Card verification requires PHP with SQLite');
+    const result = spawnSync(
+      php,
+      [path.join(root, 'server/integration/users/public-admin-profile.php')],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      }
+    );
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    console.log(result.stdout.trim());
+  }
+  if (
+    process.argv.includes('--browser') ||
+    process.argv.includes('--discussion') ||
+    process.argv.includes('--promo-header') ||
+    process.argv.includes('--profile-card')
+  )
     await browser();
   if (process.argv.includes('--apache')) await apache();
   console.log(
     'PASS Public routing: ' +
       checks +
       ' checks' +
-      (process.argv.includes('--browser') || process.argv.includes('--promo-header')
+      (process.argv.includes('--browser') ||
+      process.argv.includes('--discussion') ||
+      process.argv.includes('--promo-header') ||
+      process.argv.includes('--profile-card')
         ? ' (actual App, synthetic API, real Chrome)'
         : process.argv.includes('--apache')
           ? ' (actual Apache and generated templates, route policy)'

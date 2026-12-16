@@ -255,9 +255,6 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   const isInitialNotFound =
     injectedState?.status === 'not_found' &&
     `${getBasePathPrefix()}${location.pathname}${location.search}` === INITIAL_DOCUMENT_URL;
-  const adminProfile = props.settings?.adminProfile;
-  const isAdminProfileAlias =
-    username && adminProfile && (username === 'Admin' || username === adminProfile.name);
   const injectedPage = useMemo(
     () =>
       injectedState?.status === 'loaded' &&
@@ -273,7 +270,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
       ? location.state.publicContentSlug
       : null;
 
-  if (isInitialNotFound && !isAdminProfileAlias) {
+  if (isInitialNotFound) {
     isNotFound = true;
   } else if (isPageIdRoute) {
     currentView = 'page';
@@ -335,8 +332,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   );
   const { targetProfile: resolvedPublicProfile, isLoading: isLoadingProfile } = usePublicProfile(
     selectedProfile,
-    props.allUsers || [],
-    props.settings?.adminProfile
+    props.allUsers || []
   );
   const fullPostMatchesCurrentRoute = Boolean(
     fullPost &&
@@ -391,13 +387,20 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
           : null)
       : null;
   const publicCommentPostId = publicCommentPost?.id ? String(publicCommentPost.id) : '';
+  const publicDiscussionEnabled = props.settings.discussionEnabled !== false;
   const { loadPublicComments } = props;
 
   useEffect(() => {
-    if (!publicCommentPostId || typeof loadPublicComments !== 'function') return;
+    if (
+      !publicDiscussionEnabled ||
+      !publicCommentPostId ||
+      typeof loadPublicComments !== 'function'
+    ) {
+      return;
+    }
 
     void loadPublicComments(publicCommentPostId);
-  }, [loadPublicComments, publicCommentPostId]);
+  }, [loadPublicComments, publicCommentPostId, publicDiscussionEnabled]);
 
   if (isAmbiguousSlugRoute) {
     if (fullPageMatchesCurrentRoute) {
@@ -1190,7 +1193,7 @@ const App: React.FC = () => {
                                   setPages={setPages}
                                   settings={settings}
                                   navigation={settings.navigation}
-                                  onToggleNav={(pageId: string) => onToggleNav(pageId, pages)}
+                                  onToggleNav={onToggleNav}
                                   handleEdit={handleEdit}
                                   invalidateContentLoadCoverage={invalidateContentLoadCoverage}
                                   user={user}
@@ -1371,7 +1374,7 @@ interface ContentManagerWrapperProps {
   settings: import('./types').SiteSettings;
   handleEdit: ContentActions['handleEdit'];
   navigation?: import('./types').NavItem[];
-  onToggleNav?: (id: string) => void;
+  onToggleNav?: (id: string, title: string) => void;
   user: User | null;
   invalidateContentLoadCoverage: ContentActions['invalidateContentLoadCoverage'];
 }

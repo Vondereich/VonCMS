@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../core/DataBoundary.php';
+require_once __DIR__ . '/../core/RelatedPostIndex.php';
 /**
  * VonCMS - Database Import API
  * Imports SQL file to database
@@ -754,6 +755,9 @@ function createPreImportSafetyBackup($pdo)
       );
       foreach ($tables as $table) {
         $table = (string) $table;
+        if (RelatedPostIndex::isDerivedTable($table)) {
+          continue;
+        }
         $quotedTable = quoteImportBackupMysqlIdentifier($table);
         $tableLabel = sanitizeImportBackupCommentLabel($table);
         $createStmt = DataBoundary::statement($pdo->query("SHOW CREATE TABLE {$quotedTable}"));
@@ -912,6 +916,11 @@ try {
     });
   }
 
+  $archiveRepairRequired = RelatedPostIndex::isConfigured();
+  $archiveRestoreGuard = RelatedPostIndex::beforeRestore($pdo);
+  register_shutdown_function(static function () use ($archiveRestoreGuard): void {
+    RelatedPostIndex::afterRestore($archiveRestoreGuard);
+  });
   // Transaction protects against partial imports for DML statements (INSERT, SET).
   // Note: MySQL/MariaDB DDL statements (DROP, CREATE) cause implicit commits,
   // so a truncated or interrupted import may still leave the database partially restored.
@@ -978,6 +987,7 @@ try {
     'executed' => $executed,
     'safetyBackup' => $safetyBackup,
     'repairRequired' => $repairRequired,
+    'archiveRepairRequired' => $archiveRepairRequired,
   ]);
 } catch (Exception $e) {
   // Always re-enable FK checks even if something unexpected fails

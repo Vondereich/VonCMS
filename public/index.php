@@ -599,12 +599,7 @@ try {
         strtolower($publicRouteSegments[0]) === 'profile'
       ) {
         $profileUsername = $publicRouteSegments[1];
-        $profileSelect = $hasDisplayNameColumn
-          ? 'SELECT username, display_name, avatar, bio FROM users WHERE username = ? LIMIT 1'
-          : 'SELECT username, NULL AS display_name, avatar, bio FROM users WHERE username = ? LIMIT 1';
-        $stmt = $pdo->prepare($profileSelect);
-        $stmt->execute([$profileUsername]);
-        $profileUser = $stmt->fetch(PDO::FETCH_ASSOC);
+        $profileUser = voncms_resolve_public_profile($pdo, $profileUsername);
 
         if ($profileUser) {
           $profileDisplayName = trim((string) ($profileUser['display_name'] ?? ''));
@@ -620,7 +615,7 @@ try {
           $profileAvatar = ResponseHelper::scrubAvatarUrl((string) ($profileUser['avatar'] ?? ''));
           $profileAvatar = voncms_normalize_public_media_url($profileAvatar);
           $profileAvatar = voncms_absolute_public_url($profileAvatar, $domainUrl);
-          $profilePath = '/profile/' . rawurlencode((string) ($profileUser['username'] ?? $profileUsername));
+          $profilePath = '/profile/' . rawurlencode((string) $profileUser['username']);
 
           $seoTitle = $profileName . ' | ' . $seoTitle;
           $seoDescription = $profileDescription;
@@ -829,7 +824,39 @@ try {
     }
   }
 } catch (Exception $e) {
-  // Silently fail - use defaults
+  // A failed content lookup cannot establish that a permalink is missing.
+  if (
+    $e instanceof PDOException &&
+    empty($post) &&
+    $path !== '' &&
+    voncms_is_public_content_path($path) &&
+    !voncms_is_spa_shell_route($path) &&
+    strtolower(voncms_public_route_segments($path)[0] ?? '') !== 'profile'
+  ) {
+    error_log('VonCMS public content lookup failed (PDO driver code ' . (int) ($e->errorInfo[1] ?? 0) . ').');
+    http_response_code(503);
+    header('Retry-After: 300');
+    header('Cache-Control: private, no-store');
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Content-Type: text/html; charset=UTF-8');
+    echo <<<'HTML'
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Temporarily unavailable</title>
+</head>
+<body>
+  <h1>Temporarily unavailable</h1>
+  <p>Please try again shortly.</p>
+</body>
+</html>
+HTML;
+    return;
+  }
+  // Retain default rendering for other exceptions.
 }
 
 // A public request without a configured canonical origin must not publish

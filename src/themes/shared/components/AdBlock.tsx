@@ -90,6 +90,11 @@ export const AdBlock: React.FC<AdBlockProps> = ({ content, className, slotId }) 
         <head>
           <base href="${window.location.origin}${BASE_PATH}">
           <style>
+            /* Match the embedding page so the browser keeps the iframe canvas transparent. */
+            html {
+              color-scheme: light dark;
+            }
+
             html, body {
               width: 100%;
               max-width: 100%;
