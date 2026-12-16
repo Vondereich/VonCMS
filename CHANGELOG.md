@@ -13,7 +13,7 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 - **Public article loads.** Skips the comment request when site discussion is disabled. A failed Post or Page database lookup returns HTTP 503 with a retry interval so a temporary database error does not report an existing permalink as missing.
 - **Reserved usernames.** Registration, User Manager and fresh installs reject the same reserved usernames and case variants. The card's display name does not reserve a username. Existing usernames remain valid.
 - **Hybrid AI Summary.** Headings and sentences follow their order in the article. Short articles can show three distinct points when the content supports them.
-- **Dependency maintenance.** Updates the Inter font package from 5.3.1 to 5.3.2, OpenRouter SDK from 1.5.217 to 1.5.244, Lucide React from 1.91.0 to 1.93.0, React type definitions from 19.3.3 to 19.3.4, Prettier from 3.10.2 to 3.10.3 and Vite from 8.4.2 to 8.4.4.
+- **Dependency maintenance.** Updates the Inter font package from 5.3.1 to 5.3.2, OpenRouter SDK from 1.5.217 to 1.5.245, Lucide React from 1.91.0 to 1.93.0, React type definitions from 19.3.3 to 19.3.4, Prettier from 3.10.2 to 3.10.3 and Vite from 8.4.2 to 8.4.4.
 
 ### [v1.28.9] - 2026-12-12
 
