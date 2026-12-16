@@ -10,9 +10,10 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 - **Dashboard clock.** The desktop dial keeps the numerals clear of the hour marks and hands. The digital time is easier to read. In dark mode the analog dial gets a soft green glow.
 - **Admin reads.** Discussion search requests only its result page, retains the match count while paging, and lets moderators retry failed loads without showing a false zero. Dashboard totals refresh on entry and when the signed-in account or role changes, avoiding repeat reads when background lists arrive. Pages added to navigation use their displayed record's title even outside the shared page list.
 - **About Profile Card.** Settings → Profile supplies the sidebar card's display name, bio and image. These fields appear in public settings only when the card is visible on a sidebar-capable theme. The email stays in Settings. Public profile routes belong to registered accounts.
+- **Public article loads.** Skips the comment request when site discussion is disabled. A failed Post or Page database lookup returns HTTP 503 with a retry interval so a temporary database error does not report an existing permalink as missing.
 - **Reserved usernames.** Registration, User Manager and fresh installs reject the same reserved usernames and case variants. The card's display name does not reserve a username. Existing usernames remain valid.
 - **Hybrid AI Summary.** Headings and sentences follow their order in the article. Short articles can show three distinct points when the content supports them.
-- **Dependency maintenance.** Updates the Inter font package from 5.3.1 to 5.3.2, OpenRouter SDK from 1.5.217 to 1.5.233, Lucide React from 1.91.0 to 1.92.0, React type definitions from 19.3.3 to 19.3.4, Prettier from 3.10.2 to 3.10.3 and Vite from 8.4.2 to 8.4.4.
+- **Dependency maintenance.** Updates the Inter font package from 5.3.1 to 5.3.2, OpenRouter SDK from 1.5.217 to 1.5.244, Lucide React from 1.91.0 to 1.93.0, React type definitions from 19.3.3 to 19.3.4, Prettier from 3.10.2 to 3.10.3 and Vite from 8.4.2 to 8.4.4.
 
 ### [v1.28.9] - 2026-12-12
 

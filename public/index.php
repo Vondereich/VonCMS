@@ -824,7 +824,39 @@ try {
     }
   }
 } catch (Exception $e) {
-  // Silently fail - use defaults
+  // A failed content lookup cannot establish that a permalink is missing.
+  if (
+    $e instanceof PDOException &&
+    empty($post) &&
+    $path !== '' &&
+    voncms_is_public_content_path($path) &&
+    !voncms_is_spa_shell_route($path) &&
+    strtolower(voncms_public_route_segments($path)[0] ?? '') !== 'profile'
+  ) {
+    error_log('VonCMS public content lookup failed (PDO driver code ' . (int) ($e->errorInfo[1] ?? 0) . ').');
+    http_response_code(503);
+    header('Retry-After: 300');
+    header('Cache-Control: private, no-store');
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Content-Type: text/html; charset=UTF-8');
+    echo <<<'HTML'
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Temporarily unavailable</title>
+</head>
+<body>
+  <h1>Temporarily unavailable</h1>
+  <p>Please try again shortly.</p>
+</body>
+</html>
+HTML;
+    return;
+  }
+  // Retain default rendering for other exceptions.
 }
 
 // A public request without a configured canonical origin must not publish

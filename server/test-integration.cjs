@@ -1971,7 +1971,12 @@ if (
   !appShellContent.includes('Promise.all([loadSettings(), loadContent(), loadComments()])') &&
   appShellContent.includes('setIsInitialLoading(false);') &&
   appShellContent.includes('const { loadPublicComments } = props;') &&
+  appShellContent.includes(
+    'const publicDiscussionEnabled = props.settings.discussionEnabled !== false;'
+  ) &&
+  /if \(\s*!publicDiscussionEnabled \|\|\s*!publicCommentPostId/.test(appShellContent) &&
   appShellContent.includes('void loadPublicComments(publicCommentPostId);') &&
+  appShellContent.includes('[loadPublicComments, publicCommentPostId, publicDiscussionEnabled]') &&
   !appShellContent.includes('void loadComments();') &&
   appShellContent.includes('if (user) {') &&
   !appShellContent.includes('loadContent();') &&
@@ -1980,11 +1985,11 @@ if (
   appShellContent.includes('loadSettings();')
 ) {
   pass(
-    'Public Boot Data Budget: anonymous first render waits on settings only, then loads only the resolved post discussion without restoring admin-scale preload.'
+    'Public Boot Data Budget: anonymous first render waits on settings only and loads comments only for the resolved post when discussion is enabled.'
   );
 } else {
   fail(
-    'Public Boot Data Budget: app boot can still block on admin-scale content, restore global comments, or leave a resolved post discussion unloaded.'
+    'Public Boot Data Budget: app boot must avoid admin-scale preloads and gate the resolved post comment request on the discussion setting.'
   );
 }
 const adSettingsContent = read('src/plugins/von-core/features/settings/components/AdSettings.tsx');

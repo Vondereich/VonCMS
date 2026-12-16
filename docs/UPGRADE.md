@@ -2,7 +2,9 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.28.10 (12 December 2026).** Sandboxed ad slots blend into the surrounding theme in dark mode while retaining the creative's own colors and size. An up-to-date v1.28.9 installation needs no new Database Repair or schema migration. Apply the complete Deploy package using the update instructions below and reload open browser tabs.
+**Upgrading to v1.28.10 (12 December 2026).** Sandboxed ad slots blend into the surrounding theme in dark mode while retaining the creative's own colors and size. An up-to-date v1.28.9 installation can upgrade without Database Repair. Apply the complete Deploy package using the update instructions below and reload open browser tabs.
+
+**Related Posts archive matching.** On an existing installation, sign in as Primary Admin and run **Database Repair** to build the keyword index for **Relevance**. If Repair reports that the index is pending, run it again to continue indexing. Related Posts continues to use its regular candidates while the index is being built. Fresh installations start index initialization during setup.
 
 The **About Profile Card** keeps your saved name, bio and image from **Settings → Profile**. Enable the card in **Widgets** to show it in the sidebar. Public profile URLs now resolve registered accounts only. Update any link in your menus that previously pointed to a site profile alias.
 

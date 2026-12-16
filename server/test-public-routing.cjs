@@ -471,7 +471,7 @@ async function browser() {
                 postsPerPage: 6,
                 timeZone: 'UTC',
                 registrationEnabled: true,
-                discussionEnabled: false,
+                discussionEnabled: url.searchParams.get('discussion') === 'on',
                 permalinkStructure:
                   new URL(req.url, 'http://fixture').searchParams.get('qaType') === 'fallback'
                     ? 'slug'
@@ -703,6 +703,34 @@ async function browser() {
       return;
     }
     const visible404 = 'document.body.innerText.includes("This Page Isn\'t Available")';
+    if (process.argv.includes('--discussion')) {
+      const commentRequests =
+        'window.__qaFetches.filter(r => r.path.endsWith("/get_comments.php")).length';
+      for (const base of ['', '/blog']) {
+        for (const enabled of [false, true]) {
+          await navigate(base + '/business/' + slug + '?discussion=' + (enabled ? 'on' : 'off'));
+          await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+          if (enabled) await wait(commentRequests + ' > 0');
+          else
+            await wait('document.body.innerText.includes("Comments are disabled for this site.")');
+          await evaluate(
+            'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+          );
+          const actual = await evaluate(commentRequests);
+          check(
+            actual === Number(enabled),
+            'Discussion ' +
+              (enabled ? 'on' : 'off') +
+              ': ' +
+              actual +
+              ' comment requests on ' +
+              (base || '/')
+          );
+        }
+      }
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
     if (process.argv.includes('--profile-card')) {
       const themes = ['default', 'digest', 'techpress', 'prism', 'portfolio', 'corporate-pro'];
       const cardVisible = 'document.body.innerText.includes("QA Profile Card")';
@@ -1399,6 +1427,7 @@ async function apache() {
   }
   if (
     process.argv.includes('--browser') ||
+    process.argv.includes('--discussion') ||
     process.argv.includes('--promo-header') ||
     process.argv.includes('--profile-card')
   )
@@ -1409,6 +1438,7 @@ async function apache() {
       checks +
       ' checks' +
       (process.argv.includes('--browser') ||
+      process.argv.includes('--discussion') ||
       process.argv.includes('--promo-header') ||
       process.argv.includes('--profile-card')
         ? ' (actual App, synthetic API, real Chrome)'

@@ -387,13 +387,20 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
           : null)
       : null;
   const publicCommentPostId = publicCommentPost?.id ? String(publicCommentPost.id) : '';
+  const publicDiscussionEnabled = props.settings.discussionEnabled !== false;
   const { loadPublicComments } = props;
 
   useEffect(() => {
-    if (!publicCommentPostId || typeof loadPublicComments !== 'function') return;
+    if (
+      !publicDiscussionEnabled ||
+      !publicCommentPostId ||
+      typeof loadPublicComments !== 'function'
+    ) {
+      return;
+    }
 
     void loadPublicComments(publicCommentPostId);
-  }, [loadPublicComments, publicCommentPostId]);
+  }, [loadPublicComments, publicCommentPostId, publicDiscussionEnabled]);
 
   if (isAmbiguousSlugRoute) {
     if (fullPageMatchesCurrentRoute) {

@@ -38,7 +38,7 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 
 - **Dark-mode ad slots.** Sandboxed ad slots follow the page's color scheme so unused space beside a banner blends into the theme. The ad creative keeps its own colors and dimensions.
 
-An up-to-date v1.28.9 installation needs no new Database Repair or schema migration for v1.28.10. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
+An up-to-date v1.28.9 installation can upgrade without Database Repair. To enable archive matches in Related Posts Relevance on an existing installation, run **Database Repair** as Primary Admin. Related Posts uses its regular candidates until the index is ready. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
 
 The BluePrint line covers v1.28.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 
