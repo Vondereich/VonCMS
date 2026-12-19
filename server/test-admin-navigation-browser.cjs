@@ -600,12 +600,22 @@ async function main() {
       import {BrowserRouter,useLocation,useNavigate} from 'react-router';
       import {ThemeProvider} from '/src/plugins/von-core/features/themes/ThemeContext.tsx';
       import PublicSite from '/src/plugins/von-core/features/public/PublicSite.tsx';
+      import {AnalyticsInjector} from '/src/components/AnalyticsInjector.tsx';
+      import {nativeAnalyticsCookieName} from '/src/utils/analyticsConsent.ts';
       import '/src/index.css';
       const params=new URLSearchParams(location.search),base=location.pathname.startsWith('/zangetsu/')?'/zangetsu':'';
       const article={id:'7',slug:'qa-article',title:'Public QA article',excerpt:'QA excerpt',content:'<p>Public QA content</p>',category:'News',status:'published',author:'qa',publishedAt:'2026-11-04T00:00:00Z'};
       const page={...article,id:'8',slug:'qa-page',title:'Public QA page'};
-      const settings={siteName:'Native tracking QA',domainUrl:location.origin+base,postsPerPage:10,activePlugins:['vp_analytics','vp_von_seo'],pluginConfig:{},analytics:{measurementMode:params.get('mode')||'strict',cookieConsent:false},theme:{},navigation:[],sidebarLayout:[],ads:{adsEnabled:false}};
+      const theme=params.get('theme')||'theme-default',consent=params.get('consent')==='1';
+      const settings={siteName:'Native tracking QA',domainUrl:location.origin+base,postsPerPage:10,activePlugins:['vp_analytics','vp_von_seo'],pluginConfig:{},analytics:{measurementMode:params.get('mode')||'strict',cookieConsent:consent,googleAnalyticsId:consent?'G-QA':undefined},theme:{},navigation:[],sidebarLayout:[],ads:{adsEnabled:false}};
       window.__qaNativeCalls=[];
+      window.__qaNativeLoad=crypto.randomUUID();
+      window.__qaIdentityName=nativeAnalyticsCookieName();
+      window.addEventListener('pagehide',()=>{
+        if(document.getElementById('von-ga-script-G-QA')&&document.cookie.includes('von_consent=false')){
+          sessionStorage.setItem('qa-consent-withdrawn',String(window['ga-disable-G-QA']===true));
+        }
+      });
       window.fetch=async(input,options={})=>{
         const url=new URL(input,location.href);
         if(url.origin!==location.origin)throw new Error('Native tracking fixture forbids external requests');
@@ -622,9 +632,9 @@ async function main() {
         window.__qaNativeNavigate=path=>navigate(path+route.search);
         const view=route.pathname.endsWith('/article')?'single-post':route.pathname.endsWith('/page')?'page':'home';
         React.useEffect(()=>{window.__qaNativeReady=true},[]);
-        return React.createElement(PublicSite,{posts:[article],pages:[page],settings,user:null,comments:[],allUsers:[],currentView:view,selectedPost:view==='single-post'?article:null,selectedPage:view==='page'?page:null,selectedProfile:null,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:false,toggleDarkMode:noop,onPostClick:noop,onViewProfile:noop,onBackToHome:noop});
+        return React.createElement(React.Fragment,null,React.createElement(AnalyticsInjector,{analytics:settings.analytics}),React.createElement(PublicSite,{posts:[article],pages:[page],settings,user:null,comments:[],allUsers:[],currentView:view,selectedPost:view==='single-post'?article:null,selectedPage:view==='page'?page:null,selectedProfile:null,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:false,toggleDarkMode:noop,onPostClick:noop,onViewProfile:noop,onBackToHome:noop}));
       }
-      createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,{basename:base||undefined},React.createElement(ThemeProvider,{initialThemeId:'theme-default'},React.createElement(Fixture))));
+      createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,{basename:base||undefined},React.createElement(ThemeProvider,{initialThemeId:theme},React.createElement(Fixture))));
     `;
   }
   if (usePublicSettings) {
@@ -1700,6 +1710,22 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       if (message.method === 'Fetch.requestPaused') {
         const requestUrl = message.params.request.url;
+        if (
+          useNativeTracking &&
+          requestUrl === 'https://www.googletagmanager.com/gtag/js?id=G-QA'
+        ) {
+          void send(
+            'Fetch.fulfillRequest',
+            {
+              requestId: message.params.requestId,
+              responseCode: 200,
+              responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }],
+              body: Buffer.from('/* Isolated Google tag fixture */').toString('base64'),
+            },
+            message.sessionId
+          );
+          return;
+        }
         if (useAvatars || commentBrowser || useAuthors) {
           if (/\/api(?:\/|$)/.test(new URL(requestUrl).pathname)) {
             errors.push('Isolated fixture attempted an API request');
@@ -5048,6 +5074,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       return;
     }
     if (useNativeTracking) {
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
       let cases = 0;
       for (const base of ['', '/zangetsu']) {
         for (const mode of ['strict', 'balanced', 'hybrid']) {
@@ -5066,6 +5093,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               crawler ? 'excluded' : ''
             );
             assert.equal(await evaluate('window.__qaNativeCalls.length'), crawler ? 0 : 1);
+            assert.equal(
+              await evaluate(
+                'Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Cookie preferences")'
+              ),
+              false
+            );
             for (const [route, key, id] of [
               ['article', 'postId', '7'],
               ['page', 'pageId', '8'],
@@ -5100,9 +5133,150 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           }
         }
       }
+      const findButton = (label) =>
+        `Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()===${JSON.stringify(label)})`;
+      const clickLabel = async (label) => {
+        await wait(`!!${findButton(label)}`);
+        await evaluate(`${findButton(label)}.click();true`);
+      };
+      for (const base of ['', '/zangetsu']) {
+        await send('Network.clearBrowserCookies');
+        await metrics(base ? 390 : 1440, 900);
+        const url = `http://127.0.0.1:${port}${base}/admin/native-tracking?mode=balanced&consent=1`;
+        await send('Page.navigate', { url });
+        await wait(
+          'window.__qaNativeReady===true && !!document.getElementById("von-cookie-preferences")'
+        );
+        await wait('window.__qaNativeCalls.length===1');
+        assert.equal(await evaluate('window.__qaNativeCalls[0].payload.url===undefined'), true);
+        assert.equal(await evaluate('!!document.getElementById("von-ga-script-G-QA")'), false);
+        await evaluate('sessionStorage.removeItem("qa-consent-withdrawn");true');
+        const initialLoad = await evaluate('window.__qaNativeLoad');
+        await clickLabel('Accept');
+        await wait(
+          `window.__qaNativeReady===true && window.__qaNativeLoad!==${JSON.stringify(initialLoad)} && !!document.getElementById("von-ga-script-G-QA")`
+        );
+        await wait('window.__qaNativeCalls.length===1');
+        assert.equal(
+          await evaluate('typeof window.__qaNativeCalls[0].payload.url==="string"'),
+          true
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        // A second same-origin document publishes the scoped storage signal.
+        await evaluateFunction(
+          `function(cookiePath) {
+            document.cookie="von_consent=false;path="+cookiePath;
+            const frame=document.createElement("iframe");frame.hidden=true;document.body.appendChild(frame);
+            const key="voncms-analytics-consent-change:"+cookiePath;
+            frame.contentWindow.localStorage.setItem(key,"changed");
+            frame.contentWindow.localStorage.removeItem(key);
+            frame.remove();
+          }`,
+          `${base}/`
+        );
+        await wait('window["ga-disable-G-QA"]===true');
+        await evaluateFunction(
+          'function(cookiePath){document.cookie="von_consent=true;path="+cookiePath;window.dispatchEvent(new PageTransitionEvent("pageshow"))}',
+          `${base}/`
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        await evaluateFunction(
+          'function(cookiePath){document.cookie="von_consent=false;path="+cookiePath;document.dispatchEvent(new Event("visibilitychange"))}',
+          `${base}/`
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), true);
+        await evaluateFunction(
+          'function(cookiePath){document.cookie="von_consent=true;path="+cookiePath;document.dispatchEvent(new Event("visibilitychange"))}',
+          `${base}/`
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        await evaluate(
+          `document.cookie=window.__qaIdentityName+"=fixture;path=${base || ''}/";true`
+        );
+        assert.equal(
+          await evaluate('document.cookie.includes(window.__qaIdentityName+"=fixture")'),
+          true
+        );
+        await clickLabel('Cookie preferences');
+        await wait('!!document.getElementById("von-cookie-preferences")');
+        assert.equal(await evaluate('document.activeElement.textContent.trim()'), 'Decline');
+        await evaluate(
+          '(()=>{const getter=Object.getOwnPropertyDescriptor(Document.prototype,"cookie").get;Object.defineProperty(document,"cookie",{configurable:true,get(){return getter.call(document)},set(){}});return true})()'
+        );
+        await clickLabel('Decline');
+        await wait('!!document.querySelector("#von-cookie-preferences [role=alert]")');
+        assert.equal(await evaluate('document.cookie.includes("von_consent=true")'), true);
+        await evaluate('delete document.cookie');
+        await clickLabel('Cancel');
+        await wait('!document.getElementById("von-cookie-preferences")');
+        assert.equal(await evaluate('document.cookie.includes("von_consent=true")'), true);
+        await clickLabel('Cookie preferences');
+        const acceptedLoad = await evaluate('window.__qaNativeLoad');
+        await clickLabel('Decline');
+        await wait(
+          `window.__qaNativeReady===true && window.__qaNativeLoad!==${JSON.stringify(acceptedLoad)} && document.cookie.includes("von_consent=false")`
+        );
+        assert.equal(await evaluate('sessionStorage.getItem("qa-consent-withdrawn")'), 'true');
+        assert.equal(await evaluate('!!document.getElementById("von-ga-script-G-QA")'), false);
+        assert.equal(
+          await evaluate('document.cookie.includes(window.__qaIdentityName+"=")'),
+          false
+        );
+        await evaluateFunction('function(){window.__qaNativeNavigate("/admin/article")}');
+        await wait('window.__qaNativeCalls.some(call=>call.payload.postId==="7")');
+        assert.equal(
+          await evaluate(
+            'window.__qaNativeCalls.every(call=>call.payload.url===undefined&&call.payload.referrer===undefined)'
+          ),
+          true
+        );
+        const declinedLoad = await evaluate('window.__qaNativeLoad');
+        await clickLabel('Cookie preferences');
+        await clickLabel('Accept');
+        await wait(
+          `window.__qaNativeReady===true && window.__qaNativeLoad!==${JSON.stringify(declinedLoad)} && !!document.getElementById("von-ga-script-G-QA")`
+        );
+        assert.equal(
+          await evaluate(
+            'document.cookie.includes("von_consent=true") && window["ga-disable-G-QA"]===false'
+          ),
+          true
+        );
+      }
+      for (const [index, theme] of [
+        'theme-default',
+        'theme-techpress',
+        'theme-digest',
+        'theme-prism',
+        'theme-portfolio',
+        'theme-corporate-pro',
+      ].entries()) {
+        const base = index % 2 ? '/zangetsu' : '';
+        await send('Network.clearBrowserCookies');
+        await metrics(base ? 390 : 1440, 900);
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}${base}/admin/native-tracking?mode=strict&consent=1&theme=${theme}`,
+        });
+        await wait(
+          'window.__qaNativeReady===true && !!document.getElementById("von-cookie-preferences")'
+        );
+        await clickLabel('Decline');
+        await wait('!document.getElementById("von-cookie-preferences")');
+        await clickLabel('Cookie preferences');
+        await wait('!!document.getElementById("von-cookie-preferences")');
+        assert.equal(
+          await evaluate('document.documentElement.scrollWidth<=innerWidth'),
+          true,
+          theme
+        );
+        await clickLabel('Cancel');
+      }
       assert.deepEqual(errors, []);
       console.log(
         `PASS Native tracking browser: ${cases} real Chrome root/subfolder and collection-mode cases preserve PHP crawler markers through homepage/article/Page SPA changes and reload; ordinary Chrome/Linux still sends tracking. Fixture transport, no live CMS or external requests.`
+      );
+      console.log(
+        'PASS Analytics consent preferences: root/subfolder accept, cancel, withdraw, aggregate-only article navigation, re-accept, Google opt-out before reload and all six bundled themes. Google tag and tracking API are isolated fixtures.'
       );
       return;
     }

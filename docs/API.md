@@ -1,6 +1,6 @@
 # VonCMS API Guide
 
-Version: `1.28.10`
+Version: `1.28.11`
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`
@@ -109,7 +109,7 @@ Enabled registration reserves five requests per client IP in a fixed 15-minute w
 
 Login POSTs require a CSRF token from the same guest session before credentials are processed. The app's `vonFetch` obtains it automatically; custom clients must first call `/api.php?action=get_csrf_token`, retain that session cookie, and send the token in `X-CSRF-Token`. Missing or invalid tokens return `403`; login GET remains `405`.
 
-PHP entry points accept their documented file path plus query parameters only. Appending path segments after a PHP script, such as `/api/verify_email.php/anything` or `/rss.php/anything`, returns `404`; valid verification links continue to use `/api/verify_email.php?token=...`. Internal helper PHP files are not endpoints and return `403` when requested directly.
+PHP entry points accept their documented file path plus query parameters only. Appending path segments after a PHP script, such as `/api/verify_email.php/anything` or `/rss.php/anything`, returns `404`. Valid verification links continue to use `/api/verify_email.php?token=...`. Direct requests to internal helpers covered by the server's deny rules return `403`. Legacy includes outside those rules can return a different HTTP status. Use the documented endpoints for API clients.
 
 ### Posts and pages
 

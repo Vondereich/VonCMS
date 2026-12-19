@@ -283,12 +283,14 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
       {/* Image Lightbox - Auto-detects images in content */}
       <GlobalLightbox />
 
-      {/* Cookie Banner - Frontend Only */}
-      <CookieBanner
-        cookieConsentRequired={
-          analyticsPluginActive && (props.settings.analytics?.cookieConsent || false)
-        }
-      />
+      {/* Keep the preferences link below the loaded public layout. */}
+      {LayoutComponent && (
+        <CookieBanner
+          cookieConsentRequired={
+            analyticsPluginActive && (props.settings.analytics?.cookieConsent || false)
+          }
+        />
+      )}
     </>
   );
 };

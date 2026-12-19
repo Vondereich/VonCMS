@@ -4501,6 +4501,9 @@ function checkGoogleTrackingRuntime() {
   const file = 'src/components/AnalyticsInjector.tsx';
   for (const legacyFlag of [undefined, false, true]) {
     const scripts = new Map();
+    let consentAllowed = true;
+    let consentListener;
+    let cleanup;
     const browserWindow = {
       location: { href: 'https://qa.test/zangetsu/news/item', pathname: '/zangetsu/news/item' },
     };
@@ -4512,13 +4515,27 @@ function checkGoogleTrackingRuntime() {
     };
     const { AnalyticsInjector } = load(
       file,
-      { ...React, useEffect: (effect) => effect() },
+      {
+        ...React,
+        useEffect: (effect) => {
+          cleanup?.();
+          cleanup = effect();
+        },
+      },
       {
         'react-router': { useLocation: () => ({ pathname: '/zangetsu/news/item' }) },
         '../utils/analyticsPrivacy': {
           resolveAnalyticsPageLocation: () => browserWindow.location.href,
         },
-        '../utils/analyticsConsent': { analyticsTrackingAllowed: () => true },
+        '../utils/analyticsConsent': {
+          analyticsTrackingAllowed: () => consentAllowed,
+          observeAnalyticsConsent: (listener) => {
+            consentListener = listener;
+            return () => {
+              consentListener = undefined;
+            };
+          },
+        },
       },
       { window: browserWindow, document: browserDocument }
     );
@@ -4535,12 +4552,26 @@ function checkGoogleTrackingRuntime() {
       'legacy privacy flag must not be presented as GA4 control'
     );
     assert.equal(calls.filter((args) => args[0] === 'event' && args[1] === 'page_view').length, 2);
+    assert.equal(browserWindow['ga-disable-G-QA'], false);
+    consentAllowed = false;
+    consentListener();
+    assert.equal(browserWindow['ga-disable-G-QA'], true);
+    AnalyticsInjector({ analytics });
+    assert.equal(
+      browserWindow.dataLayer.length,
+      calls.length,
+      'withdrawn consent blocks SPA views'
+    );
+    consentAllowed = true;
+    consentListener();
+    assert.equal(browserWindow['ga-disable-G-QA'], false);
     AnalyticsInjector({ analytics: { ...analytics, enableTracking: false } });
     assert.equal(
       browserWindow.dataLayer.length,
       calls.length,
       'disabled tracking must not emit another view'
     );
+    assert.equal(consentListener, undefined, 'disabled tracking releases the consent observer');
   }
   console.log(
     'PASS Google Tracking Runtime: single loader, manual SPA views, tracking OFF and retired privacy flag behavior; Google delivery was not contacted.'

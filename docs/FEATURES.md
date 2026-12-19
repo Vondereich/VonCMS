@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.28.10 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.28.11 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.28.10 "The BluePrint"
+## Introduction to VonCMS v1.28.11 "The BluePrint"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.28.10 "The BluePrint"`                |
+| Package version | `v1.28.11 "The BluePrint"`                |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |
@@ -174,7 +174,7 @@ The admin dashboard is where you'll spend most of your time. It should feel good
 - **User manager** - Root/Admin ownership, Moderator review, Writer draft submission, and Member access use one fixed server-side capability policy.
 - **Comment moderation** - approve, reject, reply, track spam. Staff see pending comments, guests see only approved.
 - **Database manager** - inspect, export, import, and repair the active VonCMS database. See [Database Manager](DATABASE_MANAGER.md).
-- **Security dashboard** - login logs, session monitoring, security health at a glance.
+- **Security dashboard** - login logs, security events, and protection status.
 - **Contact forms manager** - build forms, manage submissions, no third-party service needed.
 - **Newsletter manager** - subscriber lists, export CSV, manage subscriptions.
 - **Extensions manager** - toggle plugins, configure settings, all from one place.
@@ -266,7 +266,7 @@ These plugins ship with every install. No marketplace. No purchase. No "premium 
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | **VonSEO**              | Full SEO system - Schema.org, OpenGraph, meta tags, sitemap, IndexNow, RSS feed link |
 | **VonAnalytics**        | Privacy-focused visitor tracking dashboard. No Google dependency.                    |
-| **Related Posts**       | Auto-show related articles after each post based on category and tags.               |
+| **Related Posts**       | Show related articles after each post. Relevance uses category and post keywords.    |
 | **Promo Bar**           | Top announcement bar - display notifications above the main menu.                    |
 | **Holiday Gift Widget** | Floating gift icon at bottom right - seasonal promotions and campaigns.              |
 | **AI Summary**          | Auto-extract article summaries - no API, no cost, no delay.                          |
