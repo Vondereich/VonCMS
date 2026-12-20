@@ -50,6 +50,9 @@ import {
   buildSavedSnapshot,
   mergeSavedEditorChanges,
   formatScheduledTarget,
+  isFutureSchedule,
+  minimumScheduleInput,
+  PAST_SCHEDULE_MESSAGE,
   getSaveStatusClassName,
   normalizeScheduledAtForSave,
   normalizeScheduledInputValue,
@@ -113,6 +116,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
   const [isAuditLogsLoading, setIsAuditLogsLoading] = useState(false);
   const [isAuditHistoryOpen, setIsAuditHistoryOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobileEditorPanel>('write');
+  const [scheduleClock, setScheduleClock] = useState(() => new Date());
   const featuredImageInputRef = React.useRef<HTMLInputElement>(null);
   const featuredMediaRequestIdRef = React.useRef(0);
   const initialAddToMenuRef = React.useRef(false);
@@ -468,9 +472,16 @@ const PostEditor: React.FC<PostEditorProps> = ({
       }
     }
 
-    if (status === 'scheduled' && !isPage && !(itemForSave as Post).scheduledAt?.trim()) {
-      if (!isAutoSave) notify.error('Please choose a date and time before scheduling.');
-      return;
+    if (status === 'scheduled' && !isPage) {
+      const scheduledAt = (itemForSave as Post).scheduledAt?.trim();
+      if (!scheduledAt) {
+        if (!isAutoSave) notify.error('Please choose a date and time before scheduling.');
+        return;
+      }
+      if (!isFutureSchedule(scheduledAt, settings?.timeZone)) {
+        if (!isAutoSave) notify.error(PAST_SCHEDULE_MESSAGE);
+        return;
+      }
     }
 
     // Safety: Prevent rescheduling already published posts
@@ -1195,6 +1206,8 @@ const PostEditor: React.FC<PostEditorProps> = ({
                       id="post-publish-date"
                       name="scheduledAt"
                       type="datetime-local"
+                      min={minimumScheduleInput(settings?.timeZone, scheduleClock)}
+                      onFocus={() => setScheduleClock(new Date())}
                       className="w-full p-2 rounded-lg border border-slate-200 dark:border-admin-border bg-slate-50 dark:bg-admin-canvas text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200 text-sm dark:focus:ring-gray-400/20 dark:focus:border-gray-400"
                       value={normalizeScheduledInputValue((item as Post).scheduledAt)}
                       onChange={(e) =>
@@ -1241,7 +1254,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
                       </div>
                     )}
                     <p className="text-xs text-slate-400 dark:text-gray-400">
-                      Post will auto-publish at this time
+                      Post will auto-publish at this future time ({settings?.timeZone || 'UTC'}).
                     </p>
                   </div>
                 )}

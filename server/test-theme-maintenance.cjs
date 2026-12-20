@@ -61,6 +61,7 @@ const shared = {
   getPostPublishTimestamp: (post) => post.publishedAt,
   getResponsiveImageAttributes: () => ({}),
   hasEmbeddedVideoMarkup: () => false,
+  useArticlePresentation: (image, content) => ({ showHero: !!image, bodyHtml: content || '' }),
   hasActiveSidebarContent: () => false,
   PUBLIC_SEARCH_MAX_LENGTH: 200,
   normalizePublicSearchInput: (value) => value,

@@ -68,7 +68,8 @@ import {
   useRelatedPosts,
   decodeEntities,
   sanitizeHtml,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
   AdBlock,
   VonPopupAd,
   getResponsiveImageAttributes,
@@ -1659,6 +1660,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     </header>
   );
   // Plugin Hooks (v1.9.9) - Must be at top level
+  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -1810,32 +1812,12 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </header>
 
-                {/* Featured Image - Hide if image in content OR if content has video embed */}
-                {(() => {
-                  if (!selectedPost.image) return null;
-                  // Check if content contains video embeds (iframe, youtube, vimeo, tiktok)
-                  if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
-
-                  // Extract filename from featured image for more reliable duplicate detection
-                  const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
-
-                  // Check if the exact URL or filename exists in content
-                  const contentHasImage =
-                    selectedPost.content?.includes(selectedPost.image) ||
-                    (imageFilename && selectedPost.content?.includes(imageFilename));
-
-                  if (contentHasImage) return null;
-                  return (
-                    <div className="aspect-video rounded-2xl overflow-hidden mb-8">
-                      <img
-                        data-voncms-article-hero
-                        {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
-                        alt={decodeEntities(selectedPost.title)}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  );
-                })()}
+                <ArticleHero
+                  post={selectedPost}
+                  presentation={articlePresentation}
+                  className="mb-8"
+                  frameClassName="rounded-2xl"
+                />
               </>
             )}
           </ArticleLead>
@@ -1864,7 +1846,9 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
 
                     {/* Content */}
                     <ContentRenderer
-                      html={sanitizeHtml(selectedPost.content)}
+                      articleMedia
+                      mediaPerformance={settings.media?.performance}
+                      html={sanitizeHtml(articlePresentation.bodyHtml)}
                       className="prose prose-lg max-w-none dark:prose-invert digest-content"
                       style={{ color: colors.text }}
                     />

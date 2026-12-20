@@ -1090,10 +1090,17 @@ async function main() {
           ? `
       Object.assign(posts[0],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg',imageSrcSet:base+'qa-portrait.svg 400w'});
       posts[0].content='<p>Article fixture.</p><p><img src="'+base+'qa-inline.svg" alt="QA inline portrait"></p>'+posts[0].content;
+      Object.assign(posts[1],{image:base+'qa-landscape.svg',image_url:base+'qa-landscape.svg'});
+      posts[1].content='<figure><img src="'+posts[1].image+'" alt="QA automatic featured"><figcaption>QA automatic caption</figcaption></figure>'+posts[1].content;
       posts[2].image=posts[2].image_url='';
       Object.assign(posts[3],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
-      posts[3].content+='<p><img src="'+posts[3].image+'" alt="QA duplicate"></p>';
+      posts[3].content='<p><img src="'+base+'qa-inline.svg" alt="QA earlier image"></p><p>Article fixture.</p><figure id="selected-figure"><a href="'+base+'qa-page"><img src="'+posts[3].image+'" alt="QA manual featured"></a><figcaption>QA <em>manual caption</em></figcaption></figure>'+posts[3].content;
       posts[4].content+='<video controls></video>';
+      posts[5].content+='<iframe src="https://www.youtube-nocookie.com/embed/QAExample01" title="QA video"></iframe>';
+      Object.assign(posts[6],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
+      posts[6].content+='<figure><img src="'+posts[6].image+'" alt="QA gallery first"><img src="'+base+'qa-inline.svg" alt="QA gallery second"><figcaption>QA gallery caption</figcaption></figure>';
+      Object.assign(posts[7],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
+      posts[7].content+='<a href="'+base+'qa-page"><div><img src="'+posts[7].image+'" alt="QA nested link"></div></a>';
       `
           : ''
       }
@@ -1102,6 +1109,7 @@ async function main() {
       const initialPosts=params.get('start')?.startsWith('warm')?posts:[];
       ${useReloadScroll ? `if(params.get('legacy-navigation')==='1')Object.defineProperty(window,'navigation',{value:undefined});` : ''}
       const settings={_settingsScope:'public',siteName:'Discovery layout QA',domainUrl:location.origin+base,siteDescription:'Isolated layout fixture',activeThemeId:theme,postsPerPage:15,permalinkStructure:'category',timeZone:'UTC',theme:{},activePlugins:[],pluginConfig:{},analytics:{cookieConsent:false},navigation:[{id:'home',label:'Home',url:'home',type:'internal'}],sidebarLayout:[],ads:{adsEnabled:false,popupEnabled:false},newsletter:{enabled:false},discussionEnabled:false};
+      ${useWideArticle ? "settings.media={performance:{lazyLoadImages:params.get('lazy')!=='off',lazyLoadIframes:params.get('lazy')!=='off'}};" : ''}
       if(params.get('ticker-off')==='1')settings.theme={techpress:{enableBreaking:false},digest:{showTrending:false}};
       if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
@@ -1505,11 +1513,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             vite.middlewares.use(async (req, res, next) => {
               if (
                 useWideArticle &&
-                /^\/(?:zangetsu\/)?qa-(?:portrait|inline)\.svg$/.test(req.url || '')
+                /^\/(?:zangetsu\/)?qa-(?:portrait|inline|landscape)\.svg$/.test(req.url || '')
               ) {
                 res.setHeader('Content-Type', 'image/svg+xml');
+                const [width, height] = req.url.includes('landscape') ? [800, 450] : [400, 800];
                 res.end(
-                  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="800"><rect width="400" height="800" fill="#64748b"/></svg>'
+                  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#64748b"/></svg>`
                 );
                 return;
               }
@@ -4220,6 +4229,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     }
     if (usePublicRouteLoading) {
       const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
+      if (useWideArticle) {
+        await send('Network.enable');
+        await send('Network.setBlockedURLs', {
+          urls: ['*youtube-nocookie.com/*', '*youtube.com/*'],
+        });
+      }
       const verifyHero = async (label, hasSidebar, width, portrait = false) => {
         await wait('!!document.querySelector("[data-voncms-article-hero]")');
         const geometry = await evaluate(`(() => {
@@ -4298,6 +4313,39 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             'document.querySelector("[data-voncms-article-hero]")?.naturalHeight > document.querySelector("[data-voncms-article-hero]")?.naturalWidth && document.querySelector(\'img[alt="QA inline portrait"]\')?.naturalHeight === 800'
           );
           await verifyHero(label, hasSidebar, width, true);
+          assert.equal(
+            await evaluate('document.querySelector("[data-voncms-article-hero]").loading'),
+            'eager'
+          );
+          assert.equal(
+            await evaluate('document.querySelector(\'img[alt="QA inline portrait"]\').loading'),
+            'lazy'
+          );
+          await evaluate(
+            'document.querySelector("[data-voncms-hero-trigger]").focus({preventScroll:true});document.querySelector("[data-voncms-hero-trigger]").click()'
+          );
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-portrait.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Next image"]\').click()');
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-inline.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Close image lightbox"]\').click()');
+          await wait('!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"]\')');
+          await evaluate('document.querySelector(\'img[alt="QA inline portrait"]\').click()');
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-inline.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Previous image"]\').click()');
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-portrait.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Close image lightbox"]\').click()');
+          await wait(
+            '!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"]\') && document.body.style.overflow!=="hidden"'
+          );
+          await evaluate('window.scrollTo({top:0,behavior:"instant"})');
         }
         await evaluate(`
           (() => {
@@ -4369,8 +4417,38 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           );
           await assertWidgets();
           if (useWideArticle) {
-            if (index === 1) await verifyHero(label, hasSidebar, width);
-            else
+            if (index === 1) {
+              await verifyHero(label, hasSidebar, width);
+              assert.equal(
+                await evaluate(
+                  'document.querySelectorAll(\'img[alt="QA automatic featured"]\').length'
+                ),
+                1,
+                label + ': auto-detected image moved once'
+              );
+              assert.equal(
+                await evaluate(
+                  'document.querySelector("[data-voncms-article-hero]")?.closest("figure")?.querySelector("figcaption")?.textContent'
+                ),
+                'QA automatic caption'
+              );
+              await evaluate('document.querySelector("[data-voncms-hero-trigger]").click()');
+              await wait(
+                '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-landscape.svg"]\')'
+              );
+              assert.equal(
+                await evaluate('!!document.querySelector(\'[aria-label="Next image"]\')'),
+                false,
+                label + ': promoted image is not duplicated in lightbox'
+              );
+              await evaluate(
+                'document.querySelector(\'[aria-label="Close image lightbox"]\').click()'
+              );
+              await wait(
+                '!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"]\') && document.body.style.overflow!=="hidden"'
+              );
+              await evaluate('window.scrollTo({top:0,behavior:"instant"})');
+            } else
               assert.equal(
                 await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
                 false,
@@ -4400,18 +4478,61 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           );
         }
         if (useWideArticle) {
-          for (const index of [3, 4]) {
+          for (const index of [3, 4, 5, 6, 7]) {
             await evaluate(
               `window.__discovery.holdRoute=false;window.__discovery.navigate('/story-${101 + index}/qa-article')`
             );
             await wait(
               `[...document.querySelectorAll('h1')].some(node=>node.textContent.includes('QA story ${index}'))`
             );
-            assert.equal(
-              await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
-              false,
-              label + ': duplicate image/video suppresses hero'
-            );
+            if (index === 3) {
+              await verifyHero(label, hasSidebar, width);
+              const result = await evaluate(
+                `(() => {const hero=document.querySelector('[data-voncms-article-hero]');return {count:document.querySelectorAll('img[alt="QA manual featured"]').length,alt:hero.alt,figure:hero.closest('figure')?.id,caption:hero.closest('figure')?.querySelector('figcaption em')?.textContent,link:hero.closest('a')?.getAttribute('href'),earlier:!!document.querySelector('.voncms-content img[alt="QA earlier image"]')};})()`
+              );
+              assert.deepEqual(
+                result,
+                {
+                  count: 1,
+                  alt: 'QA manual featured',
+                  figure: 'selected-figure',
+                  caption: 'manual caption',
+                  link: base + '/qa-page',
+                  earlier: true,
+                },
+                label + ': selected later image promoted once with its link and caption'
+              );
+            } else {
+              assert.equal(
+                await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
+                false,
+                label + ': video or gallery retains its original presentation'
+              );
+              if (index === 4)
+                assert.ok(await evaluate('!!document.querySelector(".voncms-content video")'));
+              if (index === 5)
+                assert.equal(
+                  await evaluate(
+                    'document.querySelector(\'.voncms-content iframe[src*="youtube-nocookie.com"]\')?.loading'
+                  ),
+                  'lazy'
+                );
+              if (index === 6)
+                assert.equal(
+                  await evaluate(
+                    'document.querySelectorAll(\'.voncms-content img[alt^="QA gallery"]\').length'
+                  ),
+                  2
+                );
+              if (index === 7) {
+                assert.equal(
+                  await evaluate(
+                    'document.querySelector(\'.voncms-content img[alt="QA nested link"]\')?.closest("a")?.getAttribute("href")'
+                  ),
+                  base + '/qa-page'
+                );
+              }
+            }
           }
         }
       };
@@ -4421,7 +4542,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       console.log('PASS Sidebar and footer persistence across two article hops in all six themes.');
       if (useWideArticle) {
-        for (const theme of ['default', 'techpress', 'digest']) {
+        for (const theme of themes) {
           await send('Emulation.setDeviceMetricsOverride', {
             width: 1440,
             height: 900,
@@ -4429,16 +4550,23 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             mobile: false,
           });
           await send('Page.navigate', {
-            url: `http://127.0.0.1:${port}/qa-article?theme=theme-${theme}&start=warm`,
+            url: `http://127.0.0.1:${port}/qa-article?theme=theme-${theme}&start=warm&lazy=off`,
           });
           await wait(
             'document.querySelector("[data-voncms-article-hero]")?.naturalHeight > document.querySelector("[data-voncms-article-hero]")?.naturalWidth && document.querySelector(\'img[alt="QA inline portrait"]\')?.naturalHeight === 800'
           );
           await verifyHero(theme + '/sidebar-off', false, 1440, true);
+          assert.equal(
+            await evaluate(
+              'document.querySelector(\'img[alt="QA inline portrait"]\').getAttribute("loading")'
+            ),
+            null,
+            theme + ': image lazy-load disabled'
+          );
         }
         assert.deepEqual(errors, []);
         console.log(
-          'PASS Wide single-post hero: all six themes desktop/mobile, portrait/landscape, centered body, sidebar-on/off, two article hops, missing/duplicate/video guards.'
+          'PASS Wide single-post hero: all six themes desktop/mobile, portrait/landscape, centered body, sidebar-on/off, automatic/manual selected image promotion with captions/links, missing images, video and gallery guards.'
         );
         return;
       }

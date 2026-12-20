@@ -20,6 +20,8 @@ export { default as PublicDiscoverySkeleton } from './components/PublicDiscovery
 export { default as PublicDiscoveryRefreshStatus } from './components/PublicDiscoveryRefreshStatus';
 export { default as StickySidebar } from './components/StickySidebar';
 export { default as ArticleLead } from './components/ArticleLead';
+export { default as ArticleHero } from './components/ArticleHero';
+export { useArticlePresentation, type ArticlePresentation } from './articlePresentation';
 export {
   hasActiveSidebarContent,
   hasSidebarNewsletter,

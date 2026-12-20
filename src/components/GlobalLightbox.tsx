@@ -14,21 +14,30 @@ export const GlobalLightbox: React.FC = () => {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
-  // Listen for image clicks in post content
+  // Listen for article hero and content image clicks.
   useEffect(() => {
     const handleImageClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      // Target images inside 'prose' (tailwind typography) or specific content areas
-      const contentContainer = target.closest('.prose') || target.closest('.post-content');
+      if (!(e.target instanceof Element)) return;
+      const target = e.target;
+      const img =
+        target instanceof HTMLImageElement
+          ? target
+          : target.closest('[data-voncms-hero-trigger]')?.querySelector('img');
+      if (!img || img.closest('a')) return;
+      const articleMedia =
+        img.matches('[data-voncms-article-hero]') || img.closest('[data-voncms-article-body]');
+      const contentContainer = articleMedia
+        ? img.closest('main') || img.closest('article')
+        : img.closest('.prose') || img.closest('.post-content');
 
-      if (target.tagName === 'IMG' && contentContainer) {
-        const img = target as HTMLImageElement;
-        if (img.parentElement?.tagName === 'A') return; // Ignore linked images (optional)
-
-        // Collect all images in the same container for gallery navigation
-        const allImages = Array.from(contentContainer.querySelectorAll('img'))
-          .map((img) => (img as HTMLImageElement).src)
-          .filter((src) => src); // Filter empty
+      if (contentContainer) {
+        const selector = articleMedia
+          ? '[data-voncms-article-hero], [data-voncms-article-body] img'
+          : 'img';
+        const allImages = Array.from(contentContainer.querySelectorAll<HTMLImageElement>(selector))
+          .filter((image) => !image.closest('a'))
+          .map((image) => image.src)
+          .filter(Boolean);
 
         const clickedSrc = img.src;
         const index = allImages.indexOf(clickedSrc);
@@ -115,7 +124,7 @@ export const GlobalLightbox: React.FC = () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
-      previouslyFocusedRef.current?.focus();
+      previouslyFocusedRef.current?.focus({ preventScroll: true });
     };
   }, [close, isOpen, next, prev]);
 

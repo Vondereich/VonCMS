@@ -4,12 +4,13 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 
 ### [v1.28.11] - In Development
 
-- **Wide article images.** All six bundled themes display a responsive 16:9 featured image across the article header. Default, TechPress and Digest place sidebar widgets below the image alongside the reading column; themes without sidebars keep a centered content column. Article body images retain their original proportions, and post-to-post navigation retains sidebar state and reserves the previous header space while loading.
+- **Schedule safety.** Posts and reviewed submissions can only be scheduled for a future date and time in the site timezone. Cron and traffic-driven publishing retain the original scheduled publication time when processing overdue posts.
+- **Wide article images.** All six bundled themes display a responsive 16:9 featured image across the article header, including a selected featured image that also appears as a standalone image in the article. Its caption and link travel with it while other article images retain their proportions. Unlinked hero and body images share the public lightbox, with eager hero loading and the configured lazy-load behavior for article content. Video articles and complex inline media keep their existing presentation. Default, TechPress and Digest place sidebar widgets below the image alongside the reading column; themes without sidebars keep a centered content column. Post-to-post navigation retains sidebar state and reserves the previous header space while loading.
 - **Database Repair alerts.** The owner bell reports missing or pending Related Posts archive indexes, and checks all capabilities from the shared repair manifest. Successful archive initialization is reported by Database Repair and refreshes the alert.
 
 - **Analytics consent preferences.** Visitors can reopen the analytics consent banner from Cookie preferences directly inside each bundled theme's footer, change or withdraw their choice, and continue reading. Withdrawing consent stops the built-in Google tag, clears the installation's native analytics identifier and keeps aggregate article/page views available.
 - **Documentation.** Clarifies what the Security Dashboard displays, how Related Posts Relevance matches articles, and which internal PHP helper requests return `403`.
-- **Dependency maintenance.** Updates OpenRouter SDK from 1.5.245 to 1.5.264, the TipTap family from 3.35.2 to 3.35.3, Noble Hashes from 2.5.0 to 2.5.1, Lucide React from 1.93.0 to 1.94.0, React Router from 8.5.4 to 8.5.5, the native TypeScript compiler from 7.0.2 to 7.1.2, and TypeScript-ESLint from 8.72.2 to 8.76.0.
+- **Dependency maintenance.** Updates OpenRouter SDK from 1.5.245 to 1.5.265, the TipTap family from 3.35.2 to 3.35.3, Noble Hashes from 2.5.0 to 2.5.1, Lucide React from 1.93.0 to 1.94.0, React Router from 8.5.4 to 8.5.5, the native TypeScript compiler from 7.0.2 to 7.1.2, TypeScript-ESLint from 8.72.2 to 8.76.0, and DOMPurify from 3.5.1 to 3.5.2.
 
 ### [v1.28.10] - 2026-12-12
 

@@ -70,7 +70,9 @@ import {
   AdBlock,
   VonPopupAd,
   sanitizeHtml,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
+  type ArticlePresentation,
   getResponsiveImageAttributes,
 } from '../shared';
 import {
@@ -252,6 +254,7 @@ const DefaultLayout: React.FC<
     showUserDropdown
   );
 
+  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
   const publishedPosts = useMemo(
     () => posts.filter((post) => post.status === 'published'),
     [posts]
@@ -819,6 +822,7 @@ const DefaultLayout: React.FC<
               >
                 {!isRoutePending && selectedPost && (
                   <SinglePostLead
+                    presentation={articlePresentation}
                     post={selectedPost}
                     onBack={onBackToHome || goHome}
                     settings={settings}
@@ -834,6 +838,7 @@ const DefaultLayout: React.FC<
                 >
                   {!isRoutePending && selectedPost ? (
                     <SinglePostView
+                      presentation={articlePresentation}
                       post={selectedPost}
                       user={user}
                       comments={comments.filter((c) => c.postId === selectedPost.id)}
@@ -1467,6 +1472,7 @@ const HomeView: React.FC<{
 
 type SinglePostViewProps = {
   post: Post;
+  presentation: ArticlePresentation;
   onBack: () => void;
   user: User | null;
   comments: Comment[];
@@ -1490,9 +1496,15 @@ type SinglePostViewProps = {
 const SinglePostLead: React.FC<
   Pick<
     SinglePostViewProps,
-    'post' | 'onBack' | 'settings' | 'onViewProfile' | 'allUsers' | 'onCategoryClick'
+    | 'post'
+    | 'presentation'
+    | 'onBack'
+    | 'settings'
+    | 'onViewProfile'
+    | 'allUsers'
+    | 'onCategoryClick'
   >
-> = ({ post, onBack, settings, onViewProfile, allUsers = [], onCategoryClick }) => {
+> = ({ post, presentation, onBack, settings, onViewProfile, allUsers = [], onCategoryClick }) => {
   const authorUsername = getContentAuthorUsername(post);
   const authorEmail = allUsers.find((u) => u.username === authorUsername)?.email;
   const authorAvatar =
@@ -1576,33 +1588,12 @@ const SinglePostLead: React.FC<
         </div>
       </header>
 
-      {/* Smart Featured Image: Only show if NOT in content */}
-      {(() => {
-        if (!post.image) return null;
-        // Check if content contains video embeds at the start
-        if (hasEmbeddedVideoMarkup(post.content)) return null;
-
-        // Extract filename to check for matches (e.g. "image.jpg")
-        const imageFilename = post.image.split('/').pop()?.split('?')[0] || '';
-
-        // Check if exact URL or filename exists in content
-        const contentHasImage =
-          post.content?.includes(post.image) ||
-          (imageFilename && post.content?.includes(imageFilename));
-
-        if (contentHasImage) return null;
-
-        return (
-          <div className="w-full aspect-video mb-10 rounded-2xl overflow-hidden shadow-lg">
-            <img
-              data-voncms-article-hero
-              {...getResponsiveImageAttributes(post, 'wideArticleHero')}
-              alt={decodeEntities(post.title)}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        );
-      })()}
+      <ArticleHero
+        post={post}
+        presentation={presentation}
+        className="mb-10"
+        frameClassName="rounded-2xl shadow-lg"
+      />
     </div>
   );
 };
@@ -1611,6 +1602,7 @@ const SinglePostView: React.FC<
   Omit<SinglePostViewProps, 'onBack' | 'allUsers' | 'onCategoryClick'>
 > = ({
   post,
+  presentation,
   user,
   comments,
   onAddComment,
@@ -1660,7 +1652,9 @@ const SinglePostView: React.FC<
       {aiSummaryPos === 'top' && aiSummary}
 
       <ContentRenderer
-        html={sanitizeHtml(post.content)}
+        articleMedia
+        mediaPerformance={settings.media?.performance}
+        html={sanitizeHtml(presentation.bodyHtml)}
         className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-headings:font-bold prose-headings:text-neutral-900 dark:prose-headings:text-white prose-p:text-neutral-600 dark:prose-p:text-neutral-200 prose-p:leading-loose prose-p:font-light prose-img:rounded-2xl prose-img:shadow-lg"
         style={
           {

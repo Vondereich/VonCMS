@@ -334,13 +334,13 @@ try {
 
   // Logic: If status is 'scheduled', valid date is required. Otherwise reset to draft or clear date.
   if ($status === 'scheduled') {
-    if ($scheduledAt) {
-      $scheduledInput = str_replace('T', ' ', trim((string) $scheduledAt));
+    if (is_string($scheduledAt) && trim($scheduledAt) !== '') {
+      $scheduledInput = str_replace('T', ' ', trim($scheduledAt));
       $scheduledTimezone = new DateTimeZone(date_default_timezone_get());
       $scheduledDate = false;
 
       foreach (['Y-m-d H:i:s', 'Y-m-d H:i'] as $format) {
-        $candidate = DateTime::createFromFormat($format, $scheduledInput, $scheduledTimezone);
+        $candidate = DateTime::createFromFormat('!' . $format, $scheduledInput, $scheduledTimezone);
         $dateErrors = DateTime::getLastErrors();
         $hasDateErrors =
           is_array($dateErrors) &&
@@ -363,7 +363,12 @@ try {
       }
     } else {
       $db->rollBack();
-      ResponseHelper::sendError('A schedule date is required.', 400);
+      ResponseHelper::sendError(
+        $scheduledAt === null || (is_string($scheduledAt) && trim($scheduledAt) === '')
+          ? 'A schedule date is required.'
+          : 'A valid schedule date is required.',
+        400,
+      );
     }
   } else {
     // Not scheduled status = no scheduled date
@@ -468,6 +473,13 @@ try {
     );
   }
   $writeTime = date('Y-m-d H:i:s');
+  // Compare the same CMS-local wall clock that the traffic scheduler and cron use.
+  // A past or already-due schedule must never be created by a new editor/API action.
+  if ($status === 'scheduled' && (!is_string($scheduledAt) || $scheduledAt <= $writeTime)) {
+    $db->rollBack();
+    $contentSlugLock->release();
+    ResponseHelper::sendError('Scheduled publication must be set to a future date and time.', 400);
+  }
   if ($isUpdate) {
     // Never send an old public permalink to a draft or other non-public status.
     if (

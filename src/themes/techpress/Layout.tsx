@@ -31,7 +31,8 @@ import {
   useRelatedPosts,
   decodeEntities,
   sanitizeHtml,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
   ProseDarkModeStyles,
   AdBlock,
   VonPopupAd,
@@ -1070,6 +1071,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
 
   // Plugin Hooks (v1.9.9) - Hooks must be at top level
   // Note: We use selectedPost.content if available, but hooks need consistent calls
+  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -1251,32 +1253,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </header>
 
-                {/* Featured Image - News Portal Style (Now placed BELOW title) */}
-                {(() => {
-                  if (!selectedPost.image) return null;
-                  const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
-                  const contentHasImage =
-                    selectedPost.content?.includes(selectedPost.image) ||
-                    (imageFilename && selectedPost.content?.includes(imageFilename));
-                  // Fix: Hide featured image if content likely has a video (iframe or video tag)
-                  // This prevents double visuals (thumbnail + video player)
-                  const contentHasVideo = hasEmbeddedVideoMarkup(selectedPost.content);
-
-                  if (contentHasImage || contentHasVideo) return null;
-                  return (
-                    <div
-                      className="w-full aspect-video overflow-hidden rounded-xl mb-8 shadow-md border"
-                      style={{ borderColor: colors.border }}
-                    >
-                      <img
-                        data-voncms-article-hero
-                        {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
-                        alt={decodeEntities(selectedPost.title)}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  );
-                })()}
+                <ArticleHero
+                  post={selectedPost}
+                  presentation={articlePresentation}
+                  className="mb-8"
+                  frameClassName="rounded-xl shadow-md border"
+                  frameStyle={{ borderColor: colors.border }}
+                />
               </>
             )}
           </ArticleLead>
@@ -1303,7 +1286,9 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                     )}
 
                     <ContentRenderer
-                      html={sanitizeHtml(selectedPost.content)}
+                      articleMedia
+                      mediaPerformance={settings.media?.performance}
+                      html={sanitizeHtml(articlePresentation.bodyHtml)}
                       className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-img:rounded-xl [&_img]:w-full [&_img]:h-auto [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl prose-p:leading-relaxed dark:prose-p:text-neutral-200 dark:prose-headings:text-white dark:prose-strong:text-white dark:prose-li:text-neutral-200"
                       style={
                         {

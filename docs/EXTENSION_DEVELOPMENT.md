@@ -338,7 +338,7 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 
 The helper never upscales an original. A 740-pixel upload stays at 740 pixels; larger uploads can expose 480, 768, 960, and original-width candidates as available.
 
-For single posts, place the title and featured image above the reading column and any sidebar. Use a responsive `aspect-video` container and `w-full h-full object-cover` for the featured image, with the `wideArticleHero` responsive image mode. Keep inline content images at their original aspect ratios. Preserve the existing duplicate-image and embedded-video guards so a missing or suppressed featured image takes no space. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. The shared `ArticleLead` component reserves the previous lead height on desktop during that transition and renders the route loader. Keep the reading column centered when the sidebar is absent.
+For single posts, use `useArticlePresentation(post.image, post.content)` and render its `ArticleHero` above the reading column and any sidebar. Pass `presentation.bodyHtml`, `articleMedia` and `mediaPerformance={settings.media?.performance}` to `ContentRenderer`. This displays the selected featured image in a responsive 16:9 frame and moves a matching standalone image, caption and link out of the rendered article body without changing stored content. Other article images retain their original aspect ratios. Unlinked hero and article body images participate in the global lightbox; the hero loads eagerly and the body respects the configured lazy-load preferences. Embedded videos, complex inline media and missing images preserve their existing presentation. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. The shared `ArticleLead` component reserves the previous lead height on desktop during that transition and renders the route loader. Keep the reading column centered when the sidebar is absent.
 
 Use `getHeaderIdentityState(settings)` before rendering a custom theme header. Its `showUploadedLogo`, `showFallbackMark`, `showTitle`, and `logoUsesTitleSlot` values implement Logo + Text, Logo Only, Text Only, missing-logo fallback, and legacy-setting compatibility in one place. Then use `ThemeLogo` for an uploaded logo instead of a hand-rolled `<img>`. The shared logo slot keeps normal uploaded logos inside a 112x38 mobile box and 140x45 desktop box, while logo-only mode uses a 150x48 mobile box and 180x56 desktop box without resizing the original file. Pass `logoUsesTitleSlot` and `settings.invertLogoInDarkMode` through to `ThemeLogo`.
 
@@ -434,7 +434,8 @@ import {
   VonSEO,
   ContentRenderer,
   decodeEntities,
-  getResponsiveImageAttributes,
+  ArticleHero,
+  useArticlePresentation,
   useAISummary,
   useRelatedPosts,
 } from '../shared';
@@ -445,6 +446,7 @@ const SinglePostView: React.FC<{
 }> = ({ props, post }) => {
   const { posts, settings, currentView, onPostClick } = props;
   const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const presentation = useArticlePresentation(post.image, post.content);
   const aiSummary = useAISummary(settings, post.content || '');
   const relatedPosts = useRelatedPosts(settings, post, posts, (relatedPost) =>
     onPostClick(relatedPost.id)
@@ -459,16 +461,12 @@ const SinglePostView: React.FC<{
 
       <article>
         <h1>{decodeEntities(post.title)}</h1>
-        {post.image && (
-          <div className="aspect-video overflow-hidden">
-            <img
-              {...getResponsiveImageAttributes(post, 'wideArticleHero')}
-              alt={decodeEntities(post.title)}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        )}
-        <ContentRenderer html={post.content || ''} />
+        <ArticleHero post={post} presentation={presentation} />
+        <ContentRenderer
+          html={presentation.bodyHtml}
+          articleMedia
+          mediaPerformance={settings.media?.performance}
+        />
       </article>
 
       {aiSummary?.position === 'bottom' && aiSummary.component}

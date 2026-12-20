@@ -51,7 +51,8 @@ import {
   VonPopupAd,
   decodeEntities,
   getResponsiveImageAttributes,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
   formatDate,
   formatDateTime,
   getPostPublishTimestamp,
@@ -533,6 +534,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
   const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   // Plugin Hooks
+  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -1082,27 +1084,12 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                       </h1>
                     </header>
 
-                    {/* Smart Featured Image */}
-                    {(() => {
-                      if (!selectedPost.image) return null;
-                      const hasVideo = hasEmbeddedVideoMarkup(selectedPost.content);
-                      if (hasVideo) return null;
-                      const imageFilename =
-                        selectedPost.image.split('/').pop()?.split('?')[0] || '';
-                      const contentHasImage =
-                        selectedPost.content?.includes(selectedPost.image) ||
-                        (imageFilename && selectedPost.content?.includes(imageFilename));
-                      if (contentHasImage) return null;
-
-                      return (
-                        <img
-                          data-voncms-article-hero
-                          {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
-                          alt={decodeEntities(selectedPost.title)}
-                          className="w-full aspect-video object-cover rounded-2xl shadow-lg mt-8 mb-8"
-                        />
-                      );
-                    })()}
+                    <ArticleHero
+                      post={selectedPost}
+                      presentation={articlePresentation}
+                      className="mt-8 mb-8"
+                      frameClassName="rounded-2xl shadow-lg"
+                    />
 
                     <div className="max-w-214 mx-auto min-w-0">
                       {/* AI Summary Plugin */}
@@ -1118,7 +1105,11 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                       )}
 
                       <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
-                        <ContentRenderer html={selectedPost.content} />
+                        <ContentRenderer
+                          articleMedia
+                          mediaPerformance={settings.media?.performance}
+                          html={articlePresentation.bodyHtml}
+                        />
                       </div>
 
                       {aiSummaryPos === 'bottom' && aiSummary}

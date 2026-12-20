@@ -50,7 +50,8 @@ import {
   useProfileActivity,
   VonPopupAd,
   getResponsiveImageAttributes,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
   formatDate,
   formatDateTime,
   getPostPublishTimestamp,
@@ -65,38 +66,6 @@ import {
   getSavedProfileUpdates,
   redirectAfterProfilePasswordChange,
 } from '../../utils/profileUtils';
-
-// ===== LIGHTBOX COMPONENT =====
-const Lightbox: React.FC<{ src: string; alt: string; onClose: () => void }> = ({
-  src,
-  alt,
-  onClose,
-}) => (
-  <div
-    className="fixed inset-0 z-100 bg-black/95 flex items-center justify-center p-4 animate-[fadeIn_0.2s_ease-out]"
-    onClick={onClose}
-  >
-    <button
-      onClick={onClose}
-      className="absolute top-6 right-6 text-white/80 hover:text-white transition-colors z-10"
-    >
-      <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M6 18L18 6M6 6l12 12"
-        />
-      </svg>
-    </button>
-    <img
-      src={src}
-      alt={alt}
-      className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
-      onClick={(e) => e.stopPropagation()}
-    />
-  </div>
-);
 
 // ==========================================
 // PORTFOLIO THEME v1.0
@@ -1269,6 +1238,7 @@ const SingleProject = ({
   onPostClick, // Added
 }: SingleProjectProps) => {
   // Plugin Hooks (v1.9.9)
+  const articlePresentation = useArticlePresentation(project.image, project.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     project.content || ''
@@ -1289,19 +1259,8 @@ const SingleProject = ({
     }
   );
 
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-
   return (
     <article style={{ background: colors.bg }} className="min-h-screen">
-      {/* Lightbox */}
-      {lightboxOpen && project.image && (
-        <Lightbox
-          src={project.image}
-          alt={decodeEntities(project.title)}
-          onClose={() => setLightboxOpen(false)}
-        />
-      )}
-
       {/* Back button - Floating */}
       <a
         href={getPublicHomeHref()}
@@ -1351,37 +1310,12 @@ const SingleProject = ({
         </div>
       </header>
 
-      {/* Featured Image - Smart Detection */}
-      {(() => {
-        if (!project.image) return null;
-
-        // Check for video embeds
-        const hasVideo = hasEmbeddedVideoMarkup(project.content);
-
-        if (hasVideo) return null;
-
-        // Check filename match
-        const imageFilename = project.image.split('/').pop()?.split('?')[0] || '';
-        const imageInContent =
-          (project.content && project.content.includes(project.image)) ||
-          (imageFilename && project.content && project.content.includes(imageFilename));
-
-        if (imageInContent) return null;
-
-        return (
-          <div className="max-w-7xl mx-auto px-6 -mt-16 mb-16 relative z-10">
-            <div className="aspect-video rounded-2xl overflow-hidden shadow-2xl">
-              <img
-                data-voncms-article-hero
-                {...getResponsiveImageAttributes(project, 'wideArticleHero')}
-                alt={decodeEntities(project.title)}
-                className="w-full h-full object-cover cursor-zoom-in"
-                onClick={() => setLightboxOpen(true)}
-              />
-            </div>
-          </div>
-        );
-      })()}
+      <ArticleHero
+        post={project}
+        presentation={articlePresentation}
+        className="max-w-7xl mx-auto px-6 -mt-16 mb-16 relative z-10"
+        frameClassName="rounded-2xl shadow-2xl"
+      />
 
       {/* AI Summary Plugin */}
       {aiSummaryPos === 'top' && aiSummary}
@@ -1402,7 +1336,9 @@ const SingleProject = ({
         <ContentRenderer
           className="prose prose-lg dark:prose-invert max-w-none"
           style={{ color: colors.text }}
-          html={project.content || ''}
+          articleMedia
+          mediaPerformance={settings.media?.performance}
+          html={articlePresentation.bodyHtml}
         />
         {aiSummaryPos === 'bottom' && aiSummary}
 

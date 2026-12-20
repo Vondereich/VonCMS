@@ -2092,6 +2092,54 @@ async function checkSavedAiReadiness() {
 }
 
 (async () => {
+  const scheduleNow = new Date('2026-12-20T15:40:30Z');
+  assert.equal(helpers.minimumScheduleInput('Asia/Kuala_Lumpur', scheduleNow), '2026-12-20T23:41');
+  assert.equal(helpers.minimumScheduleInput('UTC', scheduleNow), '2026-12-20T15:41');
+  assert.equal(
+    helpers.isFutureSchedule('2026-12-20T22:30', 'Asia/Kuala_Lumpur', scheduleNow),
+    false
+  );
+  assert.equal(
+    helpers.isFutureSchedule('2026-12-20 23:40:30', 'Asia/Kuala_Lumpur', scheduleNow),
+    false
+  );
+  assert.equal(
+    helpers.isFutureSchedule('2026-12-20T23:41', 'Asia/Kuala_Lumpur', scheduleNow),
+    true
+  );
+  assert.equal(
+    helpers.isFutureSchedule('2026-12-21T00:00', 'Asia/Kuala_Lumpur', scheduleNow),
+    true
+  );
+  assert.equal(helpers.isFutureSchedule('2026-12-20T10:41', 'America/New_York', scheduleNow), true);
+  for (const status of ['draft', 'pending_review']) {
+    const post = {
+      id: '87',
+      contentRevision: 'r1:' + 'a'.repeat(64),
+      title: 'QA',
+      content: '<p>QA</p>',
+      status,
+      scheduledAt: '2000-01-01T10:00',
+    };
+    const errors = [];
+    const save = handler('src/components/PostEditor.tsx', 'handleSave', {
+      ...helpers,
+      item: post,
+      itemRef: { current: post },
+      initialItemRef: { current: post },
+      contentRef: { current: post.content },
+      isSavingRef: { current: false },
+      isPage: false,
+      normalizedRoleIsReviewer: true,
+      settings: { timeZone: 'Asia/Kuala_Lumpur' },
+      htmlToPlainText: (value) => value,
+      onSave: () => assert.fail('Past schedule must not reach API'),
+      notify: { error: (message) => errors.push(message) },
+    });
+    await save('scheduled', false, null, 'schedule');
+    assert.deepEqual(errors, [helpers.PAST_SCHEDULE_MESSAGE]);
+  }
+  console.log('PASS Schedule safety: editor date boundaries in site timezones.');
   checkFeaturedImageCapability();
   await checkExtensionLifecycle();
   await checkSavedAiReadiness();

@@ -63,7 +63,8 @@ import {
   useRelatedPosts,
   decodeEntities,
   sanitizeHtml,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
   ProseDarkModeStyles,
   AdBlock,
   VonPopupAd,
@@ -252,6 +253,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
 
   // Shared Hooks (v1.9.5)
   // Plugin Hooks (v1.9.9)
+  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -958,30 +960,14 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                     </div>
                   </header>
 
-                  {/* Only show featured image if it's not already in the content AND content doesn't start with a video */}
-                  {(() => {
-                    if (!selectedPost.image) return null;
-                    // Check if content contains video embeds at the start
-                    if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
-                    // Extract filename from featured image for more reliable duplicate detection
-                    const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
-                    // Check if the exact URL or filename exists in content
-                    const contentHasImage =
-                      selectedPost.content?.includes(selectedPost.image) ||
-                      (imageFilename && selectedPost.content?.includes(imageFilename));
-                    if (contentHasImage) return null;
-                    return (
-                      <div className="w-full aspect-video rounded-2xl overflow-hidden mb-12 border border-white/10 relative group">
-                        <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] via-transparent to-transparent opacity-50"></div>
-                        <img
-                          data-voncms-article-hero
-                          {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
-                          alt={decodeEntities(selectedPost.title)}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    );
-                  })()}
+                  <ArticleHero
+                    post={selectedPost}
+                    presentation={articlePresentation}
+                    className="mb-12"
+                    frameClassName="rounded-2xl border border-white/10 relative group"
+                  >
+                    <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] via-transparent to-transparent opacity-50 pointer-events-none" />
+                  </ArticleHero>
 
                   <div className="max-w-200 mx-auto min-w-0">
                     {/* AI Summary Plugin */}
@@ -998,7 +984,9 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                     )}
 
                     <ContentRenderer
-                      html={sanitizeHtml(selectedPost.content)}
+                      articleMedia
+                      mediaPerformance={settings.media?.performance}
+                      html={sanitizeHtml(articlePresentation.bodyHtml)}
                       className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
                     />
                     {aiSummaryPos === 'bottom' && aiSummary}

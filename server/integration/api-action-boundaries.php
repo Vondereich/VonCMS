@@ -3446,6 +3446,104 @@ function actionMysqlEditorClockChecks(): void
   }
 }
 
+function actionScheduleChecks(): void
+{
+  foreach (['Asia/Kuala_Lumpur', 'America/New_York'] as $zone) {
+    $directory = actionFixture('schedule-' . bin2hex(random_bytes(4)));
+    $db = actionDatabase($directory);
+    $db->exec(
+      'CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,image_url TEXT,keywords TEXT,category TEXT,meta_description TEXT,author_id INTEGER,scheduled_at TEXT,published_at TEXT,created_at TEXT,updated_at TEXT)',
+    );
+    $db->exec(
+      'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
+    );
+    $db->exec(
+      'CREATE TABLE content_audit_logs(content_type TEXT,content_id INTEGER,action TEXT,actor_user_id INTEGER,actor_username TEXT,actor_role TEXT,summary TEXT,context_json TEXT)',
+    );
+    $base = [
+      'endpoint' => 'save_post.php',
+      'case' => 'editor-inputs',
+      'phpTimezone' => $zone,
+      'publicationReady' => true,
+    ];
+    $input = [
+      'title' => 'Schedule QA',
+      'slug' => 'schedule-qa',
+      'content' => '<p>QA body.</p>',
+      'status' => 'scheduled',
+      'category' => 'Berita',
+    ];
+    $run = static fn(array $payload, array $options = []): array => actionRun($directory, [
+      $options + $base + ['input' => $payload],
+    ])[0];
+    $now = new DateTimeImmutable('now', new DateTimeZone($zone));
+    $past = $now->modify('-1 hour')->format('Y-m-d H:i:s');
+    $future = $now->modify('+1 hour')->format('Y-m-d\TH:i');
+    foreach ([$past, $now->format('Y-m-d H:i:s'), '2026-02-30T10:00', ['invalid']] as $date) {
+      $result = $run($input + ['scheduledAt' => $date]);
+      actionCheck(
+        $result['status'] === 400 &&
+          (int) $db->query('SELECT COUNT(*) FROM posts')->fetchColumn() === 0,
+        'Invalid/past schedule must not create a post: ' . $result['output'],
+      );
+    }
+    $result = $run($input + ['scheduledAt' => $future]);
+    $row = $db->query('SELECT * FROM posts')->fetch();
+    actionCheck(
+      $result['status'] === 200 &&
+        $row['status'] === 'scheduled' &&
+        $row['scheduled_at'] === str_replace('T', ' ', $future) . ':00' &&
+        $row['published_at'] === null,
+      'Future schedule must retain site wall clock with zero seconds: ' . $result['output'],
+    );
+    $db->exec(
+      "UPDATE posts SET status='pending_review', scheduled_at=NULL, created_at='2000-01-01 01:00:00'",
+    );
+    $pending = $db->query('SELECT * FROM posts')->fetch();
+    $review = array_replace($input, [
+      'id' => $pending['id'],
+      'expectedStatus' => 'pending_review',
+      'baseRevision' => ContentRevision::forRow('post', $pending),
+      'workflowAction' => 'schedule',
+    ]);
+    $result = $run($review + ['scheduledAt' => $past], ['role' => 'moderator']);
+    actionCheck(
+      $result['status'] === 400 && $db->query('SELECT * FROM posts')->fetch() === $pending,
+      'Rejected review schedule must preserve the pending post: ' . $result['output'],
+    );
+    $result = $run($review + ['scheduledAt' => $future], ['role' => 'moderator']);
+    $scheduled = $db->query('SELECT * FROM posts')->fetch();
+    actionCheck(
+      $result['status'] === 200 &&
+        $scheduled['status'] === 'scheduled' &&
+        $scheduled['published_at'] === null &&
+        $scheduled['created_at'] === $pending['created_at'],
+      'Reviewer must be able to schedule a future post: ' . $result['output'],
+    );
+    $db->exec("UPDATE posts SET status='pending_review', scheduled_at=NULL");
+    $review['baseRevision'] = ContentRevision::forRow(
+      'post',
+      $db->query('SELECT * FROM posts')->fetch(),
+    );
+    $before = time();
+    $result = $run(
+      array_replace($review, ['status' => 'published', 'workflowAction' => 'publish']),
+      ['role' => 'moderator'],
+    );
+    $published = $db->query('SELECT * FROM posts')->fetch();
+    $publishedTime = new DateTimeImmutable($published['published_at'], new DateTimeZone($zone));
+    actionCheck(
+      $result['status'] === 200 &&
+        $published['status'] === 'published' &&
+        $published['created_at'] === $pending['created_at'] &&
+        $publishedTime->getTimestamp() >= $before &&
+        $publishedTime->getTimestamp() <= time(),
+      'Review first publication must keep creation time and use actual publication time: ' .
+        $result['output'],
+    );
+  }
+}
+
 function actionEditorMetadataChecks(): void
 {
   foreach (['UTC', 'Asia/Kuala_Lumpur', 'America/New_York'] as $zone) {
@@ -3956,8 +4054,14 @@ try {
     echo "PASS Editor metadata: $checks checks; actual Save Post/Page/category controllers, SQLite with a deliberately different DB clock, three site zones, keyword storage/response and ordinary controls. No installed data.\n";
     return;
   }
+  if (($argv[1] ?? '') === '--schedule-only') {
+    actionScheduleChecks();
+    echo "PASS Schedule safety: $checks checks; actual Save Post controller and disposable SQLite in two timezones.\n";
+    return;
+  }
   actionEditorRevisionChecks();
   actionEditorMetadataChecks();
+  actionScheduleChecks();
   if (($argv[1] ?? '') === '--maintenance-qc') {
     actionMaintenanceChecks();
     echo "PASS Maintenance API: $checks checks; actual comment/inbox controllers with SQLite, fixture session revocation and shared honeypot logger calls. No installed data or mail.\n";
