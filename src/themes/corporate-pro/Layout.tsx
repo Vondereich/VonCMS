@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import PublicRouteLoader from '../../components/PublicRouteLoader';
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useCallback, useRef } from 'react';
@@ -990,7 +991,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
             &copy; {new Date().getFullYear()} {settings.siteName}. Powered by VonCMS. All rights
             reserved.
           </p>
-          <div className="flex gap-6 items-center">
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 items-center">
             <a
               href={rssPath}
               className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300 flex items-center gap-1.5"
@@ -999,6 +1000,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
               <Rss size={14} />
               <span className="text-sm">RSS</span>
             </a>
+            <CookiePreferencesButton className="text-sm text-slate-500 hover:text-slate-700 dark:text-neutral-400 dark:hover:text-neutral-200" />
             <span className="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-300">
               Privacy Policy
             </span>
@@ -1056,7 +1058,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   />
                 )}
                 <HeaderAd />
-                <main className="pt-32 pb-20 max-w-4xl mx-auto px-5">
+                <main className="pt-32 pb-20 max-w-7xl mx-auto px-5">
                   <article>
                     <header className="mb-10 text-center">
                       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400 text-sm font-medium mb-6">
@@ -1094,61 +1096,64 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
 
                       return (
                         <img
-                          {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
+                          data-voncms-article-hero
+                          {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
                           alt={decodeEntities(selectedPost.title)}
-                          className="w-full h-auto rounded-2xl shadow-lg mt-8 mb-8"
+                          className="w-full aspect-video object-cover rounded-2xl shadow-lg mt-8 mb-8"
                         />
                       );
                     })()}
 
-                    {/* AI Summary Plugin */}
-                    {aiSummaryPos === 'top' && aiSummary}
+                    <div className="max-w-214 mx-auto min-w-0">
+                      {/* AI Summary Plugin */}
+                      {aiSummaryPos === 'top' && aiSummary}
 
-                    {settings.sharePlacement === 'top' && (
-                      <div className="mb-8">
-                        <ShareButtons
-                          url={typeof window !== 'undefined' ? window.location.href : ''}
-                          title={decodeEntities(selectedPost.title)}
-                        />
-                      </div>
-                    )}
-
-                    <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
-                      <ContentRenderer html={selectedPost.content} />
-                    </div>
-
-                    {aiSummaryPos === 'bottom' && aiSummary}
-
-                    {(settings.sharePlacement === 'bottom' || !settings.sharePlacement) && (
-                      <div className="mt-12 pt-8 border-t border-slate-100 dark:border-neutral-800">
-                        <ShareButtons
-                          url={typeof window !== 'undefined' ? window.location.href : ''}
-                          title={decodeEntities(selectedPost.title)}
-                        />
-                      </div>
-                    )}
-
-                    {/* Tags */}
-                    {selectedPost.keywords && (
-                      <div className="mt-8 pt-8 border-t border-slate-100 dark:border-neutral-800">
-                        <div className="flex flex-wrap gap-2">
-                          {selectedPost.keywords.split(',').map((tag: string, i: number) => (
-                            <span
-                              key={i}
-                              className="px-3 py-1.5 text-sm rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400"
-                            >
-                              #{tag.trim()}
-                            </span>
-                          ))}
+                      {settings.sharePlacement === 'top' && (
+                        <div className="mb-8">
+                          <ShareButtons
+                            url={typeof window !== 'undefined' ? window.location.href : ''}
+                            title={decodeEntities(selectedPost.title)}
+                          />
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Related Posts */}
-                    {relatedPosts}
+                      <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
+                        <ContentRenderer html={selectedPost.content} />
+                      </div>
+
+                      {aiSummaryPos === 'bottom' && aiSummary}
+
+                      {(settings.sharePlacement === 'bottom' || !settings.sharePlacement) && (
+                        <div className="mt-12 pt-8 border-t border-slate-100 dark:border-neutral-800">
+                          <ShareButtons
+                            url={typeof window !== 'undefined' ? window.location.href : ''}
+                            title={decodeEntities(selectedPost.title)}
+                          />
+                        </div>
+                      )}
+
+                      {/* Tags */}
+                      {selectedPost.keywords && (
+                        <div className="mt-8 pt-8 border-t border-slate-100 dark:border-neutral-800">
+                          <div className="flex flex-wrap gap-2">
+                            {selectedPost.keywords.split(',').map((tag: string, i: number) => (
+                              <span
+                                key={i}
+                                className="px-3 py-1.5 text-sm rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400"
+                              >
+                                #{tag.trim()}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Related Posts */}
+                      {relatedPosts}
+                    </div>
                   </article>
 
-                  <div className="mt-16 pt-10 border-t border-slate-100 dark:border-neutral-800">
+                  <div className="max-w-214 mx-auto mt-16 pt-10 border-t border-slate-100 dark:border-neutral-800">
                     <VpComments
                       comments={props.comments.filter((c) => c.postId === selectedPost.id)}
                       user={user}

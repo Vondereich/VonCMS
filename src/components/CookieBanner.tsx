@@ -1,4 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Cookie } from 'lucide-react';
 import {
   notifyAnalyticsConsentChange,
@@ -6,11 +14,41 @@ import {
   writeAnalyticsConsent,
 } from '../utils/analyticsConsent';
 
-interface CookieBannerProps {
-  cookieConsentRequired: boolean;
+interface CookiePreferencesContextValue {
+  showBanner: boolean;
+  openPreferences: (button: HTMLButtonElement) => void;
+}
+const CookiePreferencesContext = createContext<CookiePreferencesContextValue | null>(null);
+
+export function CookiePreferencesButton({
+  className = '',
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const preferences = useContext(CookiePreferencesContext);
+  if (!preferences) return null;
+  return (
+    <button
+      type="button"
+      aria-expanded={preferences.showBanner}
+      aria-controls={preferences.showBanner ? 'von-cookie-preferences' : undefined}
+      onClick={(event) => preferences.openPreferences(event.currentTarget)}
+      className={'cursor-pointer hover:underline focus-visible:outline ' + className}
+      style={style}
+    >
+      Cookie preferences
+    </button>
+  );
 }
 
-export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequired }) => {
+interface CookieBannerProps {
+  cookieConsentRequired: boolean;
+  children: React.ReactNode;
+}
+
+export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequired, children }) => {
   const [showBanner, setShowBanner] = useState(false);
   const [reopened, setReopened] = useState(false);
   const [error, setError] = useState('');
@@ -27,11 +65,17 @@ export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequire
     if (showBanner && reopened) declineButton.current?.focus();
   }, [showBanner, reopened]);
 
-  const openPreferences = () => {
+  const openPreferences = useCallback((button: HTMLButtonElement) => {
+    preferencesButton.current = button;
     setError('');
     setReopened(true);
     setShowBanner(true);
-  };
+  }, []);
+
+  const preferences = useMemo(
+    () => (cookieConsentRequired ? { showBanner, openPreferences } : null),
+    [cookieConsentRequired, showBanner, openPreferences]
+  );
 
   const closePreferences = () => {
     setShowBanner(false);
@@ -58,26 +102,10 @@ export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequire
     if (previous !== next && (accepted || previous === 'accepted')) window.location.reload();
   };
 
-  if (!cookieConsentRequired) return null;
-
   return (
-    <>
-      <div
-        className="flex justify-center px-4 py-2 text-xs"
-        style={{ color: 'var(--von-public-boot-text, inherit)' }}
-      >
-        <button
-          ref={preferencesButton}
-          type="button"
-          aria-expanded={showBanner}
-          aria-controls={showBanner ? 'von-cookie-preferences' : undefined}
-          onClick={openPreferences}
-          className="rounded px-2 py-1 opacity-80 hover:opacity-100 hover:underline focus-visible:outline"
-        >
-          Cookie preferences
-        </button>
-      </div>
-      {showBanner && (
+    <CookiePreferencesContext.Provider value={preferences}>
+      {children}
+      {cookieConsentRequired && showBanner && (
         <div
           id="von-cookie-preferences"
           role="region"
@@ -138,6 +166,6 @@ export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequire
           </div>
         </div>
       )}
-    </>
+    </CookiePreferencesContext.Provider>
   );
 };

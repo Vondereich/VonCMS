@@ -134,6 +134,8 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
       return load('src/themes/corporate-pro/config.ts');
     if (name.endsWith('/settings/LayoutPanel'))
       return load('src/themes/corporate-pro/settings/LayoutPanel.tsx');
+    if (name.endsWith('/components/CookieBanner'))
+      return { CookieBanner: ({ children }) => children, CookiePreferencesButton: Blank };
     if (name.endsWith('/components/PublicNavigationLink'))
       return {
         __esModule: true,
@@ -176,6 +178,7 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
 const apiErrorHelpers = load('src/utils/api.ts', React, { './security': { getCsrfToken: noop } });
 helpers.getErrorMessage = apiErrorHelpers.getErrorMessage;
 shared.AuthorLink = load('src/themes/shared/components/AuthorLink.tsx').default;
+shared.ArticleLead = load('src/themes/shared/components/ArticleLead.tsx').default;
 shared.getContentAuthorUsername = load('src/utils/profileUtils.ts').getContentAuthorUsername;
 helpers.getSavedProfileUpdates = load('src/utils/profileUtils.ts').getSavedProfileUpdates;
 helpers.redirectAfterProfilePasswordChange = load(

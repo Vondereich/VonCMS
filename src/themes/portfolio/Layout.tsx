@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import PublicRouteLoader from '../../components/PublicRouteLoader';
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -908,7 +909,7 @@ const PortfolioFooter = ({
       </div>
 
       <p
-        className="text-sm mb-4 flex items-center justify-center gap-6"
+        className="text-sm mb-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
         style={{ color: colors.textMuted }}
       >
         <a
@@ -920,6 +921,10 @@ const PortfolioFooter = ({
           <Rss size={14} />
           <span>RSS</span>
         </a>
+        <CookiePreferencesButton
+          className="hover:opacity-100 transition-opacity"
+          style={{ color: colors.textMuted }}
+        />
         <span>Powered by VonCMS</span>
       </p>
     </footer>
@@ -1315,7 +1320,7 @@ const SingleProject = ({
           className="absolute inset-0"
           style={{ background: colors.gradientDark, opacity: 0.95 }}
         />
-        <div className="max-w-4xl mx-auto relative z-10">
+        <div className="max-w-7xl mx-auto relative z-10">
           {project.category && (
             <span
               className="inline-block px-4 py-2 rounded-full text-sm font-medium text-white mb-4"
@@ -1364,12 +1369,13 @@ const SingleProject = ({
         if (imageInContent) return null;
 
         return (
-          <div className="max-w-6xl mx-auto px-6 -mt-16 mb-16 relative z-10">
-            <div className="rounded-2xl overflow-hidden shadow-2xl">
+          <div className="max-w-7xl mx-auto px-6 -mt-16 mb-16 relative z-10">
+            <div className="aspect-video rounded-2xl overflow-hidden shadow-2xl">
               <img
+                data-voncms-article-hero
                 {...getResponsiveImageAttributes(project, 'wideArticleHero')}
                 alt={decodeEntities(project.title)}
-                className="w-full h-auto max-h-150 object-cover cursor-zoom-in"
+                className="w-full h-full object-cover cursor-zoom-in"
                 onClick={() => setLightboxOpen(true)}
               />
             </div>

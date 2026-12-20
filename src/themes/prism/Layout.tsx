@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import Gravatar from '../../components/Gravatar';
@@ -891,7 +892,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
             </div>
           ) : currentView === 'single-post' ? (
             selectedPost ? (
-              <div className="max-w-4xl mx-auto">
+              <div className="max-w-7xl mx-auto">
                 <a
                   href={getPublicHomeHref()}
                   onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
@@ -970,10 +971,11 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                       (imageFilename && selectedPost.content?.includes(imageFilename));
                     if (contentHasImage) return null;
                     return (
-                      <div className="w-full h-100 rounded-2xl overflow-hidden mb-12 border border-white/10 relative group">
+                      <div className="w-full aspect-video rounded-2xl overflow-hidden mb-12 border border-white/10 relative group">
                         <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] via-transparent to-transparent opacity-50"></div>
                         <img
-                          {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
+                          data-voncms-article-hero
+                          {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
                           alt={decodeEntities(selectedPost.title)}
                           className="w-full h-full object-cover"
                         />
@@ -981,89 +983,91 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                     );
                   })()}
 
-                  {/* AI Summary Plugin */}
-                  {aiSummaryPos === 'top' && aiSummary}
+                  <div className="max-w-200 mx-auto min-w-0">
+                    {/* AI Summary Plugin */}
+                    {aiSummaryPos === 'top' && aiSummary}
 
-                  {/* Share Buttons (TOP) - if sharePlacement is 'top' */}
-                  {settings.sharePlacement === 'top' && (
-                    <div className="mb-8 pt-4 border-t border-white/10">
-                      <ShareButtons
-                        url={typeof window !== 'undefined' ? window.location.href : ''}
-                        title={decodeEntities(selectedPost.title)}
-                      />
-                    </div>
-                  )}
-
-                  <ContentRenderer
-                    html={sanitizeHtml(selectedPost.content)}
-                    className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
-                  />
-                  {aiSummaryPos === 'bottom' && aiSummary}
-
-                  {/* Tags */}
-                  {selectedPost.keywords && (
-                    <div className="mt-12 pt-8 border-t border-white/10">
-                      <div className="flex flex-wrap gap-2">
-                        {selectedPost.keywords.split(',').map((tag: string, i: number) => (
-                          <span
-                            key={i}
-                            className="px-3 py-1.5 text-sm rounded-full bg-white/5 text-slate-400 hover:bg-(--color-primary)/20 hover:text-(--color-primary) transition-colors"
-                          >
-                            #{tag.trim()}
-                          </span>
-                        ))}
+                    {/* Share Buttons (TOP) - if sharePlacement is 'top' */}
+                    {settings.sharePlacement === 'top' && (
+                      <div className="mb-8 pt-4 border-t border-white/10">
+                        <ShareButtons
+                          url={typeof window !== 'undefined' ? window.location.href : ''}
+                          title={decodeEntities(selectedPost.title)}
+                        />
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {/* Share Buttons (BOTTOM) - if sharePlacement is 'bottom' */}
-                  {settings.sharePlacement === 'bottom' && (
-                    <div className="mt-12 pt-8 border-t border-white/10">
-                      <ShareButtons
-                        url={typeof window !== 'undefined' ? window.location.href : ''}
-                        title={decodeEntities(selectedPost.title)}
-                      />
-                    </div>
-                  )}
-
-                  {/* Related Posts Plugin */}
-                  {relatedPosts}
-
-                  <div className="mt-16 pt-8 border-t border-white/10">
-                    <div className="flex items-center justify-between mb-8">
-                      <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                        <MessageSquare className="text-(--color-primary)" />
-                        COMMENTS_SECTION
-                      </h3>
-                      <div className="flex gap-2">
-                        <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                          <Heart size={18} />
-                        </button>
-                        <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                          <Share2 size={18} />
-                        </button>
-                      </div>
-                    </div>
-                    <VpComments
-                      comments={comments.filter(
-                        (c) => String(c.postId) === String(selectedPost.id)
-                      )}
-                      user={user}
-                      onAddComment={(content) => onAddComment(selectedPost.id, content)}
-                      onLikeComment={onLikeComment}
-                      onReplyComment={onReplyComment}
-                      onLoadMoreComments={onLoadMoreComments}
-                      hasMoreComments={hasMoreComments}
-                      commentsLoading={commentsLoading}
-                      commentsError={commentsError}
-                      onLogin={onLogin}
-                      settings={settings}
-                      onViewProfile={onViewProfile}
-                      themeColors={{
-                        primary: colors.primary,
-                      }}
-                      id="prism-comments"
+                    <ContentRenderer
+                      html={sanitizeHtml(selectedPost.content)}
+                      className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
                     />
+                    {aiSummaryPos === 'bottom' && aiSummary}
+
+                    {/* Tags */}
+                    {selectedPost.keywords && (
+                      <div className="mt-12 pt-8 border-t border-white/10">
+                        <div className="flex flex-wrap gap-2">
+                          {selectedPost.keywords.split(',').map((tag: string, i: number) => (
+                            <span
+                              key={i}
+                              className="px-3 py-1.5 text-sm rounded-full bg-white/5 text-slate-400 hover:bg-(--color-primary)/20 hover:text-(--color-primary) transition-colors"
+                            >
+                              #{tag.trim()}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Share Buttons (BOTTOM) - if sharePlacement is 'bottom' */}
+                    {settings.sharePlacement === 'bottom' && (
+                      <div className="mt-12 pt-8 border-t border-white/10">
+                        <ShareButtons
+                          url={typeof window !== 'undefined' ? window.location.href : ''}
+                          title={decodeEntities(selectedPost.title)}
+                        />
+                      </div>
+                    )}
+
+                    {/* Related Posts Plugin */}
+                    {relatedPosts}
+
+                    <div className="mt-16 pt-8 border-t border-white/10">
+                      <div className="flex items-center justify-between mb-8">
+                        <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                          <MessageSquare className="text-(--color-primary)" />
+                          COMMENTS_SECTION
+                        </h3>
+                        <div className="flex gap-2">
+                          <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
+                            <Heart size={18} />
+                          </button>
+                          <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
+                            <Share2 size={18} />
+                          </button>
+                        </div>
+                      </div>
+                      <VpComments
+                        comments={comments.filter(
+                          (c) => String(c.postId) === String(selectedPost.id)
+                        )}
+                        user={user}
+                        onAddComment={(content) => onAddComment(selectedPost.id, content)}
+                        onLikeComment={onLikeComment}
+                        onReplyComment={onReplyComment}
+                        onLoadMoreComments={onLoadMoreComments}
+                        hasMoreComments={hasMoreComments}
+                        commentsLoading={commentsLoading}
+                        commentsError={commentsError}
+                        onLogin={onLogin}
+                        settings={settings}
+                        onViewProfile={onViewProfile}
+                        themeColors={{
+                          primary: colors.primary,
+                        }}
+                        id="prism-comments"
+                      />
+                    </div>
                   </div>
                 </article>
               </div>
@@ -1124,7 +1128,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                 <Zap className="text-(--color-primary) w-5 h-5" />
                 <span className="font-bold text-white tracking-wider">{settings.siteName}</span>
               </div>
-              <div className="flex items-center gap-6">
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                 <a
                   href={rssPath}
                   className="text-slate-500 hover:text-slate-300 transition-colors flex items-center gap-1.5"
@@ -1133,6 +1137,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   <Rss size={14} />
                   <span className="text-sm font-mono">RSS</span>
                 </a>
+                <CookiePreferencesButton className="text-slate-500 hover:text-slate-300 transition-colors text-sm font-mono" />
                 <div className="text-slate-500 text-sm font-mono">
                   &copy; {new Date().getFullYear()} {settings.siteName} // Powered by VonCMS
                 </div>

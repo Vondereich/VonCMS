@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import Gravatar from '../../components/Gravatar';
@@ -44,6 +45,7 @@ import {
   AuthorLink,
   VpSidebarWidget,
   StickySidebar,
+  ArticleLead,
   VonNewsletter,
   ShareButtons,
   LoadMoreButton,
@@ -810,77 +812,89 @@ const DefaultLayout: React.FC<
 
         <main className="grow w-full px-6 lg:px-12 py-8 bg-white dark:bg-neutral-950">
           {(currentView === 'single-post' && selectedPost) || isPostRoutePending ? (
-            <div
-              className={`w-full max-w-7xl mx-auto py-12 flex flex-col gap-12 ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}
-            >
-              <div
-                className={`grow min-w-0 ${hasSinglePostSidebar ? 'lg:max-w-[calc(100%-420px)]' : 'w-full max-w-4xl mx-auto'}`}
+            <div className="w-full max-w-7xl mx-auto py-12">
+              <ArticleLead
+                pending={isRoutePending || !selectedPost}
+                hasSidebar={hasSinglePostSidebar}
               >
-                {!isRoutePending && selectedPost ? (
-                  <SinglePostView
+                {!isRoutePending && selectedPost && (
+                  <SinglePostLead
                     post={selectedPost}
                     onBack={onBackToHome || goHome}
-                    user={user}
-                    comments={comments.filter((c) => c.postId === selectedPost.id)}
-                    onAddComment={onAddComment}
-                    onLikeComment={onLikeComment}
-                    onReplyComment={onReplyComment}
-                    onLoadMoreComments={onLoadMoreComments}
-                    hasMoreComments={hasMoreComments}
-                    commentsLoading={commentsLoading}
-                    commentsError={commentsError}
-                    onLogin={onLogin}
                     settings={settings}
                     onViewProfile={viewProfile}
                     allUsers={allUsers}
-                    posts={posts}
-                    onPostClick={onPostClick || viewPost}
                     onCategoryClick={onCategoryClick}
-                    isDarkMode={isDarkMode}
                   />
-                ) : (
-                  <PublicRouteLoader />
+                )}
+              </ArticleLead>
+              <div className={`flex flex-col gap-12 ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}>
+                <div
+                  className={`grow min-w-0 ${hasSinglePostSidebar ? 'lg:max-w-[calc(100%-420px)]' : 'w-full max-w-4xl mx-auto'}`}
+                >
+                  {!isRoutePending && selectedPost ? (
+                    <SinglePostView
+                      post={selectedPost}
+                      user={user}
+                      comments={comments.filter((c) => c.postId === selectedPost.id)}
+                      onAddComment={onAddComment}
+                      onLikeComment={onLikeComment}
+                      onReplyComment={onReplyComment}
+                      onLoadMoreComments={onLoadMoreComments}
+                      hasMoreComments={hasMoreComments}
+                      commentsLoading={commentsLoading}
+                      commentsError={commentsError}
+                      onLogin={onLogin}
+                      settings={settings}
+                      onViewProfile={viewProfile}
+                      posts={posts}
+                      onPostClick={onPostClick || viewPost}
+                      isDarkMode={isDarkMode}
+                    />
+                  ) : (
+                    <div className="min-h-dvh" aria-hidden="true" />
+                  )}
+                </div>
+                {hasSinglePostSidebar && (
+                  <StickySidebar className="lg:w-100 shrink-0 space-y-8">
+                    {/* Newsletter Widget (Sidebar) */}
+                    {settings.newsletter?.enabled &&
+                      (settings.newsletter?.position === 'sidebar' ||
+                        settings.newsletter?.position === 'both') && (
+                        <VonNewsletter
+                          settings={settings.newsletter}
+                          variant="sidebar"
+                          accentColor={settings.theme.primaryColor || '#0ea5ff'}
+                          themeColors={{
+                            surface: isDarkMode ? '#171717' : '#ffffff',
+                            surfaceAlt: isDarkMode ? '#0a0a0a' : '#f8fafc',
+                            border: isDarkMode ? '#262626' : '#e2e8f0',
+                            text: isDarkMode ? '#fafafa' : '#0f172a',
+                            textSecondary: isDarkMode ? '#a3a3a3' : '#64748b',
+                          }}
+                        />
+                      )}
+
+                    {settings.sidebarLayout
+                      .filter((widget) => widget.isVisible !== false)
+                      .map((widget) => (
+                        <VpSidebarWidget
+                          key={widget.id}
+                          widget={widget}
+                          settings={settings}
+                          posts={posts}
+                          onPostClick={onPostClick || viewPost}
+                          onCategoryClick={onCategoryClick}
+                          currentPostId={selectedPost?.id}
+                          themeColors={{
+                            surface: isDarkMode ? '#121212' : '#ffffff',
+                            border: isDarkMode ? '#1a1a1a' : '#f1f5f9',
+                          }}
+                        />
+                      ))}
+                  </StickySidebar>
                 )}
               </div>
-              {hasSinglePostSidebar && (
-                <StickySidebar className="lg:w-100 shrink-0 space-y-8">
-                  {/* Newsletter Widget (Sidebar) */}
-                  {settings.newsletter?.enabled &&
-                    (settings.newsletter?.position === 'sidebar' ||
-                      settings.newsletter?.position === 'both') && (
-                      <VonNewsletter
-                        settings={settings.newsletter}
-                        variant="sidebar"
-                        accentColor={settings.theme.primaryColor || '#0ea5ff'}
-                        themeColors={{
-                          surface: isDarkMode ? '#171717' : '#ffffff',
-                          surfaceAlt: isDarkMode ? '#0a0a0a' : '#f8fafc',
-                          border: isDarkMode ? '#262626' : '#e2e8f0',
-                          text: isDarkMode ? '#fafafa' : '#0f172a',
-                          textSecondary: isDarkMode ? '#a3a3a3' : '#64748b',
-                        }}
-                      />
-                    )}
-
-                  {settings.sidebarLayout
-                    .filter((widget) => widget.isVisible !== false)
-                    .map((widget) => (
-                      <VpSidebarWidget
-                        key={widget.id}
-                        widget={widget}
-                        settings={settings}
-                        posts={posts}
-                        onPostClick={onPostClick || viewPost}
-                        onCategoryClick={onCategoryClick}
-                        currentPostId={selectedPost?.id}
-                        themeColors={{
-                          surface: isDarkMode ? '#121212' : '#ffffff',
-                          border: isDarkMode ? '#1a1a1a' : '#f1f5f9',
-                        }}
-                      />
-                    ))}
-                </StickySidebar>
-              )}
             </div>
           ) : isRoutePending ? (
             <PublicRouteLoader />
@@ -1081,7 +1095,10 @@ const DefaultLayout: React.FC<
                 {settings.footerCopyright ||
                   `Powered by VonCMS @ ${new Date().getFullYear()}. All rights reserved.`}
               </p>
-              <div className="flex items-center gap-6" style={{ opacity: 0.5 }}>
+              <div
+                className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
+                style={{ opacity: 0.5 }}
+              >
                 <a
                   href={rssPath}
                   className="hover:opacity-100 transition-opacity flex items-center gap-1.5"
@@ -1090,6 +1107,7 @@ const DefaultLayout: React.FC<
                   <Rss size={14} />
                   <span>RSS</span>
                 </a>
+                <CookiePreferencesButton className="hover:opacity-100 transition-opacity" />
                 <p>Designed for performance.</p>
               </div>
             </div>
@@ -1447,7 +1465,7 @@ const HomeView: React.FC<{
   );
 };
 
-const SinglePostView: React.FC<{
+type SinglePostViewProps = {
   post: Post;
   onBack: () => void;
   user: User | null;
@@ -1467,50 +1485,20 @@ const SinglePostView: React.FC<{
   onPostClick: (id: string) => void;
   onCategoryClick?: (category: string) => void;
   isDarkMode: boolean;
-}> = ({
-  post,
-  onBack,
-  user,
-  comments,
-  onAddComment,
-  onLikeComment,
-  onReplyComment,
-  onLoadMoreComments,
-  hasMoreComments,
-  commentsLoading,
-  commentsError,
-  onLogin,
-  settings,
-  onViewProfile,
-  allUsers = [],
-  posts,
-  onPostClick,
-  onCategoryClick,
-  isDarkMode,
-}) => {
-  // Plugin Hooks (v1.9.9)
-  const { component: aiSummary, position: aiSummaryPos } = useAISummary(
-    settings,
-    post.content || ''
-  ) || {
-    component: null,
-    position: 'top',
-  };
-  const relatedPosts = useRelatedPosts(settings, post, posts, (p) => onPostClick(p.id), {
-    primary: settings.theme.primaryColor || '#0ea5ff',
-    surface: isDarkMode ? '#1a1a1a' : '#ffffff',
-    surfaceAlt: isDarkMode ? '#121212' : '#f8fafc',
-    border: isDarkMode ? '#2a2a2a' : '#e2e8f0',
-    text: isDarkMode ? '#E5E7EB' : '#1e293b',
-    textSecondary: isDarkMode ? '#9CA3AF' : '#64748b',
-  });
+};
 
+const SinglePostLead: React.FC<
+  Pick<
+    SinglePostViewProps,
+    'post' | 'onBack' | 'settings' | 'onViewProfile' | 'allUsers' | 'onCategoryClick'
+  >
+> = ({ post, onBack, settings, onViewProfile, allUsers = [], onCategoryClick }) => {
   const authorUsername = getContentAuthorUsername(post);
   const authorEmail = allUsers.find((u) => u.username === authorUsername)?.email;
   const authorAvatar =
     post.author_data?.avatar || allUsers.find((u) => u.username === authorUsername)?.avatar;
   return (
-    <article className="animate-fade-in">
+    <div className="flow-root min-w-0 animate-fade-in">
       <a
         href={getPublicHomeHref()}
         onClick={(event) => handleCrawlableLinkClick(event, onBack)}
@@ -1536,7 +1524,10 @@ const SinglePostView: React.FC<{
           <span className="text-neutral-300">•</span>
           <span>{post.readTime || '5 min read'}</span>
         </div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-neutral-900 dark:text-white mb-10 leading-[1.15] wrap-anywhere">
+        <h1
+          id="default-post-title"
+          className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-neutral-900 dark:text-white mb-10 leading-[1.15] wrap-anywhere"
+        >
           {decodeEntities(post.title)}
         </h1>
         <div className="flex flex-col sm:flex-row items:center justify-center lg:justify-start gap-6 pt-8 border-t border-neutral-100 dark:border-neutral-800">
@@ -1585,16 +1576,6 @@ const SinglePostView: React.FC<{
         </div>
       </header>
 
-      {/* Share buttons (top) — rendered if admin selected top placement */}
-      {settings.sharePlacement === 'top' && (
-        <div className="mb-8">
-          <ShareButtons
-            url={typeof window !== 'undefined' ? window.location.href : ''}
-            title={decodeEntities(post.title)}
-          />
-        </div>
-      )}
-
       {/* Smart Featured Image: Only show if NOT in content */}
       {(() => {
         if (!post.image) return null;
@@ -1612,15 +1593,68 @@ const SinglePostView: React.FC<{
         if (contentHasImage) return null;
 
         return (
-          <div className="w-full mb-10 rounded-2xl overflow-hidden shadow-lg">
+          <div className="w-full aspect-video mb-10 rounded-2xl overflow-hidden shadow-lg">
             <img
-              {...getResponsiveImageAttributes(post, 'articleHero')}
+              data-voncms-article-hero
+              {...getResponsiveImageAttributes(post, 'wideArticleHero')}
               alt={decodeEntities(post.title)}
-              className="w-full h-auto max-h-150 object-cover"
+              className="w-full h-full object-cover"
             />
           </div>
         );
       })()}
+    </div>
+  );
+};
+
+const SinglePostView: React.FC<
+  Omit<SinglePostViewProps, 'onBack' | 'allUsers' | 'onCategoryClick'>
+> = ({
+  post,
+  user,
+  comments,
+  onAddComment,
+  onLikeComment,
+  onReplyComment,
+  onLoadMoreComments,
+  hasMoreComments,
+  commentsLoading,
+  commentsError,
+  onLogin,
+  settings,
+  onViewProfile,
+  posts,
+  onPostClick,
+  isDarkMode,
+}) => {
+  // Plugin Hooks (v1.9.9)
+  const { component: aiSummary, position: aiSummaryPos } = useAISummary(
+    settings,
+    post.content || ''
+  ) || {
+    component: null,
+    position: 'top',
+  };
+  const relatedPosts = useRelatedPosts(settings, post, posts, (p) => onPostClick(p.id), {
+    primary: settings.theme.primaryColor || '#0ea5ff',
+    surface: isDarkMode ? '#1a1a1a' : '#ffffff',
+    surfaceAlt: isDarkMode ? '#121212' : '#f8fafc',
+    border: isDarkMode ? '#2a2a2a' : '#e2e8f0',
+    text: isDarkMode ? '#E5E7EB' : '#1e293b',
+    textSecondary: isDarkMode ? '#9CA3AF' : '#64748b',
+  });
+
+  return (
+    <article aria-labelledby="default-post-title" className="animate-fade-in">
+      {/* Share buttons (top) — rendered if admin selected top placement */}
+      {settings.sharePlacement === 'top' && (
+        <div className="mb-8">
+          <ShareButtons
+            url={typeof window !== 'undefined' ? window.location.href : ''}
+            title={decodeEntities(post.title)}
+          />
+        </div>
+      )}
 
       {/* AI Summary Plugin */}
       {aiSummaryPos === 'top' && aiSummary}

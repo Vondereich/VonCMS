@@ -392,7 +392,7 @@ const RESPONSIVE_IMAGE_SIZES = {
     '(max-width: 1023px) calc(100vw - 40px), (max-width: 1280px) calc(60vw - 24px), 744px',
   splitHero: '(max-width: 767px) 100vw, 50vw',
   articleHero: '(max-width: 1023px) calc(100vw - 40px), 960px',
-  wideArticleHero: '(max-width: 1199px) calc(100vw - 48px), 1152px',
+  wideArticleHero: '(max-width: 1279px) calc(100vw - 40px), 1240px',
   gridTwoMd: '(max-width: 767px) calc(100vw - 40px), (max-width: 1279px) calc(50vw - 32px), 600px',
   gridThreeMd:
     '(max-width: 767px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 32px), (max-width: 1279px) calc(33.333vw - 32px), 400px',

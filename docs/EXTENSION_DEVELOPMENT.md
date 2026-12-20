@@ -328,7 +328,7 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 
 - `portalHero` for the TechPress/Digest 60 percent desktop lead image
 - `splitHero` for a full-width mobile image that becomes half of the viewport on desktop
-- `articleHero` or `wideArticleHero` for single-content headers
+- `wideArticleHero` for the full-width single-post header used by the bundled themes; `articleHero` remains available for custom themes with narrower headers
 - `gridTwoMd`, `gridThreeMd`, and `gridFourMd` when a grid starts at the `md` breakpoint
 - `gridTwoSm`, `gridThreeSm`, and `gridFourSm` when a grid starts at the `sm` breakpoint
 - `gridThreeFromMd` when the layout changes directly from one to three columns at `md`
@@ -337,6 +337,8 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 - `card`, `hero`, and `content` remain available for backward-compatible custom-theme usage
 
 The helper never upscales an original. A 740-pixel upload stays at 740 pixels; larger uploads can expose 480, 768, 960, and original-width candidates as available.
+
+For single posts, place the title and featured image above the reading column and any sidebar. Use a responsive `aspect-video` container and `w-full h-full object-cover` for the featured image, with the `wideArticleHero` responsive image mode. Keep inline content images at their original aspect ratios. Preserve the existing duplicate-image and embedded-video guards so a missing or suppressed featured image takes no space. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. The shared `ArticleLead` component reserves the previous lead height on desktop during that transition and renders the route loader. Keep the reading column centered when the sidebar is absent.
 
 Use `getHeaderIdentityState(settings)` before rendering a custom theme header. Its `showUploadedLogo`, `showFallbackMark`, `showTitle`, and `logoUsesTitleSlot` values implement Logo + Text, Logo Only, Text Only, missing-logo fallback, and legacy-setting compatibility in one place. Then use `ThemeLogo` for an uploaded logo instead of a hand-rolled `<img>`. The shared logo slot keeps normal uploaded logos inside a 112x38 mobile box and 140x45 desktop box, while logo-only mode uses a 150x48 mobile box and 180x56 desktop box without resizing the original file. Pass `logoUsesTitleSlot` and `settings.invertLogoInDarkMode` through to `ThemeLogo`.
 
@@ -458,10 +460,13 @@ const SinglePostView: React.FC<{
       <article>
         <h1>{decodeEntities(post.title)}</h1>
         {post.image && (
-          <img
-            {...getResponsiveImageAttributes(post, 'articleHero')}
-            alt={decodeEntities(post.title)}
-          />
+          <div className="aspect-video overflow-hidden">
+            <img
+              {...getResponsiveImageAttributes(post, 'wideArticleHero')}
+              alt={decodeEntities(post.title)}
+              className="w-full h-full object-cover"
+            />
+          </div>
         )}
         <ContentRenderer html={post.content || ''} />
       </article>

@@ -7683,7 +7683,8 @@ assertIncludes(
     'if (!analyticsPluginActive && !payload.postId && !payload.pageId) return;',
     'const analyticsPluginActive = isSystemPluginActive(props.settings,',
     'cookieConsentRequired={',
-    'analyticsPluginActive && (props.settings.analytics?.cookieConsent || false)',
+    'const consentRequired = Boolean(props.settings.analytics?.cookieConsent);',
+    'Boolean(LayoutComponent) && analyticsPluginActive && consentRequired',
     'analyticsTrackingAllowed(Boolean(analytics.cookieConsent))',
   ],
   'VonAnalytics Runtime Toggle Contract: visitor analytics and the banner respect plugin state and consent while aggregate content views remain independent.',
@@ -9684,7 +9685,12 @@ assertIncludes(
 assertIncludes(
   'Personal AI Storage Repair Notification Contract',
   read('public/api/system/check_db_status.php'),
-  ["'personal_ai_keys' => 'Personal AI key storage'"],
+  [
+    "'personal_ai_keys' => 'Personal AI key storage'",
+    'array_keys(voncms_schema_capability_manifest()) as $capability',
+    'RelatedPostIndex::isReady($pdo)',
+    'Related Posts archive index requires Database Repair',
+  ],
   'Personal AI Storage Repair Notification Contract: the owner bell checks the new credential storage.',
   'Personal AI Storage Repair Notification Contract: missing credential storage can be reported as healthy.'
 );
@@ -9926,7 +9932,7 @@ assertIncludes(
   adminLayoutContent,
   [
     'ADMIN_DB_STATUS_CACHE_TTL_MS = 60_000',
-    '`voncms:admin-db-status:${pkg.version}`',
+    '`voncms:admin-db-status:${pkg.version}:related-archive`',
     'window.sessionStorage.getItem(ADMIN_DB_STATUS_CACHE_KEY)',
     'parsed.needsRepair === false',
     'alertsRefreshTick === 0',
@@ -17160,7 +17166,7 @@ const themeResponsiveContracts = {
     "'portalHero'",
     "'gridFourMd'",
     "'listCard'",
-    "'articleHero'",
+    "'wideArticleHero'",
     'loading="lazy"',
   ],
   'src/themes/digest/Layout.tsx': [
@@ -17169,25 +17175,25 @@ const themeResponsiveContracts = {
     "'gridTwoSm'",
     "'gridThreeSm'",
     "'gridFourSm'",
-    "'articleHero'",
+    "'wideArticleHero'",
     'loading="lazy"',
   ],
   'src/themes/default/Layout.tsx': [
     "'gridThreeMd'",
-    "'articleHero'",
+    "'wideArticleHero'",
     "loading={index === 0 ? 'eager' : 'lazy'}",
     "fetchPriority={index === 0 ? 'high' : 'auto'}",
   ],
   'src/themes/prism/Layout.tsx': [
     "'gridThreeMd'",
-    "'articleHero'",
+    "'wideArticleHero'",
     "loading={idx === 0 ? 'eager' : 'lazy'}",
     "fetchPriority={idx === 0 ? 'high' : 'auto'}",
   ],
   'src/themes/corporate-pro/Layout.tsx': [
     "'thumbnail96'",
     "'gridThreeFromMd'",
-    "'articleHero'",
+    "'wideArticleHero'",
     'loading="lazy"',
   ],
   'src/themes/portfolio/Layout.tsx': [

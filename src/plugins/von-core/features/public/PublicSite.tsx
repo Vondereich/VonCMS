@@ -251,9 +251,11 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
   // Note: Shortcode support (e.g., [von-contact]) is now handled directly by
   // ContentRenderer in each theme. This is more reliable than DOM scanning.
 
-  // Render the selected layout with all props
+  // The consent provider supplies the in-footer trigger to the active bundled theme.
   return (
-    <>
+    <CookieBanner
+      cookieConsentRequired={Boolean(LayoutComponent) && analyticsPluginActive && consentRequired}
+    >
       {/* Global Plugin Slot: Header Top (Automatic for all themes) */}
       <PluginSlot
         location="header_top"
@@ -282,16 +284,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
       />
       {/* Image Lightbox - Auto-detects images in content */}
       <GlobalLightbox />
-
-      {/* Keep the preferences link below the loaded public layout. */}
-      {LayoutComponent && (
-        <CookieBanner
-          cookieConsentRequired={
-            analyticsPluginActive && (props.settings.analytics?.cookieConsent || false)
-          }
-        />
-      )}
-    </>
+    </CookieBanner>
   );
 };
 

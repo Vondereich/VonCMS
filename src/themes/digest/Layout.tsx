@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import PublicRouteLoader from '../../components/PublicRouteLoader';
 import { hasPasswordSpecialCharacter } from '../../utils/security';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -49,6 +50,7 @@ import {
   AuthorLink,
   VpSidebarWidget,
   StickySidebar,
+  ArticleLead,
   VonNewsletter,
   ShareButtons,
   LoadMoreButton,
@@ -640,7 +642,7 @@ const DigestFooter: React.FC<{ settings: SiteSettings; colors: ReturnType<typeof
             )}
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <a
               href={rssPath}
               className="hover:opacity-100 transition-opacity flex items-center gap-1.5"
@@ -650,6 +652,10 @@ const DigestFooter: React.FC<{ settings: SiteSettings; colors: ReturnType<typeof
               <Rss size={14} />
               <span className="text-sm">RSS</span>
             </a>
+            <CookiePreferencesButton
+              className="text-sm hover:opacity-100 transition-opacity"
+              style={{ color: colors.textSecondary }}
+            />
             <p className="text-sm" style={{ color: colors.textSecondary }}>
               &copy; {new Date().getFullYear()} {settings.siteName}. Powered by VonCMS.
             </p>
@@ -1730,7 +1736,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
           </div>
         )}
 
-        <div className="flex-1 max-w-7xl mx-auto px-5 py-12 w-full">
+        <main className="flex-1 max-w-7xl mx-auto px-5 py-12 w-full">
           <a
             href={getPublicHomeHref()}
             onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
@@ -1740,101 +1746,108 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             <ChevronLeft size={16} /> Back to Home
           </a>
 
+          <ArticleLead pending={isRoutePending || !selectedPost} hasSidebar={hasSinglePostSidebar}>
+            {!isRoutePending && selectedPost && (
+              <>
+                <header className="mb-8">
+                  <CategoryBadge
+                    category={selectedPost.category}
+                    onClick={() => onCategoryClick?.(selectedPost.category)}
+                    size="md"
+                    colors={colors}
+                  />
+                  <h1
+                    id="digest-post-title"
+                    className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-6 leading-tight wrap-anywhere"
+                    style={{ color: colors.text }}
+                  >
+                    {decodeEntities(selectedPost.title)}
+                  </h1>
+
+                  <div
+                    className="flex items-center gap-4 pb-6 border-b"
+                    style={{ borderColor: colors.border }}
+                  >
+                    {/* Author & Date */}
+                    <AuthorLink
+                      author={selectedPost}
+                      href={getPublicProfileHref(authorUsername)}
+                      className="flex items-center gap-3 cursor-pointer hover:opacity-80"
+                      onClick={(event) =>
+                        handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
+                      }
+                    >
+                      <DigestAvatar
+                        name={selectedPost.author}
+                        email={authorEmail}
+                        url={authorAvatar}
+                        size="w-12 h-12"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold" style={{ color: colors.text }}>
+                          {selectedPost.author}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <p className="text-sm" style={{ color: colors.textMuted }}>
+                            {formatDateTime(
+                              getPostPublishTimestamp(selectedPost),
+                              settings.timeZone,
+                              settings.dateFormat
+                            )}
+                          </p>
+                          <span
+                            className="inline-flex items-center gap-2 text-sm"
+                            style={{ color: colors.textMuted }}
+                          >
+                            <span aria-hidden="true">&bull;</span>
+                            <span className="font-medium">
+                              {selectedPost.readTime || '5 min read'}
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+                    </AuthorLink>
+                  </div>
+                </header>
+
+                {/* Featured Image - Hide if image in content OR if content has video embed */}
+                {(() => {
+                  if (!selectedPost.image) return null;
+                  // Check if content contains video embeds (iframe, youtube, vimeo, tiktok)
+                  if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
+
+                  // Extract filename from featured image for more reliable duplicate detection
+                  const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
+
+                  // Check if the exact URL or filename exists in content
+                  const contentHasImage =
+                    selectedPost.content?.includes(selectedPost.image) ||
+                    (imageFilename && selectedPost.content?.includes(imageFilename));
+
+                  if (contentHasImage) return null;
+                  return (
+                    <div className="aspect-video rounded-2xl overflow-hidden mb-8">
+                      <img
+                        data-voncms-article-hero
+                        {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
+                        alt={decodeEntities(selectedPost.title)}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </ArticleLead>
           <div className={`flex flex-col ${hasSinglePostSidebar ? 'lg:flex-row' : ''} gap-8`}>
             {/* Main Content */}
-            <main
+            <div
               className={`flex-1 ${hasSinglePostSidebar ? 'w-full' : 'max-w-4xl mx-auto'} min-w-0`}
             >
               {!isRoutePending && selectedPost ? (
                 <>
-                  <article>
+                  <article aria-labelledby="digest-post-title">
                     {/* Header */}
-                    <header className="mb-8">
-                      <CategoryBadge
-                        category={selectedPost.category}
-                        onClick={() => onCategoryClick?.(selectedPost.category)}
-                        size="md"
-                        colors={colors}
-                      />
-                      <h1
-                        className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-6 leading-tight wrap-anywhere"
-                        style={{ color: colors.text }}
-                      >
-                        {decodeEntities(selectedPost.title)}
-                      </h1>
-
-                      <div
-                        className="flex items-center gap-4 pb-6 border-b"
-                        style={{ borderColor: colors.border }}
-                      >
-                        {/* Author & Date */}
-                        <AuthorLink
-                          author={selectedPost}
-                          href={getPublicProfileHref(authorUsername)}
-                          className="flex items-center gap-3 cursor-pointer hover:opacity-80"
-                          onClick={(event) =>
-                            handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
-                          }
-                        >
-                          <DigestAvatar
-                            name={selectedPost.author}
-                            email={authorEmail}
-                            url={authorAvatar}
-                            size="w-12 h-12"
-                          />
-                          <div className="min-w-0">
-                            <p className="font-bold" style={{ color: colors.text }}>
-                              {selectedPost.author}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <p className="text-sm" style={{ color: colors.textMuted }}>
-                                {formatDateTime(
-                                  getPostPublishTimestamp(selectedPost),
-                                  settings.timeZone,
-                                  settings.dateFormat
-                                )}
-                              </p>
-                              <span
-                                className="inline-flex items-center gap-2 text-sm"
-                                style={{ color: colors.textMuted }}
-                              >
-                                <span aria-hidden="true">&bull;</span>
-                                <span className="font-medium">
-                                  {selectedPost.readTime || '5 min read'}
-                                </span>
-                              </span>
-                            </div>
-                          </div>
-                        </AuthorLink>
-                      </div>
-                    </header>
-
-                    {/* Featured Image - Hide if image in content OR if content has video embed */}
-                    {(() => {
-                      if (!selectedPost.image) return null;
-                      // Check if content contains video embeds (iframe, youtube, vimeo, tiktok)
-                      if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
-
-                      // Extract filename from featured image for more reliable duplicate detection
-                      const imageFilename =
-                        selectedPost.image.split('/').pop()?.split('?')[0] || '';
-
-                      // Check if the exact URL or filename exists in content
-                      const contentHasImage =
-                        selectedPost.content?.includes(selectedPost.image) ||
-                        (imageFilename && selectedPost.content?.includes(imageFilename));
-
-                      if (contentHasImage) return null;
-                      return (
-                        <div className="aspect-video rounded-2xl overflow-hidden mb-8">
-                          <img
-                            {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
-                            alt={decodeEntities(selectedPost.title)}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      );
-                    })()}
 
                     {/* Share Buttons (Top) */}
                     {settings.sharePlacement === 'top' && (
@@ -1921,9 +1934,9 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </>
               ) : (
-                <PublicRouteLoader />
+                <div className="min-h-dvh" aria-hidden="true" />
               )}
-            </main>
+            </div>
 
             {/* Sidebar */}
             {hasSinglePostSidebar && (
@@ -1969,7 +1982,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
               </StickySidebar>
             )}
           </div>
-        </div>
+        </main>
       </>
     );
   }

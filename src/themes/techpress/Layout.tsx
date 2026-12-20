@@ -16,6 +16,7 @@ import {
   AuthorLink,
   VpSidebarWidget,
   StickySidebar,
+  ArticleLead,
   VonNewsletter,
   ShareButtons,
   LoadMoreButton,
@@ -1155,133 +1156,139 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
             </div>
           </div>
         )}
-        <div className="max-w-7xl mx-auto px-5 py-12 flex-1 w-full">
+        <main className="max-w-7xl mx-auto px-5 py-12 flex-1 w-full">
+          <ArticleLead pending={isRoutePending || !selectedPost} hasSidebar={hasSinglePostSidebar}>
+            {!isRoutePending && selectedPost && (
+              <>
+                <a
+                  href={getPublicHomeHref()}
+                  onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
+                  className="mb-10 font-bold text-sm hover:underline flex items-center gap-2 transition-opacity hover:opacity-70"
+                  style={{ color: colors.textSecondary }}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M10 19l-7-7m0 0l7-7m-7 7h18"
+                    />
+                  </svg>
+                  Back to Home
+                </a>
+
+                <header className="mb-8">
+                  <a
+                    href={getPublicCategoryHref(selectedPost.category)}
+                    onClick={(event) =>
+                      handleCrawlableLinkClick(event, () =>
+                        onCategoryClick?.(selectedPost.category)
+                      )
+                    }
+                    className="inline-block px-3 py-1 mb-6 text-xs font-black uppercase tracking-widest rounded-sm"
+                    style={{ background: colors.primary, color: 'white' }}
+                  >
+                    {selectedPost.category || 'Lifestyle'}
+                  </a>
+                  <h1
+                    id="techpress-post-title"
+                    className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-8 leading-tight tracking-tight wrap-anywhere"
+                    style={{ color: colors.text }}
+                  >
+                    {decodeEntities(selectedPost.title)}
+                  </h1>
+
+                  <div
+                    className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
+                    style={{ color: colors.textSecondary, borderColor: colors.border }}
+                  >
+                    <AuthorLink
+                      author={selectedPost}
+                      href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
+                      className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+                      onClick={(event) =>
+                        handleCrawlableLinkClick(event, () =>
+                          onViewProfile(getContentAuthorUsername(selectedPost))
+                        )
+                      }
+                    >
+                      <TechPressAvatar
+                        name={selectedPost.author}
+                        email={
+                          allUsers.find(
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
+                          )?.email
+                        }
+                        url={
+                          selectedPost.author_data?.avatar ||
+                          allUsers.find(
+                            (u) => u.username === getContentAuthorUsername(selectedPost)
+                          )?.avatar
+                        }
+                        size="w-12 h-12"
+                      />
+                      <div className="flex min-w-0 flex-col">
+                        <span className="font-black text-base" style={{ color: colors.text }}>
+                          {selectedPost.author}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-[10px] uppercase tracking-wider opacity-60">
+                            {formatDateTime(
+                              getPostPublishTimestamp(selectedPost),
+                              settings.timeZone,
+                              settings.dateFormat
+                            )}
+                          </span>
+                          <span className="inline-flex items-center gap-2 text-[10px] opacity-60">
+                            <span aria-hidden="true">•</span>
+                            <span className="uppercase tracking-wider">
+                              {selectedPost.readTime || '5 min read'}
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+                    </AuthorLink>
+                  </div>
+                </header>
+
+                {/* Featured Image - News Portal Style (Now placed BELOW title) */}
+                {(() => {
+                  if (!selectedPost.image) return null;
+                  const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
+                  const contentHasImage =
+                    selectedPost.content?.includes(selectedPost.image) ||
+                    (imageFilename && selectedPost.content?.includes(imageFilename));
+                  // Fix: Hide featured image if content likely has a video (iframe or video tag)
+                  // This prevents double visuals (thumbnail + video player)
+                  const contentHasVideo = hasEmbeddedVideoMarkup(selectedPost.content);
+
+                  if (contentHasImage || contentHasVideo) return null;
+                  return (
+                    <div
+                      className="w-full aspect-video overflow-hidden rounded-xl mb-8 shadow-md border"
+                      style={{ borderColor: colors.border }}
+                    >
+                      <img
+                        data-voncms-article-hero
+                        {...getResponsiveImageAttributes(selectedPost, 'wideArticleHero')}
+                        alt={decodeEntities(selectedPost.title)}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </ArticleLead>
           <div
             className={`flex flex-col gap-8 items-start ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}
           >
-            <main
+            <div
               className={`flex-1 w-full min-w-0 ${hasSinglePostSidebar ? 'lg:max-w-[calc(100%-370px)]' : 'max-w-4xl mx-auto'}`}
             >
               {!isRoutePending && selectedPost ? (
                 <>
-                  <a
-                    href={getPublicHomeHref()}
-                    onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
-                    className="mb-10 font-bold text-sm hover:underline flex items-center gap-2 transition-opacity hover:opacity-70"
-                    style={{ color: colors.textSecondary }}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                      />
-                    </svg>
-                    Back to Home
-                  </a>
-
-                  <article className="mb-16">
-                    <header className="mb-8">
-                      <a
-                        href={getPublicCategoryHref(selectedPost.category)}
-                        onClick={(event) =>
-                          handleCrawlableLinkClick(event, () =>
-                            onCategoryClick?.(selectedPost.category)
-                          )
-                        }
-                        className="inline-block px-3 py-1 mb-6 text-xs font-black uppercase tracking-widest rounded-sm"
-                        style={{ background: colors.primary, color: 'white' }}
-                      >
-                        {selectedPost.category || 'Lifestyle'}
-                      </a>
-                      <h1
-                        className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-8 leading-tight tracking-tight wrap-anywhere"
-                        style={{ color: colors.text }}
-                      >
-                        {decodeEntities(selectedPost.title)}
-                      </h1>
-
-                      <div
-                        className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
-                        style={{ color: colors.textSecondary, borderColor: colors.border }}
-                      >
-                        <AuthorLink
-                          author={selectedPost}
-                          href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
-                          className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
-                          onClick={(event) =>
-                            handleCrawlableLinkClick(event, () =>
-                              onViewProfile(getContentAuthorUsername(selectedPost))
-                            )
-                          }
-                        >
-                          <TechPressAvatar
-                            name={selectedPost.author}
-                            email={
-                              allUsers.find(
-                                (u) => u.username === getContentAuthorUsername(selectedPost)
-                              )?.email
-                            }
-                            url={
-                              selectedPost.author_data?.avatar ||
-                              allUsers.find(
-                                (u) => u.username === getContentAuthorUsername(selectedPost)
-                              )?.avatar
-                            }
-                            size="w-12 h-12"
-                          />
-                          <div className="flex min-w-0 flex-col">
-                            <span className="font-black text-base" style={{ color: colors.text }}>
-                              {selectedPost.author}
-                            </span>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span className="text-[10px] uppercase tracking-wider opacity-60">
-                                {formatDateTime(
-                                  getPostPublishTimestamp(selectedPost),
-                                  settings.timeZone,
-                                  settings.dateFormat
-                                )}
-                              </span>
-                              <span className="inline-flex items-center gap-2 text-[10px] opacity-60">
-                                <span aria-hidden="true">•</span>
-                                <span className="uppercase tracking-wider">
-                                  {selectedPost.readTime || '5 min read'}
-                                </span>
-                              </span>
-                            </div>
-                          </div>
-                        </AuthorLink>
-                      </div>
-                    </header>
-
-                    {/* Featured Image - News Portal Style (Now placed BELOW title) */}
-                    {(() => {
-                      if (!selectedPost.image) return null;
-                      const imageFilename =
-                        selectedPost.image.split('/').pop()?.split('?')[0] || '';
-                      const contentHasImage =
-                        selectedPost.content?.includes(selectedPost.image) ||
-                        (imageFilename && selectedPost.content?.includes(imageFilename));
-                      // Fix: Hide featured image if content likely has a video (iframe or video tag)
-                      // This prevents double visuals (thumbnail + video player)
-                      const contentHasVideo = hasEmbeddedVideoMarkup(selectedPost.content);
-
-                      if (contentHasImage || contentHasVideo) return null;
-                      return (
-                        <div
-                          className="w-full h-75 md:h-137.5 overflow-hidden rounded-xl mb-8 shadow-md border"
-                          style={{ borderColor: colors.border }}
-                        >
-                          <img
-                            {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
-                            alt={decodeEntities(selectedPost.title)}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      );
-                    })()}
-
+                  <article aria-labelledby="techpress-post-title" className="mb-16">
                     {/* AI Summary Plugin */}
                     {aiSummaryPos === 'top' && aiSummary}
 
@@ -1384,9 +1391,9 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </>
               ) : (
-                <PublicRouteLoader />
+                <div className="min-h-dvh" aria-hidden="true" />
               )}
-            </main>
+            </div>
 
             {/* Sidebar */}
             {hasSinglePostSidebar && (
@@ -1430,7 +1437,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
               </StickySidebar>
             )}
           </div>
-        </div>
+        </main>
       </>
     );
   }

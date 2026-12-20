@@ -75,7 +75,7 @@ interface AdminEditorRouteContext {
 const ADMIN_NAV_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const ADMIN_DB_STATUS_CACHE_TTL_MS = 60_000;
-const ADMIN_DB_STATUS_CACHE_KEY = `voncms:admin-db-status:${pkg.version}`;
+const ADMIN_DB_STATUS_CACHE_KEY = `voncms:admin-db-status:${pkg.version}:related-archive`;
 
 interface HealthyDatabaseStatusCache {
   version: string;
