@@ -977,6 +977,7 @@ if (($argv[1] ?? '') === '--worker') {
     {
       return true;
     }
+    require_once $root . '/public/api/public_cache_helper.php';
     $_SERVER['REQUEST_METHOD'] = 'GET';
     if (($options['actor'] ?? null) === null) {
       unset($_SESSION['user']);

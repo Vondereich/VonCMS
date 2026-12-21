@@ -638,6 +638,33 @@ if (!function_exists('voncms_build_public_settings_projection')) {
   }
 }
 
+if (!function_exists('voncms_get_cached_public_settings_projection')) {
+  /** @return array<string, mixed> */
+  function voncms_get_cached_public_settings_projection(PDO $pdo): array
+  {
+    require_once __DIR__ . '/api/public_cache_helper.php';
+    $settings =
+      voncms_public_cache_remember_array(
+        voncms_public_settings_cache_key(),
+        static fn(): array => voncms_build_public_settings_projection($pdo),
+        static fn(array $value): bool => ($value['_canManageSecrets'] ?? null) === false &&
+          is_string($value['activeThemeId'] ?? null) &&
+          is_array($value['publicCategories'] ?? null) &&
+          is_array($value['navigation'] ?? null) &&
+          array_key_exists('pluginConfig', $value) &&
+          array_key_exists('theme', $value),
+      ) ?? voncms_build_public_settings_projection($pdo);
+
+    // These empty maps are deliberately JSON objects in the live public projection.
+    foreach (['pluginConfig', 'theme'] as $map) {
+      if (($settings[$map] ?? null) === []) {
+        $settings[$map] = new stdClass();
+      }
+    }
+    return $settings;
+  }
+}
+
 if (!function_exists('voncms_load_public_runtime_context')) {
   /**
    * Load and normalize the complete allowlisted settings projection required by public SSR.
@@ -653,8 +680,13 @@ if (!function_exists('voncms_load_public_runtime_context')) {
     string $defaultDomainUrl,
     string $defaultSeoTitle,
     string $defaultSeoDescription,
+    bool $usePublicCache = false,
   ): array {
-    $publicSettings = voncms_build_public_settings_projection($pdo);
+    if ($usePublicCache) {
+      $publicSettings = voncms_get_cached_public_settings_projection($pdo);
+    } else {
+      $publicSettings = voncms_build_public_settings_projection($pdo);
+    }
     $permalinkStructure = (string) ($publicSettings['permalinkStructure'] ?? 'slug');
     $listingLimit = max(6, min(50, (int) ($publicSettings['postsPerPage'] ?? 6)));
     $listingOffset = (max(1, $publicListingPage) - 1) * $listingLimit;

@@ -6167,7 +6167,7 @@ assertIncludes(
   getSettingsPublicContractContent,
   [
     "require_once __DIR__ . '/public_cache_helper.php';",
-    '$publicSettingsCacheKey = voncms_public_cache_key',
+    '$publicSettingsCacheKey = voncms_public_settings_cache_key();',
     'voncms_public_cache_get($publicSettingsCacheKey',
     'voncms_public_cache_set($publicSettingsCacheKey',
     "$hasSessionUser = isset($_SESSION['user']);",
@@ -18187,7 +18187,7 @@ if (
 }
 
 const sharedSsrPostQueryMarker =
-  'SELECT p.id, p.title, p.slug, p.content, p.excerpt, p.author, p.author_id, p.meta_description, p.keywords, p.image_url, p.category';
+  'p.id, p.title, p.slug, p.content, p.excerpt, p.author, p.author_id, p.meta_description, p.keywords, p.image_url, p.category';
 const sharedSsrPostQuerySource = sliceBetween(
   phpSeoRouteHelperContent,
   'function voncms_fetch_public_post',
@@ -19255,6 +19255,18 @@ if (phpBinary) {
       'Public plugin settings: ' +
         (publicPluginSettingsProbe.stderr || publicPluginSettingsProbe.stdout)
     );
+  }
+}
+if (phpBinary) {
+  const publicDataCacheProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/public-data-cache.php')],
+    { encoding: 'utf8', timeout: 30000 }
+  );
+  if (publicDataCacheProbe.status === 0 && !publicDataCacheProbe.stderr.trim()) {
+    pass(publicDataCacheProbe.stdout.trim());
+  } else {
+    fail('Public data cache: ' + (publicDataCacheProbe.stderr || publicDataCacheProbe.stdout));
   }
 }
 if (phpBinary) {

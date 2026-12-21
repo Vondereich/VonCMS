@@ -686,7 +686,9 @@ server/CDN layer. It is not required for a normal VonCMS install.
 ## Server Tuning
 
 VonCMS already has a lightweight guest JSON cache for public post lists and
-public settings. If you want more performance on a VPS, dedicated server, CDN,
+public settings. Public HTML also reuses that settings projection and caches
+bounded article data while checking publication state and identity live before
+rendering. If you want more performance on a VPS, dedicated server, CDN,
 or LiteSpeed host, tune static delivery first instead of adding full-page cache
 logic to the CMS core.
 

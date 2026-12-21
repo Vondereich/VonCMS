@@ -393,6 +393,7 @@ try {
         $domainUrl,
         $seoTitle,
         $seoDescription,
+        !voncms_is_private_spa_shell_route($path),
       );
       $publicSettingsSnapshot = $runtimeContext['publicSettingsSnapshot'];
       $hasPublicSettingsSnapshot = true;
@@ -529,6 +530,7 @@ try {
           $publicContentCurrentTime,
           $authorNameSql,
           $authorDisplayNameSql,
+          true,
         );
 
         if ($post) {
@@ -662,6 +664,7 @@ try {
           $publicContentCurrentTime,
           $authorNameSql,
           $authorDisplayNameSql,
+          true,
         );
 
         if (!$post) {

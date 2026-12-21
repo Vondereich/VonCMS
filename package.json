@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1",
-    "@openrouter/sdk": "^1.5.265",
+    "@openrouter/sdk": "^1.5.266",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/extension-link": "^3.35.3",
@@ -83,7 +83,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "8.76.0",
-    "vite": "^8.4.4"
+    "vite": "^8.4.5"
   },
   "allowScripts": {
     "@openrouter/sdk": false

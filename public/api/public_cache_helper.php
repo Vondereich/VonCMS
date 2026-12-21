@@ -82,6 +82,16 @@ if (!function_exists('voncms_public_cache_path')) {
   }
 }
 
+if (!function_exists('voncms_public_settings_cache_key')) {
+  function voncms_public_settings_cache_key(): string
+  {
+    return voncms_public_cache_key('settings-public', [
+      'scope' => 'guest',
+      'profileProjection' => 4,
+    ]);
+  }
+}
+
 if (!function_exists('voncms_public_cache_is_known_file')) {
   function voncms_public_cache_is_known_file(string $fileName, bool $includeTemp = true): bool
   {
@@ -174,7 +184,7 @@ if (!function_exists('voncms_public_cache_prune')) {
         continue;
       }
 
-      $modifiedAt = filemtime($entry);
+      $modifiedAt = @filemtime($entry);
       $isTempFile = str_ends_with($fileName, '.tmp');
       if ($isTempFile) {
         if ($modifiedAt !== false && $now - $modifiedAt > $ttlSeconds) {
@@ -226,12 +236,13 @@ if (!function_exists('voncms_public_cache_get')) {
       return null;
     }
 
-    $modifiedAt = filemtime($cacheFile);
+    // Purge may remove the file between the checks and the actual read.
+    $modifiedAt = @filemtime($cacheFile);
     if ($modifiedAt === false || time() - $modifiedAt > $ttlSeconds) {
       return null;
     }
 
-    $json = file_get_contents($cacheFile);
+    $json = @file_get_contents($cacheFile);
     if (!is_string($json) || trim($json) === '') {
       return null;
     }
@@ -310,6 +321,64 @@ if (!function_exists('voncms_public_cache_set')) {
       if ($ownsGate) {
         voncms_public_cache_release_gate($gateHandle);
       }
+    }
+  }
+}
+
+if (!function_exists('voncms_public_cache_remember_array')) {
+  /**
+   * Read a positive public projection or rebuild it under the existing purge gate.
+   * Keep large full-text records out of the bounded file cache.
+   * @param callable(): (array<string, mixed>|null) $load
+   * @param callable(array<string, mixed>): bool $validate
+   * @return array<string, mixed>|null
+   */
+  function voncms_public_cache_remember_array(
+    string $cacheKey,
+    callable $load,
+    callable $validate,
+  ): ?array {
+    $read = static function () use ($cacheKey, $validate): ?array {
+      $json = voncms_public_cache_get($cacheKey, 60);
+      $value = $json === null ? null : json_decode($json, true);
+      if (!is_array($value)) {
+        return null;
+      }
+      $projection = [];
+      foreach ($value as $name => $item) {
+        if (!is_string($name)) {
+          return null;
+        }
+        $projection[$name] = $item;
+      }
+      return $validate($projection) ? $projection : null;
+    };
+
+    $cached = $read();
+    if ($cached !== null) {
+      return $cached;
+    }
+
+    $gate = voncms_public_cache_acquire_gate();
+    if (!is_resource($gate)) {
+      return $load();
+    }
+
+    try {
+      $cached = $read();
+      if ($cached !== null) {
+        return $cached;
+      }
+      $value = $load();
+      if ($value !== null) {
+        $json = json_encode($value);
+        if (is_string($json) && strlen($json) <= 256 * 1024) {
+          voncms_public_cache_set($cacheKey, $json, $gate);
+        }
+      }
+      return $value;
+    } finally {
+      voncms_public_cache_release_gate($gate);
     }
   }
 }

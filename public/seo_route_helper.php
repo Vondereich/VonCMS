@@ -826,6 +826,7 @@ if (!function_exists('voncms_fetch_public_post')) {
    * @param string $currentTime
    * @param string $authorNameSql
    * @param string $authorDisplayNameSql
+   * @param bool $usePublicCache
    * @return array<string, mixed>|null
    */
   function voncms_fetch_public_post(
@@ -835,31 +836,82 @@ if (!function_exists('voncms_fetch_public_post')) {
     $currentTime,
     $authorNameSql,
     $authorDisplayNameSql,
+    $usePublicCache = false,
   ) {
     $lookupColumns = $isId ? ['p.id', 'p.slug'] : ['p.slug'];
-    $publishedAtSql = voncms_publication_column_sql($pdo, 'posts', 'p');
-    foreach ($lookupColumns as $lookupColumn) {
-      $sql =
-        'SELECT p.id, p.title, p.slug, p.content, p.excerpt, p.author, p.author_id, p.meta_description, p.keywords, p.image_url, p.category, p.created_at, p.updated_at, p.scheduled_at, ' .
-        $publishedAtSql .
-        ', ' .
-        $authorNameSql .
-        ' as author_name, u.username as author_username, ' .
-        $authorDisplayNameSql .
-        ' as author_display_name, u.avatar as author_avatar FROM posts p LEFT JOIN users u ON p.author_id = u.id WHERE ' .
-        $lookupColumn .
-        " = ? AND (p.status = 'published' OR p.status IS NULL) AND (p.scheduled_at IS NULL OR p.scheduled_at <= ?) LIMIT 1";
-      $stmt = $pdo->prepare($sql);
-      $stmt->bindValue(1, (string) $slugOrId, PDO::PARAM_STR);
-      $stmt->bindValue(2, $currentTime, PDO::PARAM_STR);
-      $stmt->execute();
-      $post = $stmt->fetch(PDO::FETCH_ASSOC);
-      if (is_array($post)) {
-        return $post;
+    $find = static function (string $projection, string $join = '') use (
+      $pdo,
+      $lookupColumns,
+      $slugOrId,
+      $currentTime,
+    ): ?array {
+      foreach ($lookupColumns as $lookupColumn) {
+        $sql =
+          'SELECT ' .
+          $projection .
+          ' FROM posts p' .
+          $join .
+          ' WHERE ' .
+          $lookupColumn .
+          " = ? AND (p.status = 'published' OR p.status IS NULL) AND (p.scheduled_at IS NULL OR p.scheduled_at <= ?) LIMIT 1";
+        $stmt = $pdo->prepare($sql);
+        $stmt->bindValue(1, (string) $slugOrId, PDO::PARAM_STR);
+        $stmt->bindValue(2, $currentTime, PDO::PARAM_STR);
+        $stmt->execute();
+        $post = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($post)) {
+          return $post;
+        }
       }
+      return null;
+    };
+    $load = static function () use ($pdo, $find, $authorNameSql, $authorDisplayNameSql): ?array {
+      $publishedAtSql = voncms_publication_column_sql($pdo, 'posts', 'p');
+      return $find(
+        'p.id, p.title, p.slug, p.content, p.excerpt, p.author, p.author_id, p.meta_description, p.keywords, p.image_url, p.category, p.created_at, p.updated_at, p.scheduled_at, ' .
+          $publishedAtSql .
+          ', ' .
+          $authorNameSql .
+          ' as author_name, u.username as author_username, ' .
+          $authorDisplayNameSql .
+          ' as author_display_name, u.avatar as author_avatar',
+        ' LEFT JOIN users u ON p.author_id = u.id',
+      );
+    };
+    if (!$usePublicCache) {
+      return $load();
     }
 
-    return null;
+    require_once __DIR__ . '/api/public_cache_helper.php';
+    return voncms_public_cache_remember_array(
+      voncms_public_cache_key('post-public-row-v1', [
+        'mode' => $isId ? 'id-or-slug' : 'slug',
+        'value' => (string) $slugOrId,
+      ]),
+      $load,
+      static function (array $cached) use ($find): bool {
+        if (!isset($cached['id'], $cached['slug']) || !array_key_exists('content', $cached)) {
+          return false;
+        }
+        // A failed filesystem purge cannot turn a draft, deleted or future post into a public hit.
+        // Resolve the same ID/slug precedence and compare lightweight identity and timestamps.
+        $current = $find(
+          'p.id, p.slug, p.updated_at, p.created_at, p.scheduled_at, p.author_id, p.category',
+        );
+        if ($current === null) {
+          return false;
+        }
+        foreach (
+          ['id', 'slug', 'updated_at', 'created_at', 'scheduled_at', 'author_id', 'category']
+          as $field
+        ) {
+          if ((string) ($cached[$field] ?? '') !== (string) ($current[$field] ?? '')) {
+            return false;
+          }
+        }
+        return true;
+      },
+    );
   }
 }
 

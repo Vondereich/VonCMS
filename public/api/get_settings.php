@@ -33,10 +33,7 @@ if (!file_exists($configFile)) {
 
 $hasSessionUser = isset($_SESSION['user']);
 $canUsePublicSettingsCache = !$hasSessionUser;
-$publicSettingsCacheKey = voncms_public_cache_key('settings-public', [
-  'scope' => 'guest',
-  'profileProjection' => 4,
-]);
+$publicSettingsCacheKey = voncms_public_settings_cache_key();
 $publicSettingsCacheGate = null;
 
 if ($canUsePublicSettingsCache) {
@@ -81,6 +78,7 @@ $stmt = null;
 try {
   $pdo = DataBoundary::database($pdo);
   if (!$isAdmin) {
+    voncms_apply_site_timezone($pdo);
     $settings = voncms_build_public_settings_projection($pdo);
     if ($isStaff) {
       $settings['aiAssistant'] = voncms_ai_staff_projection($pdo);
