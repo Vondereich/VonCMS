@@ -439,7 +439,8 @@ try {
               $permalinkStructureValue,
               'post',
             );
-            $normalizedRequestPath = '/' . ltrim($path, '/');
+            $normalizedRequestPath = voncms_encode_url_path('/' . ltrim($path, '/'));
+            $targetPath = voncms_encode_url_path($targetPath);
             if ($normalizedRequestPath !== $targetPath) {
               $queryString =
                 isset($_SERVER['QUERY_STRING']) && !empty($_SERVER['QUERY_STRING'])
@@ -568,18 +569,23 @@ try {
               $permalinkStructureValue,
               'post',
             );
-            $normalizedRequestPath = '/' . ltrim($path, '/');
+            $normalizedRequestPath = voncms_encode_url_path('/' . ltrim($path, '/'));
+            $encodedCanonicalPath = voncms_encode_url_path($canonicalPath);
 
             // Canonical Permalink Redirect: keep fallback slug matching, but always collapse to the official permalink.
-            if ($normalizedRequestPath !== $canonicalPath) {
-              voncms_send_redirect($domainUrl . $canonicalPath . $canonicalQueryString);
+            if ($normalizedRequestPath !== $encodedCanonicalPath) {
+              voncms_send_redirect($domainUrl . $encodedCanonicalPath . $canonicalQueryString);
             }
 
             $seoUrl = $domainUrl . $canonicalPath;
           } else {
             $canonicalPath = buildCanonicalContentPath($post, 'slug', 'page');
-            if ('/' . ltrim($path, '/') !== parse_url($canonicalPath, PHP_URL_PATH)) {
-              voncms_send_redirect($domainUrl . $canonicalPath);
+            $encodedCanonicalPath = voncms_encode_url_path($canonicalPath);
+            if (
+              voncms_encode_url_path('/' . ltrim($path, '/')) !==
+              parse_url($encodedCanonicalPath, PHP_URL_PATH)
+            ) {
+              voncms_send_redirect($domainUrl . $encodedCanonicalPath);
             }
             $seoUrl = $domainUrl . $canonicalPath;
           }

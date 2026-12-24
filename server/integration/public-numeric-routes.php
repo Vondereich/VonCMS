@@ -899,6 +899,57 @@ foreach (
     $checks++;
   }
 }
+// Browsers send a percent-encoded path, while the stored category keeps its own letters.
+foreach (
+  [['/', 'https://example.test'], ['/news/cms/', 'https://example.test/news/cms']]
+  as [$basePath, $domainUrl]
+) {
+  foreach (
+    [
+      ['Ärt', '%C3%A4rt'],
+      ['中文 新闻', '%E4%B8%AD%E6%96%87-%E6%96%B0%E9%97%BB'],
+      ['Café & Bar', 'caf%C3%A9-bar'],
+    ]
+    as [$category, $encodedSlug]
+  ) {
+    $setCategory->execute([$category, 56]);
+    $canonical = '/' . voncms_category_slug($category) . '/ordinary';
+    foreach ([$encodedSlug, strtolower($encodedSlug), rawurldecode($encodedSlug)] as $segment) {
+      $result = $runRoute(
+        $basePath . $segment . '/ordinary',
+        $basePath,
+        $domainUrl,
+        'category',
+        true,
+      );
+      if (
+        ($result['status'] ?? 0) !== 200 ||
+        ($result['id'] ?? null) !== 56 ||
+        ($result['url'] ?? '') !== $domainUrl . $canonical ||
+        ($result['description'] ?? '') !== 'Manual description'
+      ) {
+        throw new RuntimeException(
+          'Non-ASCII category canonical drifted: ' . json_encode([$segment, $result]),
+        );
+      }
+      $checks++;
+    }
+    foreach (['post/ordinary', 'ordinary', 'technology/ordinary'] as $alias) {
+      $result = $runRoute($basePath . $alias . '?utm_source=qa', $basePath, $domainUrl, 'category');
+      $location = (string) ($result['location'] ?? '');
+      if (
+        ($result['status'] ?? 0) !== 301 ||
+        $location !== $domainUrl . '/' . $encodedSlug . '/ordinary?utm_source=qa' ||
+        !voncms_is_safe_public_redirect_target($location)
+      ) {
+        throw new RuntimeException(
+          'Non-ASCII category redirect drifted: ' . json_encode([$alias, $result]),
+        );
+      }
+      $checks++;
+    }
+  }
+}
 foreach ($originalCategories as $id => $category) {
   $setCategory->execute([$category, $id]);
 }
