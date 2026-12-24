@@ -10694,7 +10694,8 @@ assertIncludes(
 if (
   indexContent.includes('buildCanonicalContentPath') &&
   indexContent.includes('Canonical Permalink Redirect') &&
-  indexContent.includes('$normalizedRequestPath !== $canonicalPath')
+  indexContent.includes('$encodedCanonicalPath = voncms_encode_url_path($canonicalPath);') &&
+  indexContent.includes('$normalizedRequestPath !== $encodedCanonicalPath')
 ) {
   pass(
     'SEO Canonical: fallback slug routing now collapses legacy alternate paths to the official permalink.'
@@ -13999,7 +14000,7 @@ if (
   publicSiteContent.includes('<PublicRouteLoader />') &&
   publicThemeImageLayouts.every(
     (content) =>
-      content.includes("import ThemeImage from '../shared/ThemeImage';") &&
+      /import ThemeImage from '(?:\.\.\/){1,2}shared\/ThemeImage';/.test(content) &&
       content.includes('<ThemeImage') &&
       content.includes('isAuthLoading') &&
       content.includes('isAuthLoading ? (') &&
@@ -17297,7 +17298,7 @@ const themeLogoIssues = themeNavigationFiles.flatMap((file) => {
   const content = read(file);
   const missing = [];
 
-  if (!content.includes("from '../shared/components/ThemeLogo'")) {
+  if (!/from '(?:\.\.\/){1,2}shared\/components\/ThemeLogo'/.test(content)) {
     missing.push('shared ThemeLogo import');
   }
 
