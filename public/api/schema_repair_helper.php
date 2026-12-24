@@ -254,15 +254,16 @@ function voncms_schema_index_map(PDO $pdo, string $table): array
       : null;
   }
 
-  foreach ($indexes as &$index) {
+  $ordered = [];
+  foreach ($indexes as $name => $index) {
     ksort($index['columns']);
     ksort($index['sub_parts']);
     $index['columns'] = array_values($index['columns']);
     $index['sub_parts'] = array_values($index['sub_parts']);
+    $ordered[$name] = $index;
   }
-  unset($index);
 
-  return $indexes;
+  return $ordered;
 }
 
 /** @return list<array{name: string, columns: list<string>, referenced_table: string, referenced_columns: list<string>, delete_rule: string, column: string, referenced_column: string}> */
