@@ -154,6 +154,23 @@ export const SinglePostLead: React.FC<
   );
 };
 
+export const SinglePostBody: React.FC<Pick<SinglePostViewProps, 'presentation' | 'settings'>> = ({
+  presentation,
+  settings,
+}) => (
+  <ContentRenderer
+    articleMedia
+    mediaPerformance={settings.media?.performance}
+    html={sanitizeHtml(presentation.bodyHtml)}
+    className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-headings:font-bold prose-headings:text-neutral-900 dark:prose-headings:text-white prose-p:text-neutral-600 dark:prose-p:text-neutral-200 prose-p:leading-loose prose-p:font-light prose-img:rounded-2xl prose-img:shadow-lg"
+    style={
+      {
+        '--tw-prose-links': 'var(--color-primary)',
+      } as React.CSSProperties & { '--tw-prose-links': string }
+    }
+  />
+);
+
 const SinglePostView: React.FC<
   Omit<SinglePostViewProps, 'onBack' | 'allUsers' | 'onCategoryClick'>
 > = ({
@@ -193,7 +210,7 @@ const SinglePostView: React.FC<
   });
 
   return (
-    <article aria-labelledby="default-post-title" className="animate-fade-in">
+    <article aria-labelledby="default-post-title">
       {/* Share buttons (top) — rendered if admin selected top placement */}
       {settings.sharePlacement === 'top' && (
         <div className="mb-8">
@@ -207,17 +224,7 @@ const SinglePostView: React.FC<
       {/* AI Summary Plugin */}
       {aiSummaryPos === 'top' && aiSummary}
 
-      <ContentRenderer
-        articleMedia
-        mediaPerformance={settings.media?.performance}
-        html={sanitizeHtml(presentation.bodyHtml)}
-        className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-headings:font-bold prose-headings:text-neutral-900 dark:prose-headings:text-white prose-p:text-neutral-600 dark:prose-p:text-neutral-200 prose-p:leading-loose prose-p:font-light prose-img:rounded-2xl prose-img:shadow-lg"
-        style={
-          {
-            '--tw-prose-links': 'var(--color-primary)',
-          } as React.CSSProperties & { '--tw-prose-links': string }
-        }
-      />
+      <SinglePostBody presentation={presentation} settings={settings} />
       {aiSummaryPos === 'bottom' && aiSummary}
 
       {/* Share buttons (bottom) — rendered if placement is not 'none' */}

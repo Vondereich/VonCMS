@@ -4,6 +4,9 @@ import { API } from '../../../../../config/site.config';
 import { vonFetch } from '../../../../../utils/api';
 import SafeImage from '../../../../../components/SafeImage';
 import AdBlock from '../../../../../themes/shared/components/AdBlock';
+import ThemeSkeleton, {
+  skeletonPosts,
+} from '../../../../../themes/shared/components/ThemeSkeleton';
 import { decodeEntities } from '../../../../../utils/textUtils';
 import {
   formatDate,
@@ -108,6 +111,7 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
   themeColors,
 }) => {
   const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
+  const [isLoading, setIsLoading] = useState(widget.type === 'trending');
 
   useEffect(() => {
     if (widget.type !== 'trending' || widget.isVisible === false) {
@@ -116,6 +120,7 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
     }
 
     let cancelled = false;
+    setIsLoading(true);
     const params = new URLSearchParams();
     params.set('public', '1');
     params.set('includeTotal', 'false');
@@ -130,6 +135,9 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
       })
       .catch(() => {
         if (!cancelled) setFetchedPosts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
       });
 
     return () => {
@@ -155,7 +163,11 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
       // Get configurable number of published posts as "Trending" (default 5)
       const limit = widget.itemCount || 5;
       const sidebarPosts = fetchedPosts.length > 0 ? fetchedPosts : posts;
-      const trendingPosts = sidebarPosts.filter((p) => p.status === 'published').slice(0, limit);
+      const readyPosts = sidebarPosts.filter((p) => p.status === 'published').slice(0, limit);
+      const isWaiting = isLoading && readyPosts.length === 0;
+      const trendingPosts = isWaiting
+        ? skeletonPosts(Math.max(1, Math.min(20, limit)))
+        : readyPosts;
 
       if (trendingPosts.length === 0) return null;
 
@@ -172,64 +184,66 @@ export const VpSidebarWidget: React.FC<SidebarProps> = ({
               <div className="h-full bg-red-500 w-0 group-hover/title:w-full transition-all duration-700"></div>
             </div>
           </h4>
-          <ul className="space-y-6">
-            {trendingPosts.map((post, index) => {
-              const isCurrentPost =
-                currentPostId !== undefined && String(post.id) === String(currentPostId);
+          <ThemeSkeleton active={isWaiting}>
+            <ul className="space-y-6">
+              {trendingPosts.map((post, index) => {
+                const isCurrentPost =
+                  currentPostId !== undefined && String(post.id) === String(currentPostId);
 
-              return (
-                <li key={post.id} className="group cursor-pointer relative">
-                  <a
-                    href={getPermalink(post, settings, true)}
-                    onClick={(event) => {
-                      if (!onPostClick) return;
-                      handleCrawlableLinkClick(event, () => onPostClick(post.id));
-                    }}
-                    aria-current={isCurrentPost ? 'page' : undefined}
-                    className={`flex gap-4 items-start rounded-md px-3 py-2 -mx-3 transition-colors ${
-                      isCurrentPost ? '' : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <span
-                      className={`text-4xl font-black transition-all duration-500 select-none leading-none ${
-                        isCurrentPost
-                          ? 'text-(--color-primary)'
-                          : 'text-slate-300 dark:text-slate-800/50 group-hover:text-(--color-primary)'
+                return (
+                  <li key={post.id} className="group cursor-pointer relative">
+                    <a
+                      href={getPermalink(post, settings, true)}
+                      onClick={(event) => {
+                        if (!onPostClick) return;
+                        handleCrawlableLinkClick(event, () => onPostClick(post.id));
+                      }}
+                      aria-current={isCurrentPost ? 'page' : undefined}
+                      className={`flex gap-4 items-start rounded-md px-3 py-2 -mx-3 transition-colors ${
+                        isCurrentPost ? '' : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
                       }`}
                     >
-                      {index + 1}
-                    </span>
-                    <div className="flex-1 min-w-0 pt-1">
-                      {(() => {
-                        const sourceDate = getPostPublishTimestamp(post);
-                        const freshnessLabel = formatSidebarFreshness(sourceDate, settings);
-
-                        return freshnessLabel ? (
-                          <span className="text-[10px] uppercase font-bold tracking-wide text-slate-600 dark:text-slate-400 mb-1 block">
-                            {freshnessLabel}
-                          </span>
-                        ) : null;
-                      })()}
-                      <p
-                        className={`text-sm font-bold transition-colors leading-relaxed line-clamp-2 wrap-anywhere ${
+                      <span
+                        className={`text-4xl font-black transition-all duration-500 select-none leading-none ${
                           isCurrentPost
                             ? 'text-(--color-primary)'
-                            : 'text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white'
+                            : 'text-slate-300 dark:text-slate-800/50 group-hover:text-(--color-primary)'
                         }`}
                       >
-                        {decodeEntities(post.title)}
-                      </p>
-                      <div
-                        className={`mt-2 h-0.5 bg-(--color-primary) transition-all duration-500 opacity-50 ${
-                          isCurrentPost ? 'w-full' : 'w-0 group-hover:w-full'
-                        }`}
-                      ></div>
-                    </div>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+                        {index + 1}
+                      </span>
+                      <div className="flex-1 min-w-0 pt-1">
+                        {(() => {
+                          const sourceDate = getPostPublishTimestamp(post);
+                          const freshnessLabel = formatSidebarFreshness(sourceDate, settings);
+
+                          return freshnessLabel ? (
+                            <span className="text-[10px] uppercase font-bold tracking-wide text-slate-600 dark:text-slate-400 mb-1 block">
+                              {freshnessLabel}
+                            </span>
+                          ) : null;
+                        })()}
+                        <p
+                          className={`text-sm font-bold transition-colors leading-relaxed line-clamp-2 wrap-anywhere ${
+                            isCurrentPost
+                              ? 'text-(--color-primary)'
+                              : 'text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white'
+                          }`}
+                        >
+                          {decodeEntities(post.title)}
+                        </p>
+                        <div
+                          className={`mt-2 h-0.5 bg-(--color-primary) transition-all duration-500 opacity-50 ${
+                            isCurrentPost ? 'w-full' : 'w-0 group-hover:w-full'
+                          }`}
+                        ></div>
+                      </div>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </ThemeSkeleton>
         </div>
       );
     }

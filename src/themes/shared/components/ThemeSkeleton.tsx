@@ -5,7 +5,8 @@ import { SkeletonContext } from '../../../components/skeletonContext';
 type ThemeSkeletonProps = React.PropsWithChildren<{
   /** Pass the loading state. When false the children render untouched, without a wrapper. */
   active: boolean;
-  variant?: 'list' | 'article';
+  /** Use `article-body` for text drawn apart from its header; only the header is announced. */
+  variant?: 'list' | 'article' | 'article-body';
   label?: string;
   className?: string;
 }>;
@@ -23,13 +24,15 @@ const ThemeSkeleton: React.FC<ThemeSkeletonProps> = ({
   children,
 }) => {
   if (!active) return <>{children}</>;
+  const status =
+    variant === 'article-body'
+      ? {}
+      : { role: 'status', 'aria-label': label, 'aria-busy': true as const };
   return (
     <div
       className={`voncms-skeleton ${className}`.trim()}
       data-voncms-skeleton={variant}
-      role="status"
-      aria-label={label}
-      aria-busy="true"
+      {...status}
     >
       {/* Placeholder links and buttons must not be reachable. */}
       <div aria-hidden="true" inert>

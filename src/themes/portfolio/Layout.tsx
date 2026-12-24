@@ -18,7 +18,7 @@ import { HeroFullscreen, HeroSplit, HeroMinimal } from './components/PortfolioHe
 import ProjectsSection from './components/ProjectsSection';
 import PortfolioFooter from './components/PortfolioFooter';
 import PortfolioNav from './components/PortfolioNav';
-import SingleProject, { ProjectLead } from './components/SingleProject';
+import SingleProject, { ProjectBody, ProjectLead } from './components/SingleProject';
 import SinglePage from './components/SinglePage';
 import PortfolioProfile from './components/PortfolioProfile';
 
@@ -152,6 +152,13 @@ const PortfolioLayout = ({
                 settings={siteSettings}
                 onBack={onBackToHome}
               />
+              <div className="max-w-4xl mx-auto px-6 py-16">
+                <ProjectBody
+                  project={getArticleLeadPost(selectedPost, pendingPost)}
+                  colors={colors}
+                  settings={siteSettings}
+                />
+              </div>
             </ThemeSkeleton>
           );
         }

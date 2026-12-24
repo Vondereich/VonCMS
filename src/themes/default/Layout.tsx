@@ -52,7 +52,7 @@ import {
 import UserAvatar from './components/UserAvatar';
 import TrendingTicker from './components/TrendingTicker';
 import HomeView from './components/HomeView';
-import SinglePostView, { SinglePostLead } from './components/SinglePostView';
+import SinglePostView, { SinglePostBody, SinglePostLead } from './components/SinglePostView';
 
 const DefaultLayout: React.FC<
   ThemeLayoutProps & {
@@ -718,7 +718,9 @@ const DefaultLayout: React.FC<
                       isDarkMode={isDarkMode}
                     />
                   ) : (
-                    <div className="min-h-dvh" aria-hidden="true" />
+                    <ThemeSkeleton active variant="article-body" className="min-h-dvh">
+                      <SinglePostBody presentation={articlePresentation} settings={settings} />
+                    </ThemeSkeleton>
                   )}
                 </div>
                 {hasSinglePostSidebar && (

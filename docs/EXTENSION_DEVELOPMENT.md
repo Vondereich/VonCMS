@@ -492,10 +492,13 @@ const presentation = useArticlePresentation(leadPost.image, leadPost.content);
 <ThemeSkeleton active={isPostRoutePending} variant="article" className="min-h-dvh">
   <h1>{decodeEntities(leadPost.title)}</h1>
   <ArticleHero post={leadPost} presentation={presentation} />
+  <ContentRenderer articleMedia className="prose" html={sanitizeHtml(presentation.bodyHtml)} />
 </ThemeSkeleton>;
 ```
 
 - `pendingPost` is the card data of the article being opened, when a list already loaded it. It gives the header its real line count and shows no image frame for an article without a featured image. `getArticleLeadPost` falls back to a placeholder.
+- Inside `ThemeSkeleton`, `ContentRenderer` draws ordinary paragraphs as grey lines, in the theme's own text width and size. When the text sits in another column than the header, give it its own `<ThemeSkeleton active variant="article-body">`; the header already announces the loading status.
+- `VpSidebarWidget` keeps its card and draws grey rows while its story list loads. Themes add nothing for this.
 - Render only presentational markup inside. Keep VonSEO, comments, AI Summary, Related Posts, ads, sidebar widgets and Load More outside, or render them only when `selectedPost` or real posts exist.
 - Put text in its own element. In `<a><span>#</span> Title</a>` the title has no element, so it gets no grey line; use `<a><span>#</span> <span>Title</span></a>`.
 - The skeleton appears after 300 ms, is hidden from keyboard and screen readers, announces one loading status and respects reduced motion. Themes add nothing for this.

@@ -40,6 +40,24 @@ type SingleProjectProps = Pick<
   onBack: () => void;
 };
 
+// ===== PROJECT TEXT =====
+export const ProjectBody = ({
+  project,
+  colors,
+  settings,
+}: Pick<SingleProjectProps, 'project' | 'colors' | 'settings'>) => {
+  const articlePresentation = useArticlePresentation(project.image, project.content);
+  return (
+    <ContentRenderer
+      className="prose prose-lg dark:prose-invert max-w-none"
+      style={{ color: colors.text }}
+      articleMedia
+      mediaPerformance={settings.media?.performance}
+      html={articlePresentation.bodyHtml}
+    />
+  );
+};
+
 // ===== PROJECT HEADER =====
 export const ProjectLead = ({
   project,
@@ -130,7 +148,6 @@ const SingleProject = ({
   onPostClick, // Added
 }: SingleProjectProps) => {
   // Plugin Hooks (v1.9.9)
-  const articlePresentation = useArticlePresentation(project.image, project.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     project.content || ''
@@ -171,13 +188,7 @@ const SingleProject = ({
           </div>
         )}
 
-        <ContentRenderer
-          className="prose prose-lg dark:prose-invert max-w-none"
-          style={{ color: colors.text }}
-          articleMedia
-          mediaPerformance={settings.media?.performance}
-          html={articlePresentation.bodyHtml}
-        />
+        <ProjectBody project={project} colors={colors} settings={settings} />
         {aiSummaryPos === 'bottom' && aiSummary}
 
         {/* Tags */}

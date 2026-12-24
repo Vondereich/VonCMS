@@ -120,6 +120,15 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
   // Plugin Hooks
   const leadPost = getArticleLeadPost(selectedPost, pendingPost);
   const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
+  const articleBody = (
+    <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
+      <ContentRenderer
+        articleMedia
+        mediaPerformance={settings.media?.performance}
+        html={articlePresentation.bodyHtml}
+      />
+    </div>
+  );
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -682,7 +691,10 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                         frameClassName="rounded-2xl shadow-lg"
                       />
 
-                      {selectedPost && (
+                      {isPostRoutePending && (
+                        <div className="max-w-214 mx-auto min-w-0">{articleBody}</div>
+                      )}
+                      {!isPostRoutePending && selectedPost && (
                         <div className="max-w-214 mx-auto min-w-0">
                           {/* AI Summary Plugin */}
                           {aiSummaryPos === 'top' && aiSummary}
@@ -696,13 +708,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                             </div>
                           )}
 
-                          <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
-                            <ContentRenderer
-                              articleMedia
-                              mediaPerformance={settings.media?.performance}
-                              html={articlePresentation.bodyHtml}
-                            />
-                          </div>
+                          {articleBody}
 
                           {aiSummaryPos === 'bottom' && aiSummary}
 

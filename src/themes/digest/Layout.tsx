@@ -478,6 +478,15 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   // Plugin Hooks (v1.9.9) - Must be at top level
   const leadPost = getArticleLeadPost(selectedPost, pendingPost);
   const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
+  const articleBody = (
+    <ContentRenderer
+      articleMedia
+      mediaPerformance={settings.media?.performance}
+      html={sanitizeHtml(articlePresentation.bodyHtml)}
+      className="prose prose-lg max-w-none dark:prose-invert digest-content"
+      style={{ color: colors.text }}
+    />
+  );
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -658,13 +667,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                     {aiSummaryPos === 'top' && aiSummary}
 
                     {/* Content */}
-                    <ContentRenderer
-                      articleMedia
-                      mediaPerformance={settings.media?.performance}
-                      html={sanitizeHtml(articlePresentation.bodyHtml)}
-                      className="prose prose-lg max-w-none dark:prose-invert digest-content"
-                      style={{ color: colors.text }}
-                    />
+                    {articleBody}
                     {aiSummaryPos === 'bottom' && aiSummary}
 
                     {/* Related Posts Plugin */}
@@ -731,7 +734,9 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="min-h-dvh" aria-hidden="true" />
+                <ThemeSkeleton active variant="article-body" className="min-h-dvh">
+                  {articleBody}
+                </ThemeSkeleton>
               )}
             </div>
 

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import ContactFormRenderer from './ContactFormRenderer';
 import { applyLazyLoad, sanitizeHtml } from '../utils/security';
 import { useSettings } from '../hooks/useSettings';
+import { useIsSkeleton } from './skeletonContext';
 import type { MediaConfig } from '../types';
 
 interface ContentRendererProps {
@@ -12,14 +13,23 @@ interface ContentRendererProps {
   mediaPerformance?: MediaConfig['performance'];
 }
 
+// Inside ThemeSkeleton the text is not known yet, so ordinary paragraphs hold its place.
+const SKELETON_HTML = [5, 3, 4, 6, 3, 5]
+  .map(
+    (sentences) =>
+      `<p>${'Loading the text of this article for the reader, one ordinary sentence at a time. '.repeat(sentences).trim()}</p>`
+  )
+  .join('');
+
 const ContentRenderer: React.FC<ContentRendererProps> = ({
-  html,
+  html: contentHtml,
   className,
   style,
   articleMedia,
   mediaPerformance,
 }) => {
   const { settings } = useSettings();
+  const html = useIsSkeleton() ? SKELETON_HTML : contentHtml;
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Apply lazy loading based on media settings

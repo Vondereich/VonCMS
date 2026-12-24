@@ -14127,8 +14127,14 @@ if (
   !/\.sk-|skeleton-loader/.test(skeletonCssContent) &&
   themeSkeletonContent.includes('if (!active) return <>{children}</>;') &&
   themeSkeletonContent.includes('aria-hidden="true" inert') &&
-  themeSkeletonContent.includes('role="status"') &&
+  themeSkeletonContent.includes("role: 'status', 'aria-label': label, 'aria-busy': true") &&
   themeSkeletonContent.includes('<SkeletonContext value={true}>') &&
+  read('src/components/ContentRenderer.tsx').includes(
+    'useIsSkeleton() ? SKELETON_HTML : contentHtml'
+  ) &&
+  read('src/plugins/von-core/features/public/components/Sidebar.tsx').includes(
+    '<ThemeSkeleton active={isWaiting}>'
+  ) &&
   themeSkeletonCss.includes('voncms-skeleton-reveal 160ms 300ms ease-out backwards') &&
   themeSkeletonCss.includes('.dark .voncms-skeleton-sweep::after') &&
   themeSkeletonCss.includes('.voncms-content img.voncms-image-loading')
@@ -14138,7 +14144,7 @@ if (
   );
 } else {
   fail(
-    'Theme Skeleton Contract: a generic card skeleton is back, or the shared theme skeleton lost its delay, dark palette or accessibility guards.'
+    'Theme Skeleton Contract: a generic card skeleton is back, the article text or story widget loads blank, or the shared theme skeleton lost its delay, dark palette or accessibility guards.'
   );
 }
 

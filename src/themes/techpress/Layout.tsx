@@ -1075,6 +1075,24 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   // Note: We use selectedPost.content if available, but hooks need consistent calls
   const leadPost = getArticleLeadPost(selectedPost, pendingPost);
   const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
+  const articleBody = (
+    <ContentRenderer
+      articleMedia
+      mediaPerformance={settings.media?.performance}
+      html={sanitizeHtml(articlePresentation.bodyHtml)}
+      className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-img:rounded-xl [&_img]:w-full [&_img]:h-auto [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl prose-p:leading-relaxed dark:prose-p:text-neutral-200 dark:prose-headings:text-white dark:prose-strong:text-white dark:prose-li:text-neutral-200"
+      style={
+        {
+          color: colors.text,
+          '--tw-prose-headings': colors.text,
+          '--tw-prose-body': colors.text,
+        } as React.CSSProperties & {
+          '--tw-prose-headings': string;
+          '--tw-prose-body': string;
+        }
+      }
+    />
+  );
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -1281,22 +1299,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                       </div>
                     )}
 
-                    <ContentRenderer
-                      articleMedia
-                      mediaPerformance={settings.media?.performance}
-                      html={sanitizeHtml(articlePresentation.bodyHtml)}
-                      className="prose prose-lg md:prose-xl dark:prose-invert max-w-none prose-img:rounded-xl [&_img]:w-full [&_img]:h-auto [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl prose-p:leading-relaxed dark:prose-p:text-neutral-200 dark:prose-headings:text-white dark:prose-strong:text-white dark:prose-li:text-neutral-200"
-                      style={
-                        {
-                          color: colors.text,
-                          '--tw-prose-headings': colors.text,
-                          '--tw-prose-body': colors.text,
-                        } as React.CSSProperties & {
-                          '--tw-prose-headings': string;
-                          '--tw-prose-body': string;
-                        }
-                      }
-                    />
+                    {articleBody}
                     {aiSummaryPos === 'bottom' && aiSummary}
 
                     {/* Related Posts Plugin */}
@@ -1372,7 +1375,9 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="min-h-dvh" aria-hidden="true" />
+                <ThemeSkeleton active variant="article-body" className="min-h-dvh">
+                  {articleBody}
+                </ThemeSkeleton>
               )}
             </div>
 

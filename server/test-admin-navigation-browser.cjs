@@ -48,7 +48,9 @@ const useNativeTracking = process.argv.includes('--native-tracking');
 const usePrismBoot = process.argv.includes('--prism-boot');
 const legacyPrismBoot = usePrismBoot && process.argv.includes('--legacy-prism-boot');
 const useDiscoveryStress = process.argv.includes('--discovery-stress');
-const useWideArticle = process.argv.includes('--wide-article');
+// Slow connections: articles and the sidebar story list, in the --wide-article fixture.
+const useSlowLoading = process.argv.includes('--slow-loading');
+const useWideArticle = process.argv.includes('--wide-article') || useSlowLoading;
 const usePublicRouteLoading = process.argv.includes('--public-route-loading') || useWideArticle;
 const useReloadScroll = process.argv.includes('--reload-scroll');
 const legacyTickerOrder = usePublicRouteLoading && process.argv.includes('--legacy-ticker-order');
@@ -85,7 +87,7 @@ if (!fs.existsSync(chromePath)) {
   process.exit(2);
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// Hero responses kept back by the slow-connection checks in --wide-article.
+// Hero responses kept back by the checks in --slow-loading.
 let heldArticleImages = null;
 
 async function main() {
@@ -1140,7 +1142,7 @@ async function main() {
           {id:'qa-ad',type:'custom',title:'Advertisement',isVisible:true,content:'<style>body{min-height:40px}</style><div>QA advertisement</div>'}
         ];
       }
-      window.__discovery={calls:[],pending:[],hold:false,holdRoute:false,outcome:'ok'};
+      window.__discovery={calls:[],pending:[],hold:params.get('hold')==='1',holdRoute:false,outcome:'ok'};
       const qa=window.__discovery;
       window.fetch=async(input,options={})=>{
         const url=new URL(input,location.href),method=options.method||'GET';
@@ -4604,12 +4606,16 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           );
         }
       };
-      for (const theme of themes) {
-        await verifyPersistentWidgets(theme, '', 1440);
-        await verifyPersistentWidgets(theme, '/zangetsu', 390);
+      if (!useSlowLoading) {
+        for (const theme of themes) {
+          await verifyPersistentWidgets(theme, '', 1440);
+          await verifyPersistentWidgets(theme, '/zangetsu', 390);
+        }
+        console.log(
+          'PASS Sidebar and footer persistence across two article hops in all six themes.'
+        );
       }
-      console.log('PASS Sidebar and footer persistence across two article hops in all six themes.');
-      if (useWideArticle) {
+      if (useSlowLoading) {
         // Home to an article on a slow connection: first the route, then the hero image.
         const verifySlowArticle = async (theme, width, dark) => {
           const label = theme + ' ' + width + 'px slow article';
@@ -4637,17 +4643,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             const readLayout = (pending) => `(() => {
               const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,top:r.top+scrollY,width:r.width,height:r.height}};
               const hero=document.querySelector('[data-voncms-article-hero]');
+              const body=document.querySelector('[data-voncms-article-body]');
+              const visible=node=>{let value=1;for(;node;node=node.parentElement)value*=Number(getComputedStyle(node).opacity);return value};
               return ${
                 pending
                   ? '{hero:box(document.querySelector("[data-voncms-skeleton-hero]")),title:box(document.querySelector("[data-voncms-skeleton=article] h1"))'
                   : '{hero:box(hero?.closest("figure").querySelector(".voncms-theme-image-placeholder")),title:box([...document.querySelectorAll("h1")].find(node=>node.textContent.includes("QA story")))'
-              },sidebar:box(document.querySelector('[data-voncms-sidebar]')),spinners:document.querySelectorAll('.voncms-loader-spinner').length};
+              },body:box(body?.querySelector('p')),bodyLines:body?.querySelectorAll('p').length??0,bodyOpacity:body?visible(body):0,sidebar:box(document.querySelector('[data-voncms-sidebar]')),spinners:document.querySelectorAll('.voncms-loader-spinner').length};
             })()`;
             const shown =
               'getComputedStyle(document.querySelector("[data-voncms-skeleton=article]")).opacity';
             assert.equal(await evaluate(shown), '0', label + ': a fast article draws no skeleton');
-            await pause(600);
-            assert.equal(await evaluate(shown), '1', label + ': a slow article draws its skeleton');
+            // The first paint of a theme can take longer than the skeleton delay.
+            await wait(shown + "==='1'");
             await screenshot(`article-${theme}-${width}`);
             const near = (left, right, sides = ['left', 'top', 'width', 'height']) =>
               sides.every((side) => Math.abs(left[side] - right[side]) <= 2);
@@ -4670,6 +4678,13 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   JSON.stringify([pending[part], ready[part]])
               );
             }
+            assert.ok(
+              pending.bodyLines >= 4 && samePlace(pending.body, ready.body),
+              label +
+                ': the text arrives where its grey lines were: ' +
+                JSON.stringify([pending.bodyLines, pending.body, ready.body])
+            );
+            assert.equal(ready.bodyOpacity, 1, label + ': the text does not blink on arrival');
             if (hasSidebar && width >= 1024) {
               assert.ok(
                 samePlace(pending.sidebar, ready.sidebar),
@@ -4786,6 +4801,83 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             held.forEach((finish) => finish());
           }
         };
+        // A visitor who opens an article directly has no stories yet, so the widget must wait.
+        const verifySlowWidget = async (theme, width, dark, outcome) => {
+          const label = theme + ' ' + width + 'px slow widget, ' + outcome;
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}/qa-article?theme=theme-${theme}&start=cold&persistent-widgets=1&hold=1&dark=${dark ? 1 : 0}`,
+          });
+          await wait(
+            'window.__discovery?.pending.length>0 && !!document.querySelector("[data-voncms-sidebar]")'
+          );
+          await pause(600);
+          const readWidget = `(() => {
+            const sidebar=document.querySelector('[data-voncms-sidebar]'),titles=[...sidebar.querySelectorAll('h4')];
+            const title=titles.find(node=>node.textContent.includes('Trending')),next=titles.find(node=>node.textContent.trim()==='Categories');
+            const card=title?.parentElement,list=card?.querySelector('ul');
+            return {title:!!title,rows:card?.querySelectorAll('li').length??0,busy:!!card?.querySelector('[data-voncms-skeleton]'),
+              shown:list?getComputedStyle(list.closest('[data-voncms-skeleton]')||list).opacity:'0',
+              links:card?[...card.querySelectorAll('a')].filter(node=>!node.closest('[inert]')).length:0,
+              next:next.getBoundingClientRect().top+scrollY};
+          })()`;
+          const waiting = await evaluate(readWidget);
+          assert.deepEqual(
+            { ...waiting, next: 0 },
+            { title: true, rows: 3, busy: true, shown: '1', links: 0, next: 0 },
+            label + ': the widget keeps its card, title and rows while its stories load'
+          );
+          await evaluate(
+            'document.querySelector("[data-voncms-sidebar] [data-voncms-skeleton]").scrollIntoView({block:"center",behavior:"instant"})'
+          );
+          await screenshot(`widget-${theme}-${width}`);
+          await evaluate(
+            `window.__discovery.outcome='${outcome}';window.__discovery.hold=false;window.__discovery.pending.splice(0).forEach(resolve=>resolve())`
+          );
+          await wait('!document.querySelector("[data-voncms-sidebar] [data-voncms-skeleton]")');
+          const loaded = await evaluate(readWidget);
+          if (outcome === 'ok') {
+            assert.ok(
+              loaded.title && loaded.rows === 3 && loaded.links === 3,
+              label + ': real stories replace the grey rows: ' + JSON.stringify(loaded)
+            );
+            // A story title takes one or two lines, which is not known before it loads.
+            assert.ok(
+              Math.abs(loaded.next - waiting.next) <= 3 * 24,
+              label + ': the next widget keeps its place: ' + JSON.stringify([waiting, loaded])
+            );
+          } else {
+            assert.equal(
+              loaded.title,
+              false,
+              label + ': a widget without stories is not left empty'
+            );
+          }
+        };
+        const widgetFailures = [];
+        for (const theme of ['default', 'techpress', 'digest']) {
+          for (const [width, dark, outcome] of [
+            [1440, false, 'ok'],
+            [390, true, 'ok'],
+            [1440, false, 'error'],
+            [1440, false, 'empty'],
+          ]) {
+            try {
+              await verifySlowWidget(theme, width, dark, outcome);
+            } catch (error) {
+              widgetFailures.push(error.message.split('\n')[0]);
+            }
+          }
+        }
+        assert.deepEqual(widgetFailures, [], 'Slow sidebar widget in every theme with a sidebar');
+        console.log(
+          'PASS Slow sidebar widget: the story list keeps its card and rows while loading, in all three sidebar themes.'
+        );
         const slowFailures = [];
         for (const theme of themes) {
           for (const [width, dark] of [
@@ -4801,8 +4893,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         }
         assert.deepEqual(slowFailures, [], 'Slow article loading in every theme');
         console.log(
-          'PASS Slow article loading: title, hero, sidebar and article images arrive exactly where their skeleton was, without a spinner, in all six themes.'
+          'PASS Slow article loading: title, hero, text, sidebar and article images arrive exactly where their skeleton was, without a spinner, in all six themes.'
         );
+        assert.deepEqual(errors, []);
+        return;
+      }
+      if (useWideArticle) {
         for (const theme of themes) {
           await send('Emulation.setDeviceMetricsOverride', {
             width: 1440,

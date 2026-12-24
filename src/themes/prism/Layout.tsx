@@ -257,6 +257,14 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   // Plugin Hooks (v1.9.9)
   const leadPost = getArticleLeadPost(selectedPost, pendingPost);
   const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
+  const articleBody = (
+    <ContentRenderer
+      articleMedia
+      mediaPerformance={settings.media?.performance}
+      html={sanitizeHtml(articlePresentation.bodyHtml)}
+      className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
+    />
+  );
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -974,7 +982,10 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                       <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] via-transparent to-transparent opacity-50 pointer-events-none" />
                     </ArticleHero>
 
-                    {selectedPost && (
+                    {isPostRoutePending && (
+                      <div className="max-w-200 mx-auto min-w-0">{articleBody}</div>
+                    )}
+                    {!isPostRoutePending && selectedPost && (
                       <div className="max-w-200 mx-auto min-w-0">
                         {/* AI Summary Plugin */}
                         {aiSummaryPos === 'top' && aiSummary}
@@ -989,12 +1000,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                           </div>
                         )}
 
-                        <ContentRenderer
-                          articleMedia
-                          mediaPerformance={settings.media?.performance}
-                          html={sanitizeHtml(articlePresentation.bodyHtml)}
-                          className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
-                        />
+                        {articleBody}
                         {aiSummaryPos === 'bottom' && aiSummary}
 
                         {/* Tags */}
