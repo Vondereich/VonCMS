@@ -480,6 +480,57 @@ html[data-admin-palette='harbour-amber'] .admin-modal-layer:not(.dark) {
 }
 
 /* Shared semantic reading view when JavaScript is unavailable. */
+/* Article header space held while the next article loads. */
+.voncms-article-lead-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  height: 100%;
+  padding-bottom: 2rem;
+  pointer-events: none;
+}
+
+.voncms-article-lead-line,
+.voncms-article-lead-frame > .voncms-theme-image-placeholder {
+  /* Fast responses finish before anything is drawn. */
+  opacity: 0;
+  animation: voncms-article-lead-reveal 160ms 300ms ease-out forwards;
+}
+
+.voncms-article-lead-line {
+  flex-shrink: 0;
+  height: 1rem;
+  border-radius: 0.375rem;
+  background: rgb(148 163 184 / 0.25);
+}
+
+.voncms-article-lead-line.is-title {
+  height: 3rem;
+}
+
+.voncms-article-lead-frame {
+  position: relative;
+  width: 100%;
+  min-height: 4rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 1rem;
+}
+
+.voncms-article-lead-frame > .voncms-public-route-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  min-height: 0;
+  padding: 0;
+}
+
+@keyframes voncms-article-lead-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
 body:has(.voncms-noscript) {
   background: #f8fafc !important;
   color: #172033 !important;

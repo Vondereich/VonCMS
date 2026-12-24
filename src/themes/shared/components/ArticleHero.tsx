@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getResponsiveImageAttributes } from '../../../utils/siteUtils';
 import { decodeEntities } from '../../../utils/textUtils';
 import { sanitizeHtml } from '../../../utils/security';
@@ -21,22 +21,36 @@ export default function ArticleHero({
   frameStyle,
   children,
 }: ArticleHeroProps) {
+  const [settledSource, setSettledSource] = useState('');
   if (!presentation.showHero) return null;
   const { link, alt, caption, captionAlign } = presentation;
+  const imageAttributes = getResponsiveImageAttributes(post, 'wideArticleHero');
+  const source = `${post.id}\u0000${imageAttributes.src ?? ''}`;
+  const settle = () => setSettledSource(source);
   const image = (
     <img
       id={presentation.imageId}
       data-voncms-article-hero
-      {...getResponsiveImageAttributes(post, 'wideArticleHero')}
+      key={source}
+      {...imageAttributes}
       alt={alt ?? decodeEntities(post.title)}
       loading="eager"
       fetchPriority="high"
+      onLoad={settle}
+      onError={settle}
       className="w-full h-full object-cover"
     />
   );
   return (
     <figure id={presentation.figureId} className={className}>
-      <div className={`w-full aspect-video overflow-hidden ${frameClassName}`} style={frameStyle}>
+      <div
+        className={`relative w-full aspect-video overflow-hidden ${frameClassName}`}
+        style={frameStyle}
+      >
+        <span
+          className={`voncms-theme-image-placeholder ${settledSource === source ? 'is-loaded' : 'is-loading'}`}
+          aria-hidden="true"
+        />
         {children}
         {link ? (
           <a {...link} className="block h-full w-full">

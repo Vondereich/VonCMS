@@ -6,7 +6,10 @@ type ArticleLeadProps = React.PropsWithChildren<{
   hasSidebar: boolean;
 }>;
 
-/** Keep the desktop sidebar below the previous lead while the next article loads. */
+/**
+ * Hold the article header's space while the next article loads. The spinner sits in the
+ * featured image area, and the desktop sidebar stays below the lead instead of moving up.
+ */
 export default function ArticleLead({ pending, hasSidebar, children }: ArticleLeadProps) {
   const ref = useRef<HTMLDivElement>(null);
   const lastHeight = useRef(0);
@@ -15,7 +18,9 @@ export default function ArticleLead({ pending, hasSidebar, children }: ArticleLe
     const element = ref.current;
     if (!element) return;
     if (pending) {
-      element.style.setProperty('--article-lead-height', `${lastHeight.current}px`);
+      if (lastHeight.current > 0) {
+        element.style.setProperty('--article-lead-height', `${lastHeight.current}px`);
+      }
       return;
     }
     const measure = () => {
@@ -32,11 +37,17 @@ export default function ArticleLead({ pending, hasSidebar, children }: ArticleLe
     <div
       ref={ref}
       data-voncms-article-lead
-      className={`relative flow-root min-w-0 ${pending && hasSidebar ? 'lg:min-h-[var(--article-lead-height,0px)]' : ''}`}
+      className={`relative flow-root min-w-0 ${pending && hasSidebar ? 'lg:h-[var(--article-lead-height,auto)]' : ''}`}
     >
       {pending ? (
-        <div className="pointer-events-none absolute inset-x-0 top-0">
-          <PublicRouteLoader />
+        <div className="voncms-article-lead-pending">
+          <div className="voncms-article-lead-line w-24" />
+          <div className="voncms-article-lead-line is-title w-4/5" />
+          <div className="voncms-article-lead-line w-48" />
+          <div data-voncms-article-lead-frame className="voncms-article-lead-frame">
+            <span className="voncms-theme-image-placeholder is-loading" aria-hidden="true" />
+            <PublicRouteLoader />
+          </div>
         </div>
       ) : (
         children

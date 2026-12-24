@@ -83,6 +83,8 @@ if (!fs.existsSync(chromePath)) {
   process.exit(2);
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Hero responses kept back by the slow-connection checks in --wide-article.
+let heldArticleImages = null;
 
 async function main() {
   const { createServer } = await import('vite');
@@ -1536,9 +1538,14 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               ) {
                 res.setHeader('Content-Type', 'image/svg+xml');
                 const [width, height] = req.url.includes('landscape') ? [800, 450] : [400, 800];
-                res.end(
-                  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#64748b"/></svg>`
-                );
+                const finish = () =>
+                  res.end(
+                    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#64748b"/></svg>`
+                  );
+                if (heldArticleImages) {
+                  res.setHeader('Cache-Control', 'no-store');
+                  heldArticleImages.push(finish);
+                } else finish();
                 return;
               }
               if (activityLiveFixture && (await activityLiveFixture.handle(req, res))) return;
@@ -4596,6 +4603,139 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       console.log('PASS Sidebar and footer persistence across two article hops in all six themes.');
       if (useWideArticle) {
+        // Home to an article on a slow connection: first the route, then the hero image.
+        const verifySlowArticle = async (theme, width, dark) => {
+          const label = theme + ' ' + width + 'px slow article';
+          const hasSidebar = ['default', 'techpress', 'digest'].includes(theme);
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          // Home cards show the same file, so hold it from the start.
+          await send('Network.setCacheDisabled', { cacheDisabled: true });
+          heldArticleImages = [];
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}/?theme=theme-${theme}&start=warm&persistent-widgets=1&dark=${dark ? 1 : 0}`,
+          });
+          await wait(
+            '!!window.__discovery?.navigate && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+          );
+          try {
+            await evaluate(
+              'window.__discovery.holdRoute=true;window.__discovery.navigate("/story-101/qa-article")'
+            );
+            await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
+            await pause(500);
+            const pending = await evaluate(`(() => {
+              const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+              return {spinner:box(document.querySelector('.voncms-loader-spinner')),frame:box(document.querySelector('[data-voncms-article-lead-frame]')),lead:box(document.querySelector('[data-voncms-article-lead]')),sidebar:box(document.querySelector('[data-voncms-sidebar]')),spinners:document.querySelectorAll('.voncms-loader-spinner').length};
+            })()`);
+            assert.equal(pending.spinners, 1, label + ': one loading indicator');
+            if (hasSidebar) {
+              const { spinner, frame, lead, sidebar } = pending;
+              assert.ok(frame, label + ': the pending article shows its featured image area');
+              assert.ok(
+                Math.abs(frame.width / frame.height - 16 / 9) < 0.025 &&
+                  Math.abs(frame.width - lead.width) <= 1,
+                label + ': the pending image area has the hero size'
+              );
+              assert.ok(
+                spinner.left >= frame.left &&
+                  spinner.right <= frame.right &&
+                  spinner.top >= frame.top &&
+                  spinner.bottom <= frame.bottom,
+                label + ': the spinner sits inside the image area: ' + JSON.stringify(pending)
+              );
+              assert.ok(
+                sidebar.top >= frame.bottom - 1,
+                label + ': the sidebar stays below the pending image area'
+              );
+            }
+            await evaluate('window.__discovery.finishRoute()');
+            await wait('!!document.querySelector("[data-voncms-article-hero]")');
+            await wait(
+              '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story 0"))'
+            );
+            await pause(250);
+            const readHero = `(() => {
+              const hero=document.querySelector('[data-voncms-article-hero]'),mark=hero.closest('figure').querySelector('.voncms-theme-image-placeholder');
+              if(!mark)return null;
+              const a=hero.getBoundingClientRect(),b=mark.getBoundingClientRect(),style=getComputedStyle(mark);
+              return {complete:hero.complete&&hero.naturalWidth>0,covers:Math.abs(a.left-b.left)<=1&&Math.abs(a.top-b.top)<=1&&Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1,opacity:style.opacity,background:style.backgroundColor,events:style.pointerEvents};
+            })()`;
+            const dim = dark || theme === 'prism';
+            const loading = await evaluate(readHero);
+            assert.deepEqual(
+              loading,
+              {
+                complete: false,
+                covers: true,
+                opacity: '1',
+                background: dim ? 'rgb(39, 39, 42)' : 'rgb(229, 231, 235)',
+                events: 'none',
+              },
+              label +
+                ': the hero frame shows its image is still loading: ' +
+                JSON.stringify(loading)
+            );
+            const held = heldArticleImages;
+            heldArticleImages = null;
+            held.forEach((finish) => finish());
+            await wait('document.querySelector("[data-voncms-article-hero]").naturalWidth > 0');
+            await pause(300);
+            const settled = await evaluate(readHero);
+            assert.ok(
+              settled.complete && settled.opacity === '0',
+              label + ': the loaded hero is uncovered'
+            );
+            if (hasSidebar && width >= 1024) {
+              // An article without a featured image leaves a short header behind.
+              await evaluate('window.__discovery.navigate("/story-103/qa-article")');
+              await wait('!!document.querySelector(".voncms-public-route-loader")');
+              await evaluate('window.__discovery.finishRoute()');
+              await wait(
+                '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story 2"))'
+              );
+              await pause(100);
+              await evaluate('window.__discovery.navigate("/story-101/qa-article")');
+              await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
+              const short = await evaluate(`(() => {
+                const y=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.top,r.bottom]};
+                return {spinner:y('.voncms-loader-spinner'),frame:y('[data-voncms-article-lead-frame]'),sidebar:y('[data-voncms-sidebar]')};
+              })()`);
+              assert.ok(
+                short.frame[1] <= short.sidebar[0] + 1 &&
+                  short.spinner[0] >= short.frame[0] &&
+                  short.spinner[1] <= short.frame[1],
+                label + ': a short header still fits its image area: ' + JSON.stringify(short)
+              );
+              await evaluate('window.__discovery.finishRoute()');
+            }
+          } finally {
+            const held = heldArticleImages || [];
+            heldArticleImages = null;
+            held.forEach((finish) => finish());
+          }
+        };
+        const slowFailures = [];
+        for (const theme of themes) {
+          for (const [width, dark] of [
+            [1440, false],
+            [390, true],
+          ]) {
+            try {
+              await verifySlowArticle(theme, width, dark);
+            } catch (error) {
+              slowFailures.push(error.message.split('\n')[0]);
+            }
+          }
+        }
+        assert.deepEqual(slowFailures, [], 'Slow article loading in every theme');
+        console.log(
+          'PASS Slow article loading: spinner inside the featured image area above the sidebar, and a placeholder until the hero image arrives, in all six themes.'
+        );
         for (const theme of themes) {
           await send('Emulation.setDeviceMetricsOverride', {
             width: 1440,
@@ -4742,7 +4882,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                           viewport: document.documentElement.clientHeight,
                           scrollTop: document.scrollingElement?.scrollTop || 0,
                           scrollBehavior: getComputedStyle(document.scrollingElement).scrollBehavior,
-                          loader: loader.getBoundingClientRect().height,
+                          loader: (loader.closest('main') || loader).getBoundingClientRect().height,
                           headerConnected: qa.routeHeader.isConnected,
                           headerTop: header.top,
                           headerHeight: header.height,
@@ -5133,6 +5273,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               );
             }
             await pause(slowCpu ? 900 : 280);
+            // The first Home paint in a new browser can take longer than the pause.
+            await wait('window.__discovery.frames.length>0');
             const frames = await evaluate(
               '(window.__discovery.capture=false,window.__discovery.frames)'
             );
