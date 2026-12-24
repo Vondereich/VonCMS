@@ -86,6 +86,7 @@ export const useSinglePage = (
             title: rawPage.title || '',
             slug: rawPage.slug || '',
             content: rawPage.content || '',
+            contentImageSizes: rawPage.contentImageSizes,
             excerpt: rawPage.excerpt || '',
             status: rawPage.status || 'published',
             author: rawPage.author || '',

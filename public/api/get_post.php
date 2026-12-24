@@ -201,6 +201,8 @@ try {
     }
   }
 
+  $post = voncms_with_content_image_sizes($post, dirname(__DIR__) . '/uploads/');
+
   echo json_encode(
     [
       'success' => true,

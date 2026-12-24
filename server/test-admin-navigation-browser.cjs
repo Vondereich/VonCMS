@@ -52,8 +52,10 @@ const useWideArticle = process.argv.includes('--wide-article');
 const usePublicRouteLoading = process.argv.includes('--public-route-loading') || useWideArticle;
 const useReloadScroll = process.argv.includes('--reload-scroll');
 const legacyTickerOrder = usePublicRouteLoading && process.argv.includes('--legacy-ticker-order');
+const useDiscoverySkeleton = process.argv.includes('--discovery-skeleton');
 const useDiscoveryLayout =
   process.argv.includes('--discovery-layout') ||
+  useDiscoverySkeleton ||
   usePrismBoot ||
   useDiscoveryStress ||
   useReloadScroll ||
@@ -506,10 +508,10 @@ async function main() {
     import '/src/index.css';
     const base=location.pathname.startsWith('/zangetsu/')?'/zangetsu':'';
     const params=new URLSearchParams(location.search);
-    const record=(id,fields={})=>({id,title:'Article '+id,slug:'qa-'+id.toLowerCase(),content:'QA',excerpt:'QA excerpt',status:'published',category:'Sports',keywords:'football',publishedAt:'2026-11-02T00:00:00Z',views:0,...fields});
+    const record=(id,fields={})=>({id,title:'Article '+id,slug:'qa-'+id.toLowerCase(),content:'QA',excerpt:'QA excerpt',status:'published',category:'Sports',keywords:'football',publishedAt:'2026-11-02T00:00:00Z',views:0,image:params.has('layout')?'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"></svg>'):'',...fields});
     const articles=['A','B','C','D',...Array.from({length:24},(_,i)=>'E'+i)].map((id,index)=>record(id,{views:index+1}));
     const local=Array.from({length:25},(_,i)=>record('local'+i,{category:'Business'}));
-    const settings={siteName:'Related fixture',domainUrl:location.origin+base,permalinkStructure:'slug',timeZone:'UTC',activePlugins:['vp_related_posts'],pluginConfig:{vp_related_posts:{enabled:true,count:Number(params.get('count')||6),orderBy:params.get('sort')||'relevance',layout:'grid',showImage:false,showExcerpt:true,showDate:true,titleText:'Related Posts'}}};
+    const settings={siteName:'Related fixture',domainUrl:location.origin+base,permalinkStructure:'slug',timeZone:'UTC',activePlugins:['vp_related_posts'],pluginConfig:{vp_related_posts:{enabled:true,count:Number(params.get('count')||6),orderBy:params.get('sort')||'relevance',layout:params.get('layout')||'grid',showImage:params.has('layout'),showExcerpt:true,showDate:true,titleText:'Related Posts'}}};
     window.__qaRelatedRequests=[];
     window.__qaArchiveRequests=[];
     window.fetch=async(input,options={})=>{
@@ -1094,7 +1096,8 @@ async function main() {
       ${
         useWideArticle
           ? `
-      Object.assign(posts[0],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg',imageSrcSet:base+'qa-portrait.svg 400w'});
+      Object.assign(posts[0],{title:'QA story 0 with a headline long enough to wrap on a phone and on a wide desktop screen as well',image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg',imageSrcSet:base+'qa-portrait.svg 400w'});
+      if(params.get('image-sizes')!=='0')posts[0].contentImageSizes={[base+'qa-inline.svg']:[400,800]};
       posts[0].content='<p>Article fixture.</p><p><img src="'+base+'qa-inline.svg" alt="QA inline portrait"></p>'+posts[0].content;
       Object.assign(posts[1],{image:base+'qa-landscape.svg',image_url:base+'qa-landscape.svg'});
       posts[1].content='<figure style="margin: 1rem 0; text-align: center;"><img src="'+posts[1].image+'" alt="QA automatic featured"><figcaption>QA automatic caption</figcaption></figure>'+posts[1].content;
@@ -1122,6 +1125,7 @@ async function main() {
       const settings={_settingsScope:'public',siteName:'Discovery layout QA',domainUrl:location.origin+base,siteDescription:'Isolated layout fixture',activeThemeId:theme,postsPerPage:15,permalinkStructure:'category',timeZone:'UTC',theme:{},activePlugins:[],pluginConfig:{},analytics:{cookieConsent:false},navigation:[{id:'home',label:'Home',url:'home',type:'internal'}],sidebarLayout:[],ads:{adsEnabled:false,popupEnabled:false},newsletter:{enabled:false},discussionEnabled:false};
       ${useWideArticle ? "settings.media={performance:{lazyLoadImages:params.get('lazy')!=='off',lazyLoadIframes:params.get('lazy')!=='off'}};" : ''}
       if(params.get('ticker-off')==='1')settings.theme={techpress:{enableBreaking:false},digest:{showTrending:false}};
+      if(params.has('columns')){const columns=Number(params.get('columns'));settings.theme={digest:{gridColumns:columns,showHero:false},portfolio:{projectColumns:columns}};}
       if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
       ${useDiscoveryStress ? "settings.sidebarLayout=[{id:'stress-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3}];" : ''}
@@ -1169,7 +1173,7 @@ async function main() {
         const profile=view==='profile'?{id:'9',username:'QA',display_name:'QA profile target',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
         const user=params.get('auth')==='root'?{id:'1',username:'qa-owner',email:'qa@example.invalid',role:'Root',avatar:image}:null;
         const post = posts.find(post=>location.pathname === '/story-'+post.id+'/qa-article') || posts[0];
-        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,isPostRoutePending:routePending&&view==='single-post',comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?post:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:id=>qa.navigate(params.has('persistent-widgets')?'/story-'+id+'/qa-article':'/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
+        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,isPostRoutePending:routePending&&view==='single-post',pendingPost:params.get('unknown-post')==='1'?null:post,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?post:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:id=>qa.navigate(params.has('persistent-widgets')?'/story-'+id+'/qa-article':'/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
       }
       function ThemeHarness(){
         const [themeId,setThemeId]=React.useState(theme);
@@ -1681,7 +1685,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 '<!doctype html><html><head>' +
                   (useDiscoveryLayout
                     ? '<meta name="voncms-tracking" content="excluded"><link rel="stylesheet" href="/skeleton.css">'
-                    : '') +
+                    : useRelatedPosts
+                      ? '<link rel="stylesheet" href="/skeleton.css">'
+                      : '') +
                   (useNativeTracking &&
                   new URL(req.url, 'http://fixture').searchParams.get('crawler') === '1'
                     ? nativeCrawlerMeta
@@ -4407,12 +4413,6 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         await assertWidgets();
         const initialTrendingCalls = await evaluate('window.__discovery.trendingCalls()');
         for (const index of [1, 2]) {
-          const previousSidebarTop =
-            hasSidebar && width >= 1024
-              ? await evaluate(
-                  'document.querySelector("[data-voncms-sidebar]").getBoundingClientRect().top'
-                )
-              : null;
           await evaluateFunction(
             `function(index, hasSidebar) {
               const qa=window.__discovery;
@@ -4425,24 +4425,31 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             index,
             hasSidebar
           );
-          await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
+          await wait('!!document.querySelector("[data-voncms-skeleton=article]")');
           await assertWidgets();
-          if (useWideArticle && previousSidebarTop !== null) {
-            const top = await evaluate(
-              'document.querySelector("[data-voncms-sidebar]").getBoundingClientRect().top'
+          const sidebarTop = () =>
+            evaluate(
+              'document.querySelector("[data-voncms-sidebar]").getBoundingClientRect().top+scrollY'
             );
-            assert.ok(
-              Math.abs(top - previousSidebarTop) <= 2,
-              label + ': keep sidebar vertical position during pending route'
-            );
-          }
+          const pendingSidebarTop =
+            useWideArticle && hasSidebar && width >= 1024 ? await sidebarTop() : null;
           await evaluate('window.__discovery.finishRoute()');
           await wait(
             '[...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story ' +
               index +
-              '")) && !document.querySelector(".voncms-public-route-loader")'
+              '")) && !document.querySelector("[data-voncms-skeleton=article]")'
           );
           await assertWidgets();
+          if (pendingSidebarTop !== null) {
+            const top = await sidebarTop();
+            assert.ok(
+              // Card data has no caption, so the first story may add that one line.
+              Math.abs(top - pendingSidebarTop) <= (index === 1 ? 30 : 2),
+              label +
+                ': the sidebar waits where the real article puts it: ' +
+                [pendingSidebarTop, top]
+            );
+          }
           if (useWideArticle) {
             if (index === 1) {
               await verifyHero(label, hasSidebar, width);
@@ -4626,37 +4633,63 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             await evaluate(
               'window.__discovery.holdRoute=true;window.__discovery.navigate("/story-101/qa-article")'
             );
-            await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
-            await pause(500);
-            const pending = await evaluate(`(() => {
-              const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
-              return {spinner:box(document.querySelector('.voncms-loader-spinner')),frame:box(document.querySelector('[data-voncms-article-lead-frame]')),lead:box(document.querySelector('[data-voncms-article-lead]')),sidebar:box(document.querySelector('[data-voncms-sidebar]')),spinners:document.querySelectorAll('.voncms-loader-spinner').length};
-            })()`);
-            assert.equal(pending.spinners, 1, label + ': one loading indicator');
-            if (hasSidebar) {
-              const { spinner, frame, lead, sidebar } = pending;
-              assert.ok(frame, label + ': the pending article shows its featured image area');
+            await wait('!!document.querySelector("[data-voncms-skeleton=article]")');
+            const readLayout = (pending) => `(() => {
+              const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,top:r.top+scrollY,width:r.width,height:r.height}};
+              const hero=document.querySelector('[data-voncms-article-hero]');
+              return ${
+                pending
+                  ? '{hero:box(document.querySelector("[data-voncms-skeleton-hero]")),title:box(document.querySelector("[data-voncms-skeleton=article] h1"))'
+                  : '{hero:box(hero?.closest("figure").querySelector(".voncms-theme-image-placeholder")),title:box([...document.querySelectorAll("h1")].find(node=>node.textContent.includes("QA story")))'
+              },sidebar:box(document.querySelector('[data-voncms-sidebar]')),spinners:document.querySelectorAll('.voncms-loader-spinner').length};
+            })()`;
+            const shown =
+              'getComputedStyle(document.querySelector("[data-voncms-skeleton=article]")).opacity';
+            assert.equal(await evaluate(shown), '0', label + ': a fast article draws no skeleton');
+            await pause(600);
+            assert.equal(await evaluate(shown), '1', label + ': a slow article draws its skeleton');
+            await screenshot(`article-${theme}-${width}`);
+            const near = (left, right, sides = ['left', 'top', 'width', 'height']) =>
+              sides.every((side) => Math.abs(left[side] - right[side]) <= 2);
+            // Widgets load their own lists, so only the sidebar's place is compared.
+            const samePlace = (left, right) => near(left, right, ['left', 'top', 'width']);
+            const pending = await evaluate(readLayout(true));
+            assert.equal(pending.spinners, 0, label + ': the skeleton needs no spinner');
+            await evaluate('window.__discovery.finishRoute()');
+            await wait(
+              '!!document.querySelector("[data-voncms-article-hero]") && !document.querySelector("[data-voncms-skeleton=article]")'
+            );
+            const ready = await evaluate(readLayout(false));
+            for (const part of ['title', 'hero']) {
               assert.ok(
-                Math.abs(frame.width / frame.height - 16 / 9) < 0.025 &&
-                  Math.abs(frame.width - lead.width) <= 1,
-                label + ': the pending image area has the hero size'
-              );
-              assert.ok(
-                spinner.left >= frame.left &&
-                  spinner.right <= frame.right &&
-                  spinner.top >= frame.top &&
-                  spinner.bottom <= frame.bottom,
-                label + ': the spinner sits inside the image area: ' + JSON.stringify(pending)
-              );
-              assert.ok(
-                sidebar.top >= frame.bottom - 1,
-                label + ': the sidebar stays below the pending image area'
+                pending[part] && near(pending[part], ready[part]),
+                label +
+                  ': the ' +
+                  part +
+                  ' arrives where its skeleton was: ' +
+                  JSON.stringify([pending[part], ready[part]])
               );
             }
-            await evaluate('window.__discovery.finishRoute()');
-            await wait('!!document.querySelector("[data-voncms-article-hero]")');
+            if (hasSidebar && width >= 1024) {
+              assert.ok(
+                samePlace(pending.sidebar, ready.sidebar),
+                label +
+                  ': the sidebar does not move: ' +
+                  JSON.stringify([pending.sidebar, ready.sidebar])
+              );
+            }
+            // The server sends the real size of article images, so their space is ready too.
+            const readInline = `(() => {const node=document.querySelector('img[alt="QA inline portrait"]'),r=node.getBoundingClientRect(),next=document.querySelector('.voncms-content p:last-of-type').getBoundingClientRect();return {complete:node.complete&&node.naturalWidth>0,width:r.width,height:r.height,after:next.top+scrollY,shown:getComputedStyle(node).backgroundColor!=='rgba(0, 0, 0, 0)'}})()`;
+            // The article body still fades in; measure it at rest.
             await wait(
-              '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story 0"))'
+              'document.getAnimations().every(item=>item.playState==="finished"||item.effect.getTiming().iterations===Infinity)'
+            );
+            const inlineLoading = await evaluate(readInline);
+            assert.ok(
+              !inlineLoading.complete &&
+                inlineLoading.shown &&
+                Math.abs(inlineLoading.width / inlineLoading.height - 0.5) < 0.01,
+              label + ': an article image holds its real shape: ' + JSON.stringify(inlineLoading)
             );
             await pause(250);
             const readHero = `(() => {
@@ -4690,29 +4723,63 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               settled.complete && settled.opacity === '0',
               label + ': the loaded hero is uncovered'
             );
+            await evaluate(
+              'document.querySelector(\'img[alt="QA inline portrait"]\').scrollIntoView({block:"center",behavior:"instant"})'
+            );
+            await wait(
+              'document.querySelector(\'img[alt="QA inline portrait"]\').naturalWidth > 0'
+            );
+            await pause(100);
+            const inlineReady = await evaluate(readInline);
+            assert.ok(
+              !inlineReady.shown &&
+                Math.abs(inlineReady.width - inlineLoading.width) <= 1 &&
+                Math.abs(inlineReady.height - inlineLoading.height) <= 1 &&
+                Math.abs(inlineReady.after - inlineLoading.after) <= 1,
+              label +
+                ': the text below an article image does not jump: ' +
+                JSON.stringify([inlineLoading, inlineReady])
+            );
+            // An article without a featured image must not promise one.
+            await evaluate('window.__discovery.navigate("/story-103/qa-article")');
+            await wait('!!document.querySelector("[data-voncms-skeleton=article]")');
+            const short = await evaluate(readLayout(true));
+            assert.equal(short.hero, null, label + ': no image box without a featured image');
+            await evaluate('window.__discovery.finishRoute()');
+            await wait('!document.querySelector("[data-voncms-skeleton=article]")');
+            const shortReady = await evaluate(readLayout(false));
+            assert.ok(near(short.title, shortReady.title), label + ': short header title');
             if (hasSidebar && width >= 1024) {
-              // An article without a featured image leaves a short header behind.
-              await evaluate('window.__discovery.navigate("/story-103/qa-article")');
-              await wait('!!document.querySelector(".voncms-public-route-loader")');
-              await evaluate('window.__discovery.finishRoute()');
-              await wait(
-                '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story 2"))'
-              );
-              await pause(100);
-              await evaluate('window.__discovery.navigate("/story-101/qa-article")');
-              await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
-              const short = await evaluate(`(() => {
-                const y=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.top,r.bottom]};
-                return {spinner:y('.voncms-loader-spinner'),frame:y('[data-voncms-article-lead-frame]'),sidebar:y('[data-voncms-sidebar]')};
-              })()`);
               assert.ok(
-                short.frame[1] <= short.sidebar[0] + 1 &&
-                  short.spinner[0] >= short.frame[0] &&
-                  short.spinner[1] <= short.frame[1],
-                label + ': a short header still fits its image area: ' + JSON.stringify(short)
+                samePlace(short.sidebar, shortReady.sidebar),
+                label +
+                  ': the sidebar stays under a short header: ' +
+                  JSON.stringify([short.sidebar, shortReady.sidebar])
               );
-              await evaluate('window.__discovery.finishRoute()');
             }
+            // Opened from outside the site: nothing is known about the article yet.
+            await send('Page.navigate', {
+              url: `http://127.0.0.1:${port}/?theme=theme-${theme}&start=warm&persistent-widgets=1&unknown-post=1&dark=${dark ? 1 : 0}`,
+            });
+            await wait(
+              '!!window.__discovery?.navigate && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+            );
+            await evaluate(
+              'window.__discovery.holdRoute=true;window.__discovery.navigate("/story-102/qa-article")'
+            );
+            await wait('!!document.querySelector("[data-voncms-skeleton-hero]")');
+            const unknown = await evaluate(readLayout(true));
+            await evaluate('window.__discovery.finishRoute()');
+            await wait('!document.querySelector("[data-voncms-skeleton=article]")');
+            const unknownReady = await evaluate(readLayout(false));
+            assert.ok(
+              ['left', 'width', 'height'].every(
+                (side) => Math.abs(unknown.hero[side] - unknownReady.hero[side]) <= 2
+              ) && Math.abs(unknown.hero.top - unknownReady.hero.top) <= 64,
+              label +
+                ': an unknown article still gets the real image frame: ' +
+                JSON.stringify([unknown.hero, unknownReady.hero])
+            );
           } finally {
             const held = heldArticleImages || [];
             heldArticleImages = null;
@@ -4734,7 +4801,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         }
         assert.deepEqual(slowFailures, [], 'Slow article loading in every theme');
         console.log(
-          'PASS Slow article loading: spinner inside the featured image area above the sidebar, and a placeholder until the hero image arrives, in all six themes.'
+          'PASS Slow article loading: title, hero, sidebar and article images arrive exactly where their skeleton was, without a spinner, in all six themes.'
         );
         for (const theme of themes) {
           await send('Emulation.setDeviceMetricsOverride', {
@@ -4875,7 +4942,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                     qa.captureToken = token;
                     const sample = () => {
                       if (qa.captureToken !== token) return;
-                      const loader = document.querySelector('.voncms-public-route-loader');
+                      const loader = document.querySelector('.voncms-public-route-loader,[data-voncms-skeleton=article]');
                       if (loader) {
                         const header = qa.routeHeader.getBoundingClientRect();
                         qa.routeFrames.push({
@@ -4900,7 +4967,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   }`,
                   { base, route }
                 );
-                await wait('!!document.querySelector(".voncms-public-route-loader")');
+                await wait(
+                  '!!document.querySelector(".voncms-public-route-loader,[data-voncms-skeleton=article]")'
+                );
                 await wait('window.__discovery.routeFrames.length >= 2');
                 await pause(380);
                 const frames = await evaluate(
@@ -4925,7 +4994,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 await evaluate('window.__discovery.finishRoute()');
                 try {
                   await wait(
-                    '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1,h2,h3")].some(node => node.textContent.includes(' +
+                    '!document.querySelector(".voncms-public-route-loader,[data-voncms-skeleton=article]") && [...document.querySelectorAll("h1,h2,h3")].some(node => node.textContent.includes(' +
                       JSON.stringify(expected) +
                       '))'
                   );
@@ -5213,6 +5282,102 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     }
     if (useDiscoveryLayout) {
       const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
+      if (useDiscoverySkeleton) {
+        // The list skeleton is each theme's own layout, not a generic set of boxes.
+        const skeletonFailures = [];
+        let skeletonCases = 0;
+        for (const theme of themes) {
+          for (const [width, dark, extra] of [
+            [1440, false, ''],
+            [768, false, ''],
+            [390, true, ''],
+            [1440, true, '&category=News'],
+            ...(['digest', 'portfolio'].includes(theme)
+              ? [2, 3, 4].map((columns) => [1440, false, '&columns=' + columns])
+              : []),
+          ]) {
+            const label = `${theme} ${width}px${extra}`;
+            await send('Emulation.setDeviceMetricsOverride', {
+              width,
+              height: 1000,
+              deviceScaleFactor: 1,
+              mobile: width === 390,
+            });
+            await send('Page.navigate', {
+              url: `http://127.0.0.1:${port}/qa-page?theme=theme-${theme}&dark=${dark ? 1 : 0}${extra}`,
+            });
+            await wait('!!window.__discovery && !!document.querySelector("footer")');
+            await evaluate('window.__discovery.hold=true;window.__discovery.navigate("/")');
+            try {
+              await wait('!!document.querySelector("[data-voncms-skeleton=list]")');
+              await wait(
+                '[...document.querySelectorAll("[data-voncms-skeleton=list]")].every(node=>getComputedStyle(node).opacity==="1")'
+              );
+              const read = (selector) => `(() => {
+              const main=document.querySelector('[data-voncms-skeleton=list],main article,main a img')?.closest('main,section');
+              return {boxes:[...document.querySelectorAll('${selector}')].filter(node=>!node.closest('aside,[data-voncms-sidebar]')&&node.getBoundingClientRect().width>120).map(node=>{const r=node.getBoundingClientRect();return [r.left,r.top+scrollY,r.width,r.height].map(Math.round)}),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+            })()`;
+              const pending = await evaluate(read('[data-voncms-skeleton-image]'));
+              assert.equal(
+                await evaluate(
+                  'getComputedStyle(document.querySelector("[data-voncms-skeleton=list]")).opacity'
+                ),
+                '1',
+                label + ': visible skeleton'
+              );
+              assert.ok(pending.overflow <= 1, label + ': no sideways scrolling');
+              assert.equal(
+                await evaluate(
+                  '[...document.querySelectorAll("[data-voncms-skeleton] *")].filter(node=>getComputedStyle(node).webkitTextFillColor!=="rgba(0, 0, 0, 0)").length'
+                ),
+                0,
+                label + ': placeholder words stay invisible'
+              );
+              if (
+                process.env.ADMIN_NAV_SCREENSHOT_DIR &&
+                ['portfolio', 'corporate-pro'].includes(theme)
+              )
+                await evaluate(
+                  'document.querySelector("[data-voncms-skeleton=list]").scrollIntoView({behavior:"instant"})'
+                );
+              await screenshot(
+                `list-${theme}-${width}${dark ? '-dark' : ''}${extra.replace(/\W/g, '-')}`
+              );
+              await evaluate(
+                'window.__discovery.hold=false;window.__discovery.pending.splice(0).forEach(resolve=>resolve())'
+              );
+              await wait(
+                '!document.querySelector("[aria-busy=true]") && document.body.textContent.includes("QA story")'
+              );
+              const skeletonTop = pending.boxes[0]?.[1];
+              const ready = (await evaluate(read('.voncms-theme-image-placeholder'))).boxes.filter(
+                (box) => box[1] >= skeletonTop - 2
+              );
+              assert.ok(pending.boxes.length >= 2, label + ': image areas ' + pending.boxes.length);
+              pending.boxes.forEach((box, index) => {
+                const real = ready[index];
+                // Later rows move only by the length of the real titles and excerpts above them.
+                const sameRow = box[1] === skeletonTop;
+                assert.ok(
+                  real &&
+                    [0, 2, 3].every((side) => Math.abs(box[side] - real[side]) <= 2) &&
+                    Math.abs(box[1] - real[1]) <= (sameRow ? 2 : width >= 1024 ? 100 : Infinity),
+                  `${label}: image ${index} arrives where its skeleton was: ${JSON.stringify([box, real])}`
+                );
+              });
+            } catch (error) {
+              skeletonFailures.push(label + ': ' + error.message.split('\n')[0]);
+            }
+            skeletonCases++;
+          }
+        }
+        assert.deepEqual(skeletonFailures, [], 'List skeleton in every theme');
+        console.log(
+          `PASS List skeleton: ${skeletonCases} theme, width, category and column cases match the real cards.`
+        );
+        assert.deepEqual(errors, []);
+        return;
+      }
       const patched = new Set(['default', 'prism', 'techpress', 'digest']);
       let cases = 0;
       for (const base of ['', '/zangetsu']) {
@@ -5288,10 +5453,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               );
             }
             if (patched.has(theme) && !start.startsWith('warm')) {
-              assert.ok(
-                await evaluate('window.__discovery.pending.length>0'),
-                'Cold discovery must wait for its real list request'
-              );
+              // Cold discovery must wait for its real list request.
+              await wait('window.__discovery.pending.length>0');
             }
             await evaluate(
               'window.__discovery.hold=false;window.__discovery.pending.splice(0).forEach(resolve=>resolve())'
@@ -5824,6 +5987,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             assert.equal(await evaluate('window.__qaArchiveRequests.length'), 0);
           }
           assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'), false);
+        }
+        for (const layout of ['grid', 'list', 'cards']) {
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}${base}/qa-a?count=3&layout=${layout}`,
+          });
+          await wait('document.querySelectorAll(".related-posts a img").length===3');
+          assert.equal(
+            await evaluate(
+              '[...document.querySelectorAll(".related-posts a img")].every(img=>{const mark=img.parentElement.querySelector(".voncms-theme-image-placeholder");if(!mark)return false;const a=mark.getBoundingClientRect(),b=img.parentElement.getBoundingClientRect();return Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1&&Math.abs(a.top-b.top)<=1})'
+            ),
+            true,
+            layout + ': related images hold a grey box while loading'
+          );
         }
         for (const count of [3, 4, 6, 8]) {
           await send('Page.navigate', {

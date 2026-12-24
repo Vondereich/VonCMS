@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import ContactFormRenderer from './ContactFormRenderer';
 import { applyLazyLoad, sanitizeHtml } from '../utils/security';
 import { useSettings } from '../hooks/useSettings';
@@ -20,8 +20,7 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
   mediaPerformance,
 }) => {
   const { settings } = useSettings();
-
-  if (!html) return null;
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // Apply lazy loading based on media settings
   const mediaPerf = mediaPerformance ?? settings?.media?.performance;
@@ -29,6 +28,25 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
     images: mediaPerf?.lazyLoadImages ?? true,
     iframes: mediaPerf?.lazyLoadIframes ?? true,
   });
+
+  // Images hold a grey box in their real size until they arrive.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const settle = (event: Event) =>
+      (event.target as Element).classList.remove('voncms-image-loading');
+    root.querySelectorAll('img').forEach((image) => {
+      if (!image.complete) image.classList.add('voncms-image-loading');
+    });
+    root.addEventListener('load', settle, true);
+    root.addEventListener('error', settle, true);
+    return () => {
+      root.removeEventListener('load', settle, true);
+      root.removeEventListener('error', settle, true);
+    };
+  }, [processedHtml]);
+
+  if (!html) return null;
 
   // Check for [von-contact id="..."] shortcode (handle both literal and encoded variants)
   const hasShortcode =
@@ -43,7 +61,12 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
     );
 
     return (
-      <div className={className} style={style} data-voncms-article-body={articleMedia || undefined}>
+      <div
+        ref={rootRef}
+        className={className}
+        style={style}
+        data-voncms-article-body={articleMedia || undefined}
+      >
         {parts.map((part, index) => {
           // Match the ID from the captured group
           const match = part.match(
@@ -74,7 +97,12 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
 
   // Default behavior
   return (
-    <div className={className} style={style} data-voncms-article-body={articleMedia || undefined}>
+    <div
+      ref={rootRef}
+      className={className}
+      style={style}
+      data-voncms-article-body={articleMedia || undefined}
+    >
       <style>{`
         .prose h1, .voncms-content h1 { font-size: 2.25rem !important; font-weight: 800; line-height: 1.2; margin-bottom: 0.8em; }
         .prose h2, .voncms-content h2 { font-size: 1.875rem !important; font-weight: 700; line-height: 1.3; margin-top: 1.5em; margin-bottom: 0.6em; }

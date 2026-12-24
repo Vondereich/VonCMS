@@ -3,6 +3,7 @@ import { getResponsiveImageAttributes } from '../../../utils/siteUtils';
 import { decodeEntities } from '../../../utils/textUtils';
 import { sanitizeHtml } from '../../../utils/security';
 import type { Post } from '../../../types';
+import { useIsSkeleton } from '../../../components/skeletonContext';
 import type { ArticlePresentation } from '../articlePresentation';
 
 type ArticleHeroProps = React.PropsWithChildren<{
@@ -21,8 +22,25 @@ export default function ArticleHero({
   frameStyle,
   children,
 }: ArticleHeroProps) {
+  const isSkeleton = useIsSkeleton();
   const [settledSource, setSettledSource] = useState('');
   if (!presentation.showHero) return null;
+  if (isSkeleton) {
+    return (
+      <figure className={className}>
+        <div
+          className={`relative w-full aspect-video overflow-hidden ${frameClassName}`}
+          style={frameStyle}
+        >
+          <span
+            className="voncms-theme-image-placeholder is-loading"
+            data-voncms-skeleton-hero
+            aria-hidden="true"
+          />
+        </div>
+      </figure>
+    );
+  }
   const { link, alt, caption, captionAlign } = presentation;
   const imageAttributes = getResponsiveImageAttributes(post, 'wideArticleHero');
   const source = `${post.id}\u0000${imageAttributes.src ?? ''}`;

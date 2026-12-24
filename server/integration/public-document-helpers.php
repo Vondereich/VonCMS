@@ -111,6 +111,42 @@ $same(['page', null], [$state['contentType'], $state['post']], 'page state');
 $same(false, array_key_exists('author_id', $state['page']), 'page internal author ID');
 $same('2025-02-02 00:00:00', $state['page']['updated_at'], 'page updated date');
 
+// Article images: real upload sizes travel beside the saved content, never inside it.
+$uploads = sys_get_temp_dir() . '/voncms-image-sizes-' . bin2hex(random_bytes(6)) . '/';
+mkdir($uploads . '2026/12', 0700, true);
+$png = static fn(int $width, int $height): string => "\x89PNG\r\n\x1a\n" .
+  pack('N', 13) .
+  'IHDR' .
+  pack('NNC5', $width, $height, 8, 6, 0, 0, 0) .
+  pack('N', 0);
+file_put_contents($uploads . '2026/12/wide.png', $png(1200, 675));
+file_put_contents($uploads . '2026/12/tall photo.png', $png(400, 800));
+file_put_contents($uploads . '2026/12/broken.png', 'not an image');
+$same([], voncms_content_image_sizes('<p>No images</p>', $uploads), 'no images');
+$content =
+  '<p><img src="/uploads/2026/12/wide.png" alt="a > b"><img class="x" src=\'https://site.test/blog/uploads/2026/12/tall%20photo.png?a=1&amp;b=2\'>' .
+  '<img src="/uploads/2026/12/broken.png"><img src="/uploads/2026/12/gone.png"><img src="https://cdn.test/other.png">' .
+  '<img src="/uploads/../../secret.png"><img data-src="/uploads/2026/12/wide.png"><IMG SRC="/uploads/2026/12/wide.png"></p>';
+$sizes = [
+  '/uploads/2026/12/wide.png' => [1200, 675],
+  'https://site.test/blog/uploads/2026/12/tall%20photo.png?a=1&b=2' => [400, 800],
+];
+$same($sizes, voncms_content_image_sizes($content, $uploads), 'image sizes');
+$row = ['content' => $content] + $post;
+foreach (['post', 'page'] as $type) {
+  $state = voncms_build_initial_content_state('a-b', $row, $type, $uploads);
+  $same($sizes, $state[$type]['contentImageSizes'], $type . ' image sizes');
+  $same($content, $state[$type]['content'], $type . ' content stays as saved');
+}
+$state = voncms_build_initial_content_state('a-b', $post, 'post', $uploads);
+$same(false, array_key_exists('contentImageSizes', $state['post']), 'no size field without images');
+foreach (glob($uploads . '2026/12/*') ?: [] as $file) {
+  unlink($file);
+}
+rmdir($uploads . '2026/12');
+rmdir($uploads . '2026');
+rmdir($uploads);
+
 foreach (
   [
     ['voncms_render_maintenance_page', '<title>Site Maintenance</title>'],

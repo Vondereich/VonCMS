@@ -380,7 +380,7 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 
 The helper never upscales an original. A 740-pixel upload stays at 740 pixels; larger uploads can expose 480, 768, 960, and original-width candidates as available.
 
-For single posts, use `useArticlePresentation(post.image, post.content)` and render its `ArticleHero` above the reading column and any sidebar. Pass `presentation.bodyHtml`, `articleMedia` and `mediaPerformance={settings.media?.performance}` to `ContentRenderer`. This displays the selected featured image in a responsive 16:9 frame and moves a matching standalone image, caption and link out of the rendered article body without changing stored content. Other article images retain their original aspect ratios. Unlinked hero and article body images participate in the global lightbox; the hero loads eagerly and the body respects the configured lazy-load preferences. Embedded videos, complex inline media and missing images preserve their existing presentation. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. The shared `ArticleLead` component reserves the previous lead height on desktop during that transition and renders the route loader. Keep the reading column centered when the sidebar is absent.
+For single posts, use `useArticlePresentation(post.image, post.content)` and render its `ArticleHero` above the reading column and any sidebar. Pass `presentation.bodyHtml`, `articleMedia` and `mediaPerformance={settings.media?.performance}` to `ContentRenderer`. This displays the selected featured image in a responsive 16:9 frame and moves a matching standalone image, caption and link out of the rendered article body without changing stored content. Other article images retain their original aspect ratios. Unlinked hero and article body images participate in the global lightbox; the hero loads eagerly and the body respects the configured lazy-load preferences. Embedded videos, complex inline media and missing images preserve their existing presentation. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. Wrap the article header and `ArticleHero` in the shared `ArticleLead` component and pass `pending` while the route loads; it draws them as the loading state described below. Keep the reading column centered when the sidebar is absent.
 
 Use `getHeaderIdentityState(settings)` before rendering a custom theme header. Its `showUploadedLogo`, `showFallbackMark`, `showTitle`, and `logoUsesTitleSlot` values implement Logo + Text, Logo Only, Text Only, missing-logo fallback, and legacy-setting compatibility in one place. Then use `ThemeLogo` for an uploaded logo instead of a hand-rolled `<img>`. The shared logo slot keeps normal uploaded logos inside a 112x38 mobile box and 140x45 desktop box, while logo-only mode uses a 150x48 mobile box and 180x56 desktop box without resizing the original file. Pass `logoUsesTitleSlot` and `settings.invertLogoInDarkMode` through to `ThemeLogo`.
 
@@ -463,6 +463,43 @@ If a future extension introduces a new public content type or route, React outpu
 - Keep text and controls readable in light and dark mode with saved theme colors, long labels, translated copy, and browser zoom.
 - Respect reduced-motion preferences for non-essential movement and avoid animation that blocks interaction.
 - Provide honest loading, empty, error, retry, and disabled states instead of blank containers.
+
+### Loading State
+
+A theme does not draw its own skeleton. Wrap the real markup in the shared `ThemeSkeleton` and give it placeholder posts while data loads. Text becomes grey lines, `ThemeImage`, `SafeImage` and `ArticleHero` become grey frames, and the layout, columns, borders and dark mode come from the theme itself. When the design changes, the loading state changes with it.
+
+Lists:
+
+```tsx
+const isInitialDiscoveryLoading = publicPosts.isLoading && publicPosts.posts.length === 0;
+const cards = isInitialDiscoveryLoading ? skeletonPosts(6) : publicPosts.posts;
+
+<ThemeSkeleton active={isInitialDiscoveryLoading}>
+  <div className="grid gap-8 md:grid-cols-3">
+    {cards.map((post) => (
+      <MyCard key={post.id} post={post} />
+    ))}
+  </div>
+</ThemeSkeleton>;
+```
+
+Articles, using the `isPostRoutePending`, `selectedPost` and `pendingPost` layout props:
+
+```tsx
+const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+const presentation = useArticlePresentation(leadPost.image, leadPost.content);
+
+<ThemeSkeleton active={isPostRoutePending} variant="article" className="min-h-dvh">
+  <h1>{decodeEntities(leadPost.title)}</h1>
+  <ArticleHero post={leadPost} presentation={presentation} />
+</ThemeSkeleton>;
+```
+
+- `pendingPost` is the card data of the article being opened, when a list already loaded it. It gives the header its real line count and shows no image frame for an article without a featured image. `getArticleLeadPost` falls back to a placeholder.
+- Render only presentational markup inside. Keep VonSEO, comments, AI Summary, Related Posts, ads, sidebar widgets and Load More outside, or render them only when `selectedPost` or real posts exist.
+- Put text in its own element. In `<a><span>#</span> Title</a>` the title has no element, so it gets no grey line; use `<a><span>#</span> <span>Title</span></a>`.
+- The skeleton appears after 300 ms, is hidden from keyboard and screen readers, announces one loading status and respects reduced motion. Themes add nothing for this.
+- Use `PublicRouteLoader` for Page and Profile routes. Images inside article content hold their real size through `ContentRenderer`; themes add nothing for this either.
 
 ### Minimal Theme Skeleton
 

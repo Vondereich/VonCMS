@@ -19,6 +19,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
+import ThemeImage from '../shared/ThemeImage';
 import { useProfileActivity } from '../../hooks/useProfileActivity';
 import { useProfileEditor } from '../../hooks/useProfileEditor';
 import { getProfileDisplayRole, isOwnUserProfile, isStaffUser } from '../../utils/profileUtils';
@@ -430,7 +431,7 @@ const TechPressProfile: React.FC<ProfileProps> = ({
                     >
                       <div className="h-48 overflow-hidden relative bg-slate-100 dark:bg-neutral-800">
                         {post.image && (
-                          <img
+                          <ThemeImage
                             {...getResponsiveImageAttributes(post, 'gridThreeFromMd')}
                             alt={post.title}
                             loading="lazy"

@@ -65,6 +65,8 @@ export interface Post {
   content: string;
   image?: string;
   imageSrcSet?: string;
+  /** Real sizes of uploads used in the content, by saved address. Read-only. */
+  contentImageSizes?: Record<string, [number, number]>;
   status: PostStatus;
   category: string;
   updatedAt: string;
@@ -97,6 +99,7 @@ export interface Page {
   id: string;
   title: string;
   content: string;
+  contentImageSizes?: Record<string, [number, number]>;
   status: 'published' | 'draft';
   updatedAt: string;
   updated_at?: string; // Hybrid Contract

@@ -36,7 +36,9 @@ import {
   ProseDarkModeStyles,
   AdBlock,
   VonPopupAd,
-  PublicDiscoverySkeleton,
+  ThemeSkeleton,
+  getArticleLeadPost,
+  skeletonPosts,
   PublicDiscoveryRefreshStatus,
   hasActiveSidebarContent,
   getResponsiveImageAttributes,
@@ -203,7 +205,7 @@ function LatestTickerBanner({
                 className="text-white text-sm font-bold cursor-pointer hover:underline flex items-center gap-2"
               >
                 <span className="opacity-50">#</span>
-                {decodeEntities(news.title)}
+                <span>{decodeEntities(news.title)}</span>
               </a>
             ))}
             {/* Duplicate for infinite marquee effect - only if enabled */}
@@ -216,7 +218,7 @@ function LatestTickerBanner({
                   className="text-white text-sm font-bold cursor-pointer hover:underline flex items-center gap-2"
                 >
                   <span className="opacity-50">#</span>
-                  {decodeEntities(news.title)}
+                  <span>{decodeEntities(news.title)}</span>
                 </a>
               ))}
           </div>
@@ -569,6 +571,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   isAuthLoading = false,
   isRoutePending = false,
   isPostRoutePending = false,
+  pendingPost,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -658,8 +661,6 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
     enabled: currentView === 'home' || currentView === 'category',
   });
 
-  const displayedPosts = publicPosts.posts;
-
   const paginatedPosts = publicPosts.posts;
   const hasMorePosts = publicPosts.hasMore;
   const handleLoadMore = publicPosts.loadMore;
@@ -685,12 +686,13 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   }, [handleClearSearch, handleReturnHome, selectedCategory]);
 
   // 1. Hero: Latest Featured or just latest
-  const heroArticle = displayedPosts[0];
+  const listPosts = isInitialDiscoveryLoading ? skeletonPosts(5) : paginatedPosts;
+  const heroArticle = listPosts[0];
   // 2. Latest ticker: first published items, controlled by the legacy ticker setting keys.
   const latestTickerItems = config.enableBreaking
-    ? displayedPosts.slice(0, config.breakingNewsCount || 3)
+    ? listPosts.slice(0, config.breakingNewsCount || 3)
     : [];
-  const storyPosts = heroArticle ? paginatedPosts.slice(1) : paginatedPosts;
+  const storyPosts = listPosts.slice(1);
   // 3. Latest highlights: Items after hero (first 4) -> Full Width Row
   const latestHighlightPosts = storyPosts.slice(0, 4);
   // 4. Latest updates: Remaining items after hero and highlights
@@ -1071,7 +1073,8 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
 
   // Plugin Hooks (v1.9.9) - Hooks must be at top level
   // Note: We use selectedPost.content if available, but hooks need consistent calls
-  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
+  const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+  const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -1098,13 +1101,15 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
       style={techPressRootStyle}
     >
       {showHomePopup && config.enableBreaking && !selectedCategory && !activeSearchQuery && (
-        <LatestTickerBanner
-          colors={colors}
-          latestTickerItems={latestTickerItems}
-          settings={settings}
-          onClick={onPostClick}
-          enableMarquee={config.enableMarquee}
-        />
+        <ThemeSkeleton active={isInitialDiscoveryLoading} label="Loading latest stories">
+          <LatestTickerBanner
+            colors={colors}
+            latestTickerItems={latestTickerItems}
+            settings={settings}
+            onClick={onPostClick}
+            enableMarquee={config.enableMarquee}
+          />
+        </ThemeSkeleton>
       )}
       {header}
       {content}
@@ -1159,109 +1164,100 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
           </div>
         )}
         <main className="max-w-7xl mx-auto px-5 py-12 flex-1 w-full">
-          <ArticleLead pending={isRoutePending || !selectedPost} hasSidebar={hasSinglePostSidebar}>
-            {!isRoutePending && selectedPost && (
-              <>
-                <a
-                  href={getPublicHomeHref()}
-                  onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
-                  className="mb-10 font-bold text-sm hover:underline flex items-center gap-2 transition-opacity hover:opacity-70"
-                  style={{ color: colors.textSecondary }}
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                    />
-                  </svg>
-                  Back to Home
-                </a>
-
-                <header className="mb-8">
-                  <a
-                    href={getPublicCategoryHref(selectedPost.category)}
-                    onClick={(event) =>
-                      handleCrawlableLinkClick(event, () =>
-                        onCategoryClick?.(selectedPost.category)
-                      )
-                    }
-                    className="inline-block px-3 py-1 mb-6 text-xs font-black uppercase tracking-widest rounded-sm"
-                    style={{ background: colors.primary, color: 'white' }}
-                  >
-                    {selectedPost.category || 'Lifestyle'}
-                  </a>
-                  <h1
-                    id="techpress-post-title"
-                    className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-8 leading-tight tracking-tight wrap-anywhere"
-                    style={{ color: colors.text }}
-                  >
-                    {decodeEntities(selectedPost.title)}
-                  </h1>
-
-                  <div
-                    className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
-                    style={{ color: colors.textSecondary, borderColor: colors.border }}
-                  >
-                    <AuthorLink
-                      author={selectedPost}
-                      href={getPublicProfileHref(getContentAuthorUsername(selectedPost))}
-                      className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(event) =>
-                        handleCrawlableLinkClick(event, () =>
-                          onViewProfile(getContentAuthorUsername(selectedPost))
-                        )
-                      }
-                    >
-                      <TechPressAvatar
-                        name={selectedPost.author}
-                        email={
-                          allUsers.find(
-                            (u) => u.username === getContentAuthorUsername(selectedPost)
-                          )?.email
-                        }
-                        url={
-                          selectedPost.author_data?.avatar ||
-                          allUsers.find(
-                            (u) => u.username === getContentAuthorUsername(selectedPost)
-                          )?.avatar
-                        }
-                        size="w-12 h-12"
-                      />
-                      <div className="flex min-w-0 flex-col">
-                        <span className="font-black text-base" style={{ color: colors.text }}>
-                          {selectedPost.author}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-[10px] uppercase tracking-wider opacity-60">
-                            {formatDateTime(
-                              getPostPublishTimestamp(selectedPost),
-                              settings.timeZone,
-                              settings.dateFormat
-                            )}
-                          </span>
-                          <span className="inline-flex items-center gap-2 text-[10px] opacity-60">
-                            <span aria-hidden="true">•</span>
-                            <span className="uppercase tracking-wider">
-                              {selectedPost.readTime || '5 min read'}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-                    </AuthorLink>
-                  </div>
-                </header>
-
-                <ArticleHero
-                  post={selectedPost}
-                  presentation={articlePresentation}
-                  className="mb-8"
-                  frameClassName="rounded-xl shadow-md border"
-                  frameStyle={{ borderColor: colors.border }}
+          <ArticleLead pending={isRoutePending || !selectedPost}>
+            <a
+              href={getPublicHomeHref()}
+              onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
+              className="mb-10 font-bold text-sm hover:underline flex items-center gap-2 transition-opacity hover:opacity-70"
+              style={{ color: colors.textSecondary }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M10 19l-7-7m0 0l7-7m-7 7h18"
                 />
-              </>
-            )}
+              </svg>
+              Back to Home
+            </a>
+
+            <header className="mb-8">
+              <a
+                href={getPublicCategoryHref(leadPost.category)}
+                onClick={(event) =>
+                  handleCrawlableLinkClick(event, () => onCategoryClick?.(leadPost.category))
+                }
+                className="inline-block px-3 py-1 mb-6 text-xs font-black uppercase tracking-widest rounded-sm"
+                style={{ background: colors.primary, color: 'white' }}
+              >
+                {leadPost.category || 'Lifestyle'}
+              </a>
+              <h1
+                id="techpress-post-title"
+                className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-8 leading-tight tracking-tight wrap-anywhere"
+                style={{ color: colors.text }}
+              >
+                {decodeEntities(leadPost.title)}
+              </h1>
+
+              <div
+                className="flex items-center gap-6 text-sm font-bold pb-8 border-b"
+                style={{ color: colors.textSecondary, borderColor: colors.border }}
+              >
+                <AuthorLink
+                  author={leadPost}
+                  href={getPublicProfileHref(getContentAuthorUsername(leadPost))}
+                  className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+                  onClick={(event) =>
+                    handleCrawlableLinkClick(event, () =>
+                      onViewProfile(getContentAuthorUsername(leadPost))
+                    )
+                  }
+                >
+                  <TechPressAvatar
+                    name={leadPost.author}
+                    email={
+                      allUsers.find((u) => u.username === getContentAuthorUsername(leadPost))?.email
+                    }
+                    url={
+                      leadPost.author_data?.avatar ||
+                      allUsers.find((u) => u.username === getContentAuthorUsername(leadPost))
+                        ?.avatar
+                    }
+                    size="w-12 h-12"
+                  />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="font-black text-base" style={{ color: colors.text }}>
+                      {leadPost.author}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[10px] uppercase tracking-wider opacity-60">
+                        {formatDateTime(
+                          getPostPublishTimestamp(leadPost),
+                          settings.timeZone,
+                          settings.dateFormat
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-2 text-[10px] opacity-60">
+                        <span aria-hidden="true">•</span>
+                        <span className="uppercase tracking-wider">
+                          {leadPost.readTime || '5 min read'}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </AuthorLink>
+              </div>
+            </header>
+
+            <ArticleHero
+              post={leadPost}
+              presentation={articlePresentation}
+              className="mb-8"
+              frameClassName="rounded-xl shadow-md border"
+              frameStyle={{ borderColor: colors.border }}
+            />
           </ArticleLead>
           <div
             className={`flex flex-col gap-8 items-start ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}
@@ -1646,9 +1642,7 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
         style={{ minHeight: paginatedPosts.length === 0 ? '100svh' : undefined }}
         aria-busy={isCategoryRefreshing || undefined}
       >
-        {isInitialDiscoveryLoading ? (
-          <PublicDiscoverySkeleton />
-        ) : publicPosts.error && paginatedPosts.length === 0 ? (
+        {publicPosts.error && !isInitialDiscoveryLoading && paginatedPosts.length === 0 ? (
           <p
             role="alert"
             className="py-12 text-center text-sm"
@@ -1678,138 +1672,145 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
           </div>
         ) : (
           <>
-            <div className="mb-12">
-              <HeroArticle
-                article={heroArticle}
-                colors={colors}
-                settings={settings}
-                onClick={onPostClick}
-                onCategoryClick={onCategoryClick}
-                authorEmail={
-                  allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.email
-                }
-                authorAvatar={
-                  heroArticle?.author_data?.avatar ||
-                  allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.avatar
-                }
-              />
-            </div>
-
-            {/* Latest Highlights - latest posts after hero, presented without analytics-ranking claims. */}
-            <div className="mb-12">
-              <div
-                className="flex items-center justify-between mb-6 pb-3 border-b"
-                style={{ borderColor: colors.border }}
-              >
-                <h2 className="text-xl font-bold" style={{ color: colors.text }}>
-                  Latest Highlights
-                </h2>
+            <ThemeSkeleton active={isInitialDiscoveryLoading}>
+              <div className="mb-12">
+                <HeroArticle
+                  article={heroArticle}
+                  colors={colors}
+                  settings={settings}
+                  onClick={onPostClick}
+                  onCategoryClick={onCategoryClick}
+                  authorEmail={
+                    allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))
+                      ?.email
+                  }
+                  authorAvatar={
+                    heroArticle?.author_data?.avatar ||
+                    allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))
+                      ?.avatar
+                  }
+                />
               </div>
-              {/* Changed grid-cols-3 to grid-cols-4 for better tablet/desktop balance */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {latestHighlightPosts.map((article: Post, index: number) => (
-                  <NewsCard
-                    key={article.id}
-                    article={article}
-                    colors={colors}
-                    settings={settings}
-                    layout="vertical"
-                    rankLabel={String(index + 1).padStart(2, '0')}
-                    onClick={onPostClick}
-                    onCategoryClick={onCategoryClick}
-                    authorEmail={
-                      allUsers.find((u) => u.username === getContentAuthorUsername(article))?.email
-                    }
-                    authorAvatar={
-                      article.author_data?.avatar ||
-                      allUsers.find((u) => u.username === getContentAuthorUsername(article))?.avatar
-                    }
-                  />
-                ))}
-              </div>
-            </div>
 
-            <div className={`flex flex-col gap-8 ${hasHomepageSidebar ? 'lg:flex-row' : ''}`}>
-              <div className={`flex-1 min-w-0 ${hasHomepageSidebar ? '' : 'w-full'}`}>
-                <div className="mb-6 pb-3 border-b" style={{ borderColor: colors.border }}>
+              {/* Latest Highlights - latest posts after hero, presented without analytics-ranking claims. */}
+              <div className="mb-12">
+                <div
+                  className="flex items-center justify-between mb-6 pb-3 border-b"
+                  style={{ borderColor: colors.border }}
+                >
                   <h2 className="text-xl font-bold" style={{ color: colors.text }}>
-                    Latest Updates
+                    Latest Highlights
                   </h2>
                 </div>
-                <div className="space-y-4">
-                  {latestNews.map((article: Post, idx: number) => (
-                    <React.Fragment key={article.id}>
-                      <NewsCard
-                        article={article}
-                        colors={colors}
-                        settings={settings}
-                        layout="horizontal"
-                        expandedHorizontalImage={!hasHomepageSidebar}
-                        onClick={onPostClick}
-                        onCategoryClick={onCategoryClick}
-                        authorEmail={
-                          allUsers.find((u) => u.username === getContentAuthorUsername(article))
-                            ?.email
-                        }
-                        authorAvatar={
-                          article.author_data?.avatar ||
-                          allUsers.find((u) => u.username === getContentAuthorUsername(article))
-                            ?.avatar
-                        }
-                      />
-                      {/* IN-FEED AD INJECTION - Every 6 posts */}
-                      {(idx + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
-                        settings.ads.adsEnabled &&
-                        settings.ads.inFeedAd && (
-                          <div
-                            className="w-full max-w-full overflow-hidden py-8 my-4 border-y ad-slot-flex"
-                            style={{ borderColor: colors.border, background: 'transparent' }}
-                          >
-                            <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
-                          </div>
-                        )}
-                    </React.Fragment>
+                {/* Changed grid-cols-3 to grid-cols-4 for better tablet/desktop balance */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {latestHighlightPosts.map((article: Post, index: number) => (
+                    <NewsCard
+                      key={article.id}
+                      article={article}
+                      colors={colors}
+                      settings={settings}
+                      layout="vertical"
+                      rankLabel={String(index + 1).padStart(2, '0')}
+                      onClick={onPostClick}
+                      onCategoryClick={onCategoryClick}
+                      authorEmail={
+                        allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                          ?.email
+                      }
+                      authorAvatar={
+                        article.author_data?.avatar ||
+                        allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                          ?.avatar
+                      }
+                    />
                   ))}
                 </div>
-
-                {/* Load More Button - Integrated here to stay above sidebar on mobile */}
-                <div className="mt-12">
-                  <LoadMoreButton
-                    loading={loadingMore}
-                    hasMore={hasMorePosts}
-                    onLoadMore={handleLoadMore}
-                    href={publicPosts.nextPageHref}
-                    label="Load More Articles"
-                    style={{ background: colors.primary }}
-                  />
-                </div>
               </div>
-
-              {hasHomepageSidebar && (
-                <StickySidebar className="lg:w-87.5 shrink-0 space-y-6">
-                  {/* Dynamic Widgets */}
-                  {settings.sidebarLayout
-                    .filter((widget) => widget.isVisible !== false)
-                    .map((widget) => (
-                      <VpSidebarWidget
-                        key={widget.id}
-                        widget={widget}
-                        settings={settings}
-                        posts={posts}
-                        onPostClick={onPostClick}
-                        onCategoryClick={onCategoryClick}
-                        currentPostId={selectedPost?.id}
-                        themeColors={{
-                          surface: colors.surface,
-                          border: colors.border,
-                          text: colors.text,
-                          textSecondary: colors.textSecondary,
-                        }}
-                      />
+            </ThemeSkeleton>
+            {!isInitialDiscoveryLoading && (
+              <div className={`flex flex-col gap-8 ${hasHomepageSidebar ? 'lg:flex-row' : ''}`}>
+                <div className={`flex-1 min-w-0 ${hasHomepageSidebar ? '' : 'w-full'}`}>
+                  <div className="mb-6 pb-3 border-b" style={{ borderColor: colors.border }}>
+                    <h2 className="text-xl font-bold" style={{ color: colors.text }}>
+                      Latest Updates
+                    </h2>
+                  </div>
+                  <div className="space-y-4">
+                    {latestNews.map((article: Post, idx: number) => (
+                      <React.Fragment key={article.id}>
+                        <NewsCard
+                          article={article}
+                          colors={colors}
+                          settings={settings}
+                          layout="horizontal"
+                          expandedHorizontalImage={!hasHomepageSidebar}
+                          onClick={onPostClick}
+                          onCategoryClick={onCategoryClick}
+                          authorEmail={
+                            allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                              ?.email
+                          }
+                          authorAvatar={
+                            article.author_data?.avatar ||
+                            allUsers.find((u) => u.username === getContentAuthorUsername(article))
+                              ?.avatar
+                          }
+                        />
+                        {/* IN-FEED AD INJECTION - Every 6 posts */}
+                        {(idx + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
+                          settings.ads.adsEnabled &&
+                          settings.ads.inFeedAd && (
+                            <div
+                              className="w-full max-w-full overflow-hidden py-8 my-4 border-y ad-slot-flex"
+                              style={{ borderColor: colors.border, background: 'transparent' }}
+                            >
+                              <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
+                            </div>
+                          )}
+                      </React.Fragment>
                     ))}
-                </StickySidebar>
-              )}
-            </div>
+                  </div>
+
+                  {/* Load More Button - Integrated here to stay above sidebar on mobile */}
+                  <div className="mt-12">
+                    <LoadMoreButton
+                      loading={loadingMore}
+                      hasMore={hasMorePosts}
+                      onLoadMore={handleLoadMore}
+                      href={publicPosts.nextPageHref}
+                      label="Load More Articles"
+                      style={{ background: colors.primary }}
+                    />
+                  </div>
+                </div>
+
+                {hasHomepageSidebar && (
+                  <StickySidebar className="lg:w-87.5 shrink-0 space-y-6">
+                    {/* Dynamic Widgets */}
+                    {settings.sidebarLayout
+                      .filter((widget) => widget.isVisible !== false)
+                      .map((widget) => (
+                        <VpSidebarWidget
+                          key={widget.id}
+                          widget={widget}
+                          settings={settings}
+                          posts={posts}
+                          onPostClick={onPostClick}
+                          onCategoryClick={onCategoryClick}
+                          currentPostId={selectedPost?.id}
+                          themeColors={{
+                            surface: colors.surface,
+                            border: colors.border,
+                            text: colors.text,
+                            textSecondary: colors.textSecondary,
+                          }}
+                        />
+                      ))}
+                  </StickySidebar>
+                )}
+              </div>
+            )}
           </>
         )}
       </main>

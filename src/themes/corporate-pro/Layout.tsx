@@ -38,6 +38,8 @@ import {
   VonPopupAd,
   decodeEntities,
   ArticleHero,
+  ThemeSkeleton,
+  getArticleLeadPost,
   useArticlePresentation,
   formatDateTime,
   getPostPublishTimestamp,
@@ -71,6 +73,8 @@ interface ThemeLayoutProps {
   isDarkMode: boolean;
   toggleDarkMode: () => void;
   isRoutePending?: boolean;
+  isPostRoutePending?: boolean;
+  pendingPost?: Post | null;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
   selectedPage?: Page | null;
@@ -93,6 +97,8 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     user,
     isAuthLoading = false,
     isRoutePending = false,
+    isPostRoutePending = false,
+    pendingPost,
     onNavigateAdmin,
     onLogin,
     onLogout,
@@ -112,7 +118,8 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
   const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   // Plugin Hooks
-  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
+  const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+  const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -619,7 +626,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
         <div className="sticky top-0 z-50 h-0">{header}</div>
 
         {(() => {
-          if (isRoutePending) {
+          if (isRoutePending && !isPostRoutePending) {
             return (
               <main className="pt-24">
                 <PublicRouteLoader />
@@ -628,7 +635,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
           }
 
           // 1. Single Post View
-          if (currentView === 'single-post' && selectedPost) {
+          if ((currentView === 'single-post' && selectedPost) || isPostRoutePending) {
             return (
               <>
                 {shouldRenderVonSEO && (
@@ -640,111 +647,121 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                 )}
                 <HeaderAd />
                 <main className="pt-32 pb-20 max-w-7xl mx-auto px-5">
-                  <article>
-                    <header className="mb-10 text-center">
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400 text-sm font-medium mb-6">
-                        {selectedPost.category}
-                      </div>
-                      <div className="mb-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm font-medium text-slate-500">
-                        <span>
-                          {formatDateTime(
-                            getPostPublishTimestamp(selectedPost),
-                            settings.timeZone,
-                            settings.dateFormat
+                  <ThemeSkeleton
+                    active={isPostRoutePending}
+                    variant="article"
+                    className="min-h-dvh"
+                  >
+                    <article>
+                      <header className="mb-10 text-center">
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400 text-sm font-medium mb-6">
+                          {leadPost.category}
+                        </div>
+                        <div className="mb-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm font-medium text-slate-500">
+                          <span>
+                            {formatDateTime(
+                              getPostPublishTimestamp(leadPost),
+                              settings.timeZone,
+                              settings.dateFormat
+                            )}
+                          </span>
+                          <span className="inline-flex items-center gap-2">
+                            <span aria-hidden="true">•</span>
+                            <span>{leadPost.readTime || '5 min read'}</span>
+                          </span>
+                        </div>
+                        <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold mb-6 leading-tight text-slate-900 dark:text-white wrap-anywhere">
+                          {decodeEntities(leadPost.title)}
+                        </h1>
+                      </header>
+
+                      <ArticleHero
+                        post={leadPost}
+                        presentation={articlePresentation}
+                        className="mt-8 mb-8"
+                        frameClassName="rounded-2xl shadow-lg"
+                      />
+
+                      {selectedPost && (
+                        <div className="max-w-214 mx-auto min-w-0">
+                          {/* AI Summary Plugin */}
+                          {aiSummaryPos === 'top' && aiSummary}
+
+                          {settings.sharePlacement === 'top' && (
+                            <div className="mb-8">
+                              <ShareButtons
+                                url={typeof window !== 'undefined' ? window.location.href : ''}
+                                title={decodeEntities(selectedPost.title)}
+                              />
+                            </div>
                           )}
-                        </span>
-                        <span className="inline-flex items-center gap-2">
-                          <span aria-hidden="true">•</span>
-                          <span>{selectedPost.readTime || '5 min read'}</span>
-                        </span>
-                      </div>
-                      <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold mb-6 leading-tight text-slate-900 dark:text-white wrap-anywhere">
-                        {decodeEntities(selectedPost.title)}
-                      </h1>
-                    </header>
 
-                    <ArticleHero
-                      post={selectedPost}
-                      presentation={articlePresentation}
-                      className="mt-8 mb-8"
-                      frameClassName="rounded-2xl shadow-lg"
-                    />
-
-                    <div className="max-w-214 mx-auto min-w-0">
-                      {/* AI Summary Plugin */}
-                      {aiSummaryPos === 'top' && aiSummary}
-
-                      {settings.sharePlacement === 'top' && (
-                        <div className="mb-8">
-                          <ShareButtons
-                            url={typeof window !== 'undefined' ? window.location.href : ''}
-                            title={decodeEntities(selectedPost.title)}
-                          />
-                        </div>
-                      )}
-
-                      <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
-                        <ContentRenderer
-                          articleMedia
-                          mediaPerformance={settings.media?.performance}
-                          html={articlePresentation.bodyHtml}
-                        />
-                      </div>
-
-                      {aiSummaryPos === 'bottom' && aiSummary}
-
-                      {(settings.sharePlacement === 'bottom' || !settings.sharePlacement) && (
-                        <div className="mt-12 pt-8 border-t border-slate-100 dark:border-neutral-800">
-                          <ShareButtons
-                            url={typeof window !== 'undefined' ? window.location.href : ''}
-                            title={decodeEntities(selectedPost.title)}
-                          />
-                        </div>
-                      )}
-
-                      {/* Tags */}
-                      {selectedPost.keywords && (
-                        <div className="mt-8 pt-8 border-t border-slate-100 dark:border-neutral-800">
-                          <div className="flex flex-wrap gap-2">
-                            {selectedPost.keywords.split(',').map((tag: string, i: number) => (
-                              <span
-                                key={i}
-                                className="px-3 py-1.5 text-sm rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400"
-                              >
-                                #{tag.trim()}
-                              </span>
-                            ))}
+                          <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
+                            <ContentRenderer
+                              articleMedia
+                              mediaPerformance={settings.media?.performance}
+                              html={articlePresentation.bodyHtml}
+                            />
                           </div>
+
+                          {aiSummaryPos === 'bottom' && aiSummary}
+
+                          {(settings.sharePlacement === 'bottom' || !settings.sharePlacement) && (
+                            <div className="mt-12 pt-8 border-t border-slate-100 dark:border-neutral-800">
+                              <ShareButtons
+                                url={typeof window !== 'undefined' ? window.location.href : ''}
+                                title={decodeEntities(selectedPost.title)}
+                              />
+                            </div>
+                          )}
+
+                          {/* Tags */}
+                          {selectedPost.keywords && (
+                            <div className="mt-8 pt-8 border-t border-slate-100 dark:border-neutral-800">
+                              <div className="flex flex-wrap gap-2">
+                                {selectedPost.keywords.split(',').map((tag: string, i: number) => (
+                                  <span
+                                    key={i}
+                                    className="px-3 py-1.5 text-sm rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400"
+                                  >
+                                    #{tag.trim()}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Related Posts */}
+                          {relatedPosts}
                         </div>
                       )}
+                    </article>
+                  </ThemeSkeleton>
 
-                      {/* Related Posts */}
-                      {relatedPosts}
+                  {selectedPost && (
+                    <div className="max-w-214 mx-auto mt-16 pt-10 border-t border-slate-100 dark:border-neutral-800">
+                      <VpComments
+                        comments={props.comments.filter((c) => c.postId === selectedPost.id)}
+                        user={user}
+                        onAddComment={(content: string) =>
+                          props.onAddComment(selectedPost.id, content)
+                        }
+                        onLikeComment={props.onLikeComment}
+                        onReplyComment={props.onReplyComment}
+                        onLoadMoreComments={props.onLoadMoreComments}
+                        hasMoreComments={props.hasMoreComments}
+                        commentsLoading={props.commentsLoading}
+                        commentsError={props.commentsError}
+                        settings={settings}
+                        onLogin={onLogin}
+                        onViewProfile={onViewProfile}
+                        themeColors={{
+                          primary: settings.theme.primaryColor || '#2563eb',
+                        }}
+                        id="corporate-pro-comments"
+                      />
                     </div>
-                  </article>
-
-                  <div className="max-w-214 mx-auto mt-16 pt-10 border-t border-slate-100 dark:border-neutral-800">
-                    <VpComments
-                      comments={props.comments.filter((c) => c.postId === selectedPost.id)}
-                      user={user}
-                      onAddComment={(content: string) =>
-                        props.onAddComment(selectedPost.id, content)
-                      }
-                      onLikeComment={props.onLikeComment}
-                      onReplyComment={props.onReplyComment}
-                      onLoadMoreComments={props.onLoadMoreComments}
-                      hasMoreComments={props.hasMoreComments}
-                      commentsLoading={props.commentsLoading}
-                      commentsError={props.commentsError}
-                      settings={settings}
-                      onLogin={onLogin}
-                      onViewProfile={onViewProfile}
-                      themeColors={{
-                        primary: settings.theme.primaryColor || '#2563eb',
-                      }}
-                      id="corporate-pro-comments"
-                    />
-                  </div>
+                  )}
                 </main>
               </>
             );

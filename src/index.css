@@ -479,58 +479,126 @@ html[data-admin-palette='harbour-amber'] .admin-modal-layer:not(.dark) {
   }
 }
 
-/* Shared semantic reading view when JavaScript is unavailable. */
-/* Article header space held while the next article loads. */
-.voncms-article-lead-pending {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  height: 100%;
-  padding-bottom: 2rem;
-  pointer-events: none;
-}
-
-.voncms-article-lead-line,
-.voncms-article-lead-frame > .voncms-theme-image-placeholder {
-  /* Fast responses finish before anything is drawn. */
-  opacity: 0;
-  animation: voncms-article-lead-reveal 160ms 300ms ease-out forwards;
-}
-
-.voncms-article-lead-line {
-  flex-shrink: 0;
-  height: 1rem;
-  border-radius: 0.375rem;
-  background: rgb(148 163 184 / 0.25);
-}
-
-.voncms-article-lead-line.is-title {
-  height: 3rem;
-}
-
-.voncms-article-lead-frame {
+/* Loading state drawn from a theme's own markup. See ThemeSkeleton. */
+.voncms-skeleton {
+  --skeleton-bar: rgb(148 163 184 / 0.3);
   position: relative;
-  width: 100%;
-  min-height: 4rem;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 1rem;
+  display: flow-root;
+  pointer-events: none;
+  user-select: none;
+  /* Fast responses finish before anything is drawn. */
+  animation: voncms-skeleton-reveal 160ms 300ms ease-out backwards;
 }
 
-.voncms-article-lead-frame > .voncms-public-route-loader {
+.voncms-skeleton * {
+  color: transparent !important;
+  /* Also covers themes that set their own important text color. */
+  -webkit-text-fill-color: transparent !important;
+}
+
+.voncms-skeleton a {
+  background-color: transparent !important;
+}
+
+/* Every element that directly holds text shows one bar for each line of that text. */
+.voncms-skeleton :is(a, span, div, figcaption):not(:empty):not(:has(*)) {
+  border-radius: 0.25rem;
+  background: linear-gradient(
+      to bottom,
+      transparent 20%,
+      var(--skeleton-bar) 20% 80%,
+      transparent 80%
+    )
+    0 0 / 100% 1lh repeat-y content-box !important;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A paragraph or heading ends with a shorter line. */
+.voncms-skeleton :is(h1, h2, h3, h4, p):not(:empty):not(:has(*)) {
+  background:
+    repeating-linear-gradient(
+        to bottom,
+        transparent 0 0.2lh,
+        var(--skeleton-bar) 0.2lh 0.8lh,
+        transparent 0.8lh 1lh
+      )
+      0 0 / 100% calc(100% - 1lh) no-repeat content-box,
+    linear-gradient(to bottom, transparent 20%, var(--skeleton-bar) 20% 80%, transparent 80%) 0
+      100% / 65% 1lh no-repeat content-box !important;
+}
+
+.voncms-skeleton :is(.text-center, .text-center *):is(h1, h2, h3, h4, p):not(:empty):not(:has(*)) {
+  background-position:
+    0 0,
+    50% 100% !important;
+}
+
+/* Decoration without content, such as accent bars and image overlays. */
+.voncms-skeleton :empty:not(.voncms-theme-image-placeholder, .voncms-skeleton-image) {
+  visibility: hidden;
+}
+
+.voncms-skeleton-image {
+  display: block;
+  background: #dbe0e7;
+}
+
+.dark .voncms-skeleton-image {
+  background: #3b3f47;
+}
+
+/* One light passes over the whole block instead of one for each image. */
+.voncms-skeleton .voncms-theme-image-placeholder::after {
+  animation: none;
+}
+
+.voncms-skeleton-sweep {
   position: absolute;
   inset: 0;
   z-index: 3;
-  min-height: 0;
-  padding: 0;
+  overflow: hidden;
 }
 
-@keyframes voncms-article-lead-reveal {
-  to {
-    opacity: 1;
+.voncms-skeleton > .voncms-skeleton-sweep {
+  visibility: visible;
+}
+
+.voncms-skeleton-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
+  animation: shimmer 1.8s infinite;
+}
+
+.dark .voncms-skeleton-sweep::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voncms-skeleton-sweep::after {
+    animation: none;
   }
 }
 
+@keyframes voncms-skeleton-reveal {
+  from {
+    opacity: 0;
+  }
+}
+
+/* An article image that is still loading. The server supplies its real size. */
+.voncms-content img.voncms-image-loading {
+  background: #e5e7eb;
+}
+
+.dark .voncms-content img.voncms-image-loading {
+  background: #27272a;
+}
+
+/* Shared semantic reading view when JavaScript is unavailable. */
 body:has(.voncms-noscript) {
   background: #f8fafc !important;
   color: #172033 !important;

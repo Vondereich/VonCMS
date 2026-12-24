@@ -29,6 +29,8 @@ export interface ThemeLayoutProps {
   // Navigation State
   isRoutePending?: boolean;
   isPostRoutePending?: boolean;
+  /** Card data already known for the article being opened, for its loading header. */
+  pendingPost?: Post | null;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
   selectedPage?: Page | null;

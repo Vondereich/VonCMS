@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import SafeImage from '../../components/SafeImage';
+import { useIsSkeleton } from '../../components/skeletonContext';
 import { normalizeImageSource } from '../../utils/siteUtils';
 
 type ThemeImageProps = Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
@@ -11,6 +12,7 @@ type ThemeImageProps = Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> & 
  * The parent owns the aspect ratio or fixed height; this component only fills that space.
  */
 const ThemeImage: React.FC<ThemeImageProps> = ({ src, className = '', onLoad, ...props }) => {
+  const isSkeleton = useIsSkeleton();
   const safeSrc = normalizeImageSource(src);
   const sourceKey = `${safeSrc}\u0000${typeof props.srcSet === 'string' ? props.srcSet : ''}`;
   const [imageState, setImageState] = useState<{
@@ -32,6 +34,16 @@ const ThemeImage: React.FC<ThemeImageProps> = ({ src, className = '', onLoad, ..
     setImageState({ sourceKey, status: 'failed' });
     props.onError?.(event);
   };
+
+  if (isSkeleton) {
+    return (
+      <span
+        className="voncms-theme-image-placeholder is-loading"
+        data-voncms-skeleton-image
+        aria-hidden="true"
+      />
+    );
+  }
 
   return (
     <>

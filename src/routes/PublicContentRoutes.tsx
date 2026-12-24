@@ -40,6 +40,7 @@ type PublicSiteWrapperProps = Omit<
   | 'pages'
   | 'currentView'
   | 'isPostRoutePending'
+  | 'pendingPost'
   | 'selectedPost'
   | 'selectedPage'
   | 'selectedProfile'
@@ -299,6 +300,11 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     currentView === 'single-post' &&
     (!isAmbiguousRoutePending || location.state?.publicContentType === 'post');
 
+  const pendingPost = isPostRoutePending
+    ? posts.find((p: Post) => p.id === postIdToFetch || p.slug === postSlugToFetch) ||
+      getCachedPublicPost(postIdToFetch, postSlugToFetch)
+    : null;
+
   if (!isRoutePending && (isNotFound || (isProfileView && !resolvedPublicProfile))) {
     return <NotFoundPage isDarkMode={props.isDarkMode} />;
   }
@@ -455,6 +461,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
         {...props}
         isRoutePending={isRoutePending}
         isPostRoutePending={isPostRoutePending}
+        pendingPost={pendingPost}
         posts={posts}
         pages={pages}
         currentView={currentView}

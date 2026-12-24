@@ -779,3 +779,66 @@ function voncms_build_responsive_image_data(
     'candidates' => $candidates,
   ];
 }
+
+/**
+ * Real sizes of local uploads used in an article, keyed by the saved address. The browser uses
+ * them to hold each image's space before it loads. The saved content itself is never changed.
+ *
+ * @return array<string, array{int, int}>
+ */
+function voncms_content_image_sizes(string $content, string $uploadsDir): array
+{
+  $maxImages = 60;
+  if (
+    !preg_match_all(
+      '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*+>/i',
+      $content,
+      $tags,
+      PREG_PATTERN_ORDER,
+    )
+  ) {
+    return [];
+  }
+
+  $uploadsDir = rtrim(str_replace('\\', '/', $uploadsDir), '/') . '/';
+  $sizes = [];
+  foreach (array_slice($tags[0], 0, $maxImages) as $tag) {
+    if (!preg_match('/\ssrc\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $tag, $source)) {
+      continue;
+    }
+    $address = html_entity_decode($source[2] ?? $source[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $relativePath = voncms_resolve_upload_relative_path($address);
+    if ($relativePath === null || isset($sizes[$address])) {
+      continue;
+    }
+    $file = $uploadsDir . rawurldecode($relativePath);
+    $imageInfo = is_file($file) ? @getimagesize($file) : false;
+    if (!is_array($imageInfo) || $imageInfo[0] <= 0 || $imageInfo[1] <= 0) {
+      continue;
+    }
+    [$width, $height, $type] = $imageInfo;
+    // Browsers turn a photo by its camera orientation, so its sides can be swapped.
+    if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+      $exif = @exif_read_data($file, 'IFD0');
+      if (is_array($exif) && (int) ($exif['Orientation'] ?? 1) >= 5) {
+        [$width, $height] = [$height, $width];
+      }
+    }
+    $sizes[$address] = [$width, $height];
+  }
+
+  return $sizes;
+}
+
+/**
+ * Add the sizes to a public payload only when the content has local images.
+ *
+ * @param array<string, mixed> $payload
+ * @return array<string, mixed>
+ */
+function voncms_with_content_image_sizes(array $payload, string $uploadsDir): array
+{
+  $content = $payload['content'] ?? '';
+  $sizes = is_string($content) ? voncms_content_image_sizes($content, $uploadsDir) : [];
+  return $sizes === [] ? $payload : ['contentImageSizes' => $sizes] + $payload;
+}

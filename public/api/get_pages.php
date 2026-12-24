@@ -23,6 +23,7 @@ if (file_exists(__DIR__ . '/../von_config.php')) {
   require_once __DIR__ . '/../von_config.php';
 }
 require_once __DIR__ . '/../search_query_helper.php';
+require_once __DIR__ . '/../media_variants.php';
 require_once __DIR__ . '/publication_time_helper.php';
 require_once __DIR__ . '/role_capability_helper.php';
 
@@ -132,9 +133,11 @@ try {
   $pages = DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC));
 
   // Transform for frontend compatibility (Page interface)
-  $includeRevision = $isAdmin && (isset($params[':id']) || isset($params[':slug']));
-  $includeRevision = $includeRevision && DataBoundary::inputText($_GET['view'] ?? '') !== 'menu';
-  $result = array_map(function ($page) use ($isAdmin, $includeRevision) {
+  $isSinglePage =
+    (isset($params[':id']) || isset($params[':slug'])) &&
+    DataBoundary::inputText($_GET['view'] ?? '') !== 'menu';
+  $includeRevision = $isAdmin && $isSinglePage;
+  $result = array_map(function ($page) use ($isAdmin, $includeRevision, $isSinglePage) {
     $page = ResponseHelper::normalizeContentAuthor($page);
     $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', DataBoundary::serverString('HTTP_HOST', ''));
     $publicPage = [
@@ -163,6 +166,9 @@ try {
 
     if ($includeRevision) {
       $publicPage['contentRevision'] = ContentRevision::forRow('page', $page);
+    }
+    if ($isSinglePage) {
+      $publicPage = voncms_with_content_image_sizes($publicPage, dirname(__DIR__) . '/uploads/');
     }
     return ResponseHelper::shapeContentPayload($publicPage, $isAdmin);
   }, $pages);

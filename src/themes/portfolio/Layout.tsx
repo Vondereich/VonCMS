@@ -3,14 +3,22 @@ import { useState, useMemo } from 'react';
 import { ThemeLayoutProps } from '../types';
 
 // Theme SDK
-import { VonSEO, AdBlock, useAdsPopup, usePublicProfile, VonPopupAd } from '../shared';
+import {
+  VonSEO,
+  AdBlock,
+  useAdsPopup,
+  usePublicProfile,
+  VonPopupAd,
+  ThemeSkeleton,
+  getArticleLeadPost,
+} from '../shared';
 import { isSystemPluginActive } from '../../utils/pluginRuntime';
 import { PortfolioSettings, defaultSettings, getColors } from './portfolioTheme';
 import { HeroFullscreen, HeroSplit, HeroMinimal } from './components/PortfolioHero';
 import ProjectsSection from './components/ProjectsSection';
 import PortfolioFooter from './components/PortfolioFooter';
 import PortfolioNav from './components/PortfolioNav';
-import SingleProject from './components/SingleProject';
+import SingleProject, { ProjectLead } from './components/SingleProject';
 import SinglePage from './components/SinglePage';
 import PortfolioProfile from './components/PortfolioProfile';
 
@@ -35,6 +43,8 @@ const PortfolioLayout = ({
   user,
   isAuthLoading = false,
   isRoutePending = false,
+  isPostRoutePending = false,
+  pendingPost,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -133,6 +143,19 @@ const PortfolioLayout = ({
       />
 
       {(() => {
+        if (isPostRoutePending) {
+          return (
+            <ThemeSkeleton active variant="article" className="min-h-dvh flex-1">
+              <ProjectLead
+                project={getArticleLeadPost(selectedPost, pendingPost)}
+                colors={colors}
+                settings={siteSettings}
+                onBack={onBackToHome}
+              />
+            </ThemeSkeleton>
+          );
+        }
+
         if (isRoutePending) {
           return (
             <main className="flex-1 pt-24">

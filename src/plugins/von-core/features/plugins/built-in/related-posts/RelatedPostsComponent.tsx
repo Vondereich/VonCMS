@@ -9,6 +9,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../../../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../../../../utils/linkEvents';
+import ThemeImage from '../../../../../../themes/shared/ThemeImage';
 
 // Theme colors for custom theme overrides
 interface ThemeColors {
@@ -134,10 +135,10 @@ export const RelatedPostsComponent: React.FC<RelatedPostsComponentProps> = ({
             >
               {config.showImage && post.image && (
                 <div
-                  className="aspect-video overflow-hidden"
+                  className="relative aspect-video overflow-hidden"
                   style={{ backgroundColor: themeColors?.surfaceAlt || undefined }}
                 >
-                  <img
+                  <ThemeImage
                     {...getResponsiveImageAttributes(
                       post,
                       [4, 8].includes(relatedPosts.length) ? 'gridFourSm' : 'gridThreeSmMd'
@@ -199,10 +200,10 @@ export const RelatedPostsComponent: React.FC<RelatedPostsComponentProps> = ({
             >
               {config.showImage && post.image && (
                 <div
-                  className="w-24 h-24 shrink-0 rounded-lg overflow-hidden"
+                  className="relative w-24 h-24 shrink-0 rounded-lg overflow-hidden"
                   style={{ backgroundColor: themeColors?.surfaceAlt || undefined }}
                 >
-                  <img
+                  <ThemeImage
                     {...getResponsiveImageAttributes(post, 'thumbnail96')}
                     alt={post.title}
                     loading="lazy"
@@ -263,10 +264,10 @@ export const RelatedPostsComponent: React.FC<RelatedPostsComponentProps> = ({
             >
               {config.showImage && post.image && (
                 <div
-                  className="w-32 h-32 shrink-0 rounded-lg overflow-hidden shadow-md"
+                  className="relative w-32 h-32 shrink-0 rounded-lg overflow-hidden shadow-md"
                   style={{ backgroundColor: themeColors?.surfaceAlt || undefined }}
                 >
-                  <img
+                  <ThemeImage
                     {...getResponsiveImageAttributes(post, 'thumbnail128')}
                     alt={post.title}
                     loading="lazy"

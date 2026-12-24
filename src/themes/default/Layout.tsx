@@ -28,6 +28,9 @@ import {
   VpSidebarWidget,
   StickySidebar,
   ArticleLead,
+  getArticleLeadPost,
+  skeletonPosts,
+  ThemeSkeleton,
   VonNewsletter,
   VonLogo,
   usePublicProfile,
@@ -63,6 +66,7 @@ const DefaultLayout: React.FC<
   isAuthLoading = false,
   isRoutePending = false,
   isPostRoutePending = false,
+  pendingPost,
   comments,
   settings,
   onAddComment,
@@ -95,7 +99,7 @@ const DefaultLayout: React.FC<
   // Internal state for mobile menu only
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const activeSearchQuery = publicSearchQuery;
-  const [publicTickerPosts, setPublicTickerPosts] = useState<Post[]>([]);
+  const [publicTickerPosts, setPublicTickerPosts] = useState<Post[] | null>(null);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [resetKey, setResetKey] = useState(0); // Add reset key for pagination
@@ -110,11 +114,18 @@ const DefaultLayout: React.FC<
     showUserDropdown
   );
 
-  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
+  const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+  const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
   const publishedPosts = useMemo(
     () => posts.filter((post) => post.status === 'published'),
     [posts]
   );
+
+  // The ticker keeps its row while the first homepage list loads.
+  const isTickerLoading = publicTickerPosts === null && publishedPosts.length === 0;
+  const tickerPosts = isTickerLoading
+    ? skeletonPosts(5)
+    : (publicTickerPosts?.length ? publicTickerPosts : publishedPosts).slice(0, 5);
 
   // Helpers
   const goHome = () => {
@@ -647,17 +658,16 @@ const DefaultLayout: React.FC<
         {currentView === 'home' &&
           !activeSearchQuery &&
           settings.theme.default?.showTrending !== false && (
-            <TrendingTicker
-              posts={(publicTickerPosts.length > 0 ? publicTickerPosts : publishedPosts).slice(
-                0,
-                5
-              )}
-              settings={settings}
-              onPostClick={onPostClick || viewPost}
-              isDarkMode={isDarkMode}
-              accentColor={settings.theme?.primaryColor || '#0ea5ff'}
-              enableMarquee={settings.theme.default?.enableMarquee !== false}
-            />
+            <ThemeSkeleton active={isTickerLoading} label="Loading latest stories">
+              <TrendingTicker
+                posts={tickerPosts}
+                settings={settings}
+                onPostClick={onPostClick || viewPost}
+                isDarkMode={isDarkMode}
+                accentColor={settings.theme?.primaryColor || '#0ea5ff'}
+                enableMarquee={settings.theme.default?.enableMarquee !== false}
+              />
+            </ThemeSkeleton>
           )}
 
         {/* Header Ad Slot */}
@@ -672,21 +682,16 @@ const DefaultLayout: React.FC<
         <main className="grow w-full px-6 lg:px-12 py-8 bg-white dark:bg-neutral-950">
           {(currentView === 'single-post' && selectedPost) || isPostRoutePending ? (
             <div className="w-full max-w-7xl mx-auto py-12">
-              <ArticleLead
-                pending={isRoutePending || !selectedPost}
-                hasSidebar={hasSinglePostSidebar}
-              >
-                {!isRoutePending && selectedPost && (
-                  <SinglePostLead
-                    presentation={articlePresentation}
-                    post={selectedPost}
-                    onBack={onBackToHome || goHome}
-                    settings={settings}
-                    onViewProfile={viewProfile}
-                    allUsers={allUsers}
-                    onCategoryClick={onCategoryClick}
-                  />
-                )}
+              <ArticleLead pending={isRoutePending || !selectedPost}>
+                <SinglePostLead
+                  presentation={articlePresentation}
+                  post={leadPost}
+                  onBack={onBackToHome || goHome}
+                  settings={settings}
+                  onViewProfile={viewProfile}
+                  allUsers={allUsers}
+                  onCategoryClick={onCategoryClick}
+                />
               </ArticleLead>
               <div className={`flex flex-col gap-12 ${hasSinglePostSidebar ? 'lg:flex-row' : ''}`}>
                 <div

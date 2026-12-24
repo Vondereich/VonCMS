@@ -32,7 +32,9 @@ import {
   PUBLIC_SEARCH_MAX_LENGTH,
   normalizePublicSearchInput,
   usePublicPostsQuery,
-  PublicDiscoverySkeleton,
+  ThemeSkeleton,
+  getArticleLeadPost,
+  skeletonPosts,
   PublicDiscoveryRefreshStatus,
   hasActiveSidebarContent,
   useAISummary,
@@ -87,6 +89,7 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   isAuthLoading = false,
   isRoutePending = false,
   isPostRoutePending = false,
+  pendingPost,
   onLogin,
   onLogout,
   onNavigateAdmin,
@@ -191,10 +194,15 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   const isCategoryRefreshing =
     Boolean(selectedCategory) && publicPosts.isLoading && displayedPosts.length > 0;
 
+  const isInitialDiscoveryLoading = isSearching && paginatedPosts.length === 0;
+  const showHero = digestSettings.showHero && !searchQuery && !selectedCategory;
+  const listPosts = isInitialDiscoveryLoading
+    ? skeletonPosts(digestSettings.gridColumns * 2 + (showHero ? 1 : 0))
+    : paginatedPosts;
+
   // Hero article (first post when not searching)
-  const heroArticle =
-    digestSettings.showHero && !searchQuery && !selectedCategory && displayedPosts[0];
-  const gridPosts = heroArticle ? paginatedPosts.slice(1) : paginatedPosts;
+  const heroArticle = showHero && listPosts[0];
+  const gridPosts = heroArticle ? listPosts.slice(1) : listPosts;
 
   // Navigation handler
   const handleNavClick = (nav: NavItem) => {
@@ -468,7 +476,8 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     </header>
   );
   // Plugin Hooks (v1.9.9) - Must be at top level
-  const articlePresentation = useArticlePresentation(selectedPost?.image, selectedPost?.content);
+  const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+  const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -499,13 +508,15 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
         !selectedCategory &&
         !searchQuery &&
         digestSettings.showTrending !== false && (
-          <TrendingTicker
-            posts={displayedPosts.slice(0, 5)}
-            settings={settings}
-            colors={colors}
-            onPostClick={onPostClick}
-            enableMarquee={digestSettings.enableMarquee !== false}
-          />
+          <ThemeSkeleton active={isInitialDiscoveryLoading} label="Loading latest stories">
+            <TrendingTicker
+              posts={listPosts.slice(0, 5)}
+              settings={settings}
+              colors={colors}
+              onPostClick={onPostClick}
+              enableMarquee={digestSettings.enableMarquee !== false}
+            />
+          </ThemeSkeleton>
         )}
       {header}
       {content}
@@ -526,9 +537,9 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
 
   // ===== SINGLE POST VIEW =====
   if ((currentView === 'single-post' && selectedPost) || isPostRoutePending) {
-    const authorUsername = selectedPost ? getContentAuthorUsername(selectedPost) : '';
+    const authorUsername = getContentAuthorUsername(leadPost);
     const authorUser = allUsers.find((u) => u.username === authorUsername);
-    const authorAvatar = selectedPost?.author_data?.avatar || authorUser?.avatar;
+    const authorAvatar = leadPost.author_data?.avatar || authorUser?.avatar;
     const authorEmail = authorUser?.email;
     const hasSinglePostSidebar = digestSettings.showSidebar && hasActiveSidebarContent(settings);
     return renderLayout(
@@ -556,78 +567,72 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
             <ChevronLeft size={16} /> Back to Home
           </a>
 
-          <ArticleLead pending={isRoutePending || !selectedPost} hasSidebar={hasSinglePostSidebar}>
-            {!isRoutePending && selectedPost && (
-              <>
-                <header className="mb-8">
-                  <CategoryBadge
-                    category={selectedPost.category}
-                    onClick={() => onCategoryClick?.(selectedPost.category)}
-                    size="md"
-                    colors={colors}
+          <ArticleLead pending={isRoutePending || !selectedPost}>
+            <header className="mb-8">
+              <CategoryBadge
+                category={leadPost.category}
+                onClick={() => onCategoryClick?.(leadPost.category)}
+                size="md"
+                colors={colors}
+              />
+              <h1
+                id="digest-post-title"
+                className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-6 leading-tight wrap-anywhere"
+                style={{ color: colors.text }}
+              >
+                {decodeEntities(leadPost.title)}
+              </h1>
+
+              <div
+                className="flex items-center gap-4 pb-6 border-b"
+                style={{ borderColor: colors.border }}
+              >
+                {/* Author & Date */}
+                <AuthorLink
+                  author={leadPost}
+                  href={getPublicProfileHref(authorUsername)}
+                  className="flex items-center gap-3 cursor-pointer hover:opacity-80"
+                  onClick={(event) =>
+                    handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
+                  }
+                >
+                  <DigestAvatar
+                    name={leadPost.author}
+                    email={authorEmail}
+                    url={authorAvatar}
+                    size="w-12 h-12"
                   />
-                  <h1
-                    id="digest-post-title"
-                    className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-6 leading-tight wrap-anywhere"
-                    style={{ color: colors.text }}
-                  >
-                    {decodeEntities(selectedPost.title)}
-                  </h1>
-
-                  <div
-                    className="flex items-center gap-4 pb-6 border-b"
-                    style={{ borderColor: colors.border }}
-                  >
-                    {/* Author & Date */}
-                    <AuthorLink
-                      author={selectedPost}
-                      href={getPublicProfileHref(authorUsername)}
-                      className="flex items-center gap-3 cursor-pointer hover:opacity-80"
-                      onClick={(event) =>
-                        handleCrawlableLinkClick(event, () => onViewProfile(authorUsername))
-                      }
-                    >
-                      <DigestAvatar
-                        name={selectedPost.author}
-                        email={authorEmail}
-                        url={authorAvatar}
-                        size="w-12 h-12"
-                      />
-                      <div className="min-w-0">
-                        <p className="font-bold" style={{ color: colors.text }}>
-                          {selectedPost.author}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className="text-sm" style={{ color: colors.textMuted }}>
-                            {formatDateTime(
-                              getPostPublishTimestamp(selectedPost),
-                              settings.timeZone,
-                              settings.dateFormat
-                            )}
-                          </p>
-                          <span
-                            className="inline-flex items-center gap-2 text-sm"
-                            style={{ color: colors.textMuted }}
-                          >
-                            <span aria-hidden="true">&bull;</span>
-                            <span className="font-medium">
-                              {selectedPost.readTime || '5 min read'}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-                    </AuthorLink>
+                  <div className="min-w-0">
+                    <p className="font-bold" style={{ color: colors.text }}>
+                      {leadPost.author}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="text-sm" style={{ color: colors.textMuted }}>
+                        {formatDateTime(
+                          getPostPublishTimestamp(leadPost),
+                          settings.timeZone,
+                          settings.dateFormat
+                        )}
+                      </p>
+                      <span
+                        className="inline-flex items-center gap-2 text-sm"
+                        style={{ color: colors.textMuted }}
+                      >
+                        <span aria-hidden="true">&bull;</span>
+                        <span className="font-medium">{leadPost.readTime || '5 min read'}</span>
+                      </span>
+                    </div>
                   </div>
-                </header>
+                </AuthorLink>
+              </div>
+            </header>
 
-                <ArticleHero
-                  post={selectedPost}
-                  presentation={articlePresentation}
-                  className="mb-8"
-                  frameClassName="rounded-2xl"
-                />
-              </>
-            )}
+            <ArticleHero
+              post={leadPost}
+              presentation={articlePresentation}
+              className="mb-8"
+              frameClassName="rounded-2xl"
+            />
           </ArticleLead>
           <div className={`flex flex-col ${hasSinglePostSidebar ? 'lg:flex-row' : ''} gap-8`}>
             {/* Main Content */}
@@ -948,7 +953,9 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
                 <span style={{ color: colors.accent }}>{selectedCategory}</span>
               </h2>
               <p className="mt-2" style={{ color: colors.textSecondary }}>
-                {displayedPosts.length} {categoryArticlesLabel}
+                {isInitialDiscoveryLoading
+                  ? 'Loading articles'
+                  : `${displayedPosts.length} ${categoryArticlesLabel}`}
               </p>
               <PublicDiscoveryRefreshStatus
                 active={isCategoryRefreshing}
@@ -960,83 +967,85 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
         )}
 
         {/* Hero Section */}
-        {digestSettings.showHero && heroArticle && !selectedCategory && (
-          <DigestHero
-            article={heroArticle}
-            colors={colors}
-            settings={settings}
-            onClick={onPostClick}
-            onCategoryClick={onCategoryClick}
-            authorEmail={
-              allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.email
-            }
-            authorAvatar={
-              heroArticle.author_data?.avatar ||
-              allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.avatar
-            }
-          />
-        )}
+        <ThemeSkeleton active={isInitialDiscoveryLoading}>
+          {heroArticle && (
+            <DigestHero
+              article={heroArticle}
+              colors={colors}
+              settings={settings}
+              onClick={onPostClick}
+              onCategoryClick={onCategoryClick}
+              authorEmail={
+                allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.email
+              }
+              authorAvatar={
+                heroArticle.author_data?.avatar ||
+                allUsers.find((u) => u.username === getContentAuthorUsername(heroArticle))?.avatar
+              }
+            />
+          )}
 
-        {/* Articles Grid */}
-        {gridPosts.length > 0 ? (
-          <div
-            className={`grid gap-6 ${
-              digestSettings.gridColumns === 4
-                ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-4'
-                : digestSettings.gridColumns === 3
-                  ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3'
-                  : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-2'
-            }`}
-          >
-            {gridPosts.map((post, idx) => (
-              <React.Fragment key={post.id}>
-                <DigestCard
-                  article={post}
-                  colors={colors}
-                  settings={settings}
-                  onClick={onPostClick}
-                  onCategoryClick={onCategoryClick}
-                  imageMode={
-                    digestSettings.gridColumns === 4
-                      ? 'gridFourSm'
-                      : digestSettings.gridColumns === 3
-                        ? 'gridThreeSm'
-                        : 'gridTwoSm'
-                  }
-                  authorEmail={
-                    allUsers.find((u) => u.username === getContentAuthorUsername(post))?.email
-                  }
-                  authorAvatar={
-                    post.author_data?.avatar ||
-                    allUsers.find((u) => u.username === getContentAuthorUsername(post))?.avatar
-                  }
-                />
-                {/* In-Feed Ad - Dynamic: Grid 2/3 -> every 6, Grid 4 -> every 8 */}
-                {settings.ads?.adsEnabled &&
-                  settings.ads?.inFeedAd &&
-                  (() => {
-                    const adInterval =
-                      settings.ads.inFeedFrequency || (digestSettings.gridColumns === 4 ? 8 : 6);
-                    return (idx + 1) % adInterval === 0;
-                  })() && (
-                    <div
-                      className={`${
-                        digestSettings.gridColumns === 4
-                          ? 'col-span-1 sm:col-span-2 md:col-span-2 lg:col-span-4'
-                          : digestSettings.gridColumns === 3
-                            ? 'col-span-1 sm:col-span-2 md:col-span-2 lg:col-span-3'
-                            : 'col-span-1 sm:col-span-2 md:col-span-2'
-                      } py-4 ad-slot-flex`}
-                    >
-                      <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
-                    </div>
-                  )}
-              </React.Fragment>
-            ))}
-          </div>
-        ) : isSearching ? (
-          <PublicDiscoverySkeleton />
-        ) : publicPosts.error ? (
+          {/* Articles Grid */}
+          {gridPosts.length > 0 && (
+            <div
+              className={`grid gap-6 ${
+                digestSettings.gridColumns === 4
+                  ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-4'
+                  : digestSettings.gridColumns === 3
+                    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3'
+                    : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-2'
+              }`}
+            >
+              {gridPosts.map((post, idx) => (
+                <React.Fragment key={post.id}>
+                  <DigestCard
+                    article={post}
+                    colors={colors}
+                    settings={settings}
+                    onClick={onPostClick}
+                    onCategoryClick={onCategoryClick}
+                    imageMode={
+                      digestSettings.gridColumns === 4
+                        ? 'gridFourSm'
+                        : digestSettings.gridColumns === 3
+                          ? 'gridThreeSm'
+                          : 'gridTwoSm'
+                    }
+                    authorEmail={
+                      allUsers.find((u) => u.username === getContentAuthorUsername(post))?.email
+                    }
+                    authorAvatar={
+                      post.author_data?.avatar ||
+                      allUsers.find((u) => u.username === getContentAuthorUsername(post))?.avatar
+                    }
+                  />
+                  {/* In-Feed Ad - Dynamic: Grid 2/3 -> every 6, Grid 4 -> every 8 */}
+                  {!isInitialDiscoveryLoading &&
+                    settings.ads?.adsEnabled &&
+                    settings.ads?.inFeedAd &&
+                    (() => {
+                      const adInterval =
+                        settings.ads.inFeedFrequency || (digestSettings.gridColumns === 4 ? 8 : 6);
+                      return (idx + 1) % adInterval === 0;
+                    })() && (
+                      <div
+                        className={`${
+                          digestSettings.gridColumns === 4
+                            ? 'col-span-1 sm:col-span-2 md:col-span-2 lg:col-span-4'
+                            : digestSettings.gridColumns === 3
+                              ? 'col-span-1 sm:col-span-2 md:col-span-2 lg:col-span-3'
+                              : 'col-span-1 sm:col-span-2 md:col-span-2'
+                        } py-4 ad-slot-flex`}
+                      >
+                        <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
+                      </div>
+                    )}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+        </ThemeSkeleton>
+        {gridPosts.length > 0 || isSearching ? null : publicPosts.error ? (
           <p role="alert" className="py-12 text-center text-sm" style={{ color: colors.textMuted }}>
             {publicPosts.error}
           </p>

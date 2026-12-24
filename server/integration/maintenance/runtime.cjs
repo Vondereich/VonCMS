@@ -469,7 +469,10 @@ module.exports = async function checkMaintenance({
         {
           ...shared,
           usePublicPostsQuery: () => query,
-          PublicDiscoverySkeleton: () => React.createElement('p', null, 'QA skeleton'),
+          ThemeSkeleton: ({ active, children }) =>
+            React.createElement(React.Fragment, null, active ? 'QA skeleton' : null, children),
+          skeletonPosts: () => [],
+          getArticleLeadPost: () => ({}),
         },
         { get: (target, key) => target[key] ?? (() => null) }
       );

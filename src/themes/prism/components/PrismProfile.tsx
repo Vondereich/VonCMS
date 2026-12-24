@@ -13,6 +13,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
+import ThemeImage from '../../shared/ThemeImage';
 import { useProfileActivity } from '../../../hooks/useProfileActivity';
 import { getProfileDisplayRole, isOwnUserProfile, isStaffUser } from '../../../utils/profileUtils';
 
@@ -430,8 +431,8 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                           <p className="text-slate-400 text-sm line-clamp-2">{post.excerpt}</p>
                         </div>
                         {post.image && (
-                          <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-lg overflow-hidden shrink-0 border border-white/10">
-                            <img
+                          <div className="relative w-16 h-16 sm:w-24 sm:h-24 rounded-lg overflow-hidden shrink-0 border border-white/10">
+                            <ThemeImage
                               {...getResponsiveImageAttributes(post, 'thumbnail96')}
                               alt={post.title}
                               loading="lazy"

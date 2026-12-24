@@ -128,6 +128,12 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     if (name.endsWith('/shared/themeSettings')) return load('src/themes/shared/themeSettings.ts');
     if (name.endsWith('/shared/themeColors')) return load('src/themes/shared/themeColors.ts');
     if (name.endsWith('/utils/dateFormat')) return load('src/utils/dateFormat.ts');
+    if (name.endsWith('/ThemeSkeleton'))
+      return load('src/themes/shared/components/ThemeSkeleton.tsx');
+    if (name.endsWith('/skeletonContext'))
+      return react === React
+        ? load('src/components/skeletonContext.ts')
+        : { SkeletonContext: Blank, useIsSkeleton: () => false };
     if (name === './schedule' && file.includes('promo-bar/'))
       return load('src/plugins/von-core/features/plugins/built-in/promo-bar/schedule.ts');
     if (name.endsWith('/providers/VonProviders'))
@@ -190,6 +196,10 @@ const apiErrorHelpers = load('src/utils/api.ts', React, { './security': { getCsr
 helpers.getErrorMessage = apiErrorHelpers.getErrorMessage;
 shared.AuthorLink = load('src/themes/shared/components/AuthorLink.tsx').default;
 shared.ArticleLead = load('src/themes/shared/components/ArticleLead.tsx').default;
+const { default: ThemeSkeleton, ...skeletonHelpers } = load(
+  'src/themes/shared/components/ThemeSkeleton.tsx'
+);
+Object.assign(shared, { ThemeSkeleton }, skeletonHelpers);
 shared.getContentAuthorUsername = load('src/utils/profileUtils.ts').getContentAuthorUsername;
 helpers.getSavedProfileUpdates = load('src/utils/profileUtils.ts').getSavedProfileUpdates;
 helpers.redirectAfterProfilePasswordChange = load(

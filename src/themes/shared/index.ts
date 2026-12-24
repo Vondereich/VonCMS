@@ -16,7 +16,11 @@ export { default as AuthorLink } from './components/AuthorLink';
 export { getContentAuthorUsername } from '../../utils/profileUtils';
 export { default as VonPopupAd } from './components/VonPopupAd';
 export { default as ThemeLogo } from './components/ThemeLogo';
-export { default as PublicDiscoverySkeleton } from './components/PublicDiscoverySkeleton';
+export {
+  default as ThemeSkeleton,
+  getArticleLeadPost,
+  skeletonPosts,
+} from './components/ThemeSkeleton';
 export { default as PublicDiscoveryRefreshStatus } from './components/PublicDiscoveryRefreshStatus';
 export { default as StickySidebar } from './components/StickySidebar';
 export { default as ArticleLead } from './components/ArticleLead';

@@ -1802,20 +1802,17 @@ if (
 }
 
 if (
-  skeletonFontContent.includes('.dark .sk-nav,') &&
-  skeletonFontContent.includes('background: #202124;') &&
-  skeletonFontContent.includes('border: 1px solid #34343a;') &&
-  skeletonFontContent.includes('.dark .sk-nav::after,') &&
-  skeletonFontContent.includes('rgba(69, 69, 77, 0.18)') &&
+  skeletonFontContent.includes('.dark .voncms-theme-image-placeholder {') &&
+  skeletonFontContent.includes('background: #27272a;') &&
   skeletonFontContent.includes('rgba(255, 255, 255, 0.14)') &&
   !skeletonFontContent.includes('rgba(59, 130, 246, 0.1)')
 ) {
   pass(
-    'Skeleton Dark Palette Contract: dark-mode skeleton blocks, borders, and shimmer use the neutral charcoal loading surface without a blue trace.'
+    'Skeleton Dark Palette Contract: dark-mode image placeholders and shimmer use the neutral charcoal loading surface without a blue trace.'
   );
 } else {
   fail(
-    'Skeleton Dark Palette Contract: dark-mode skeleton blocks still use an old navy/blue trace or lack the charcoal loading hierarchy.'
+    'Skeleton Dark Palette Contract: dark-mode image placeholders still use an old navy/blue trace or lack the charcoal loading surface.'
   );
 }
 
@@ -8318,8 +8315,10 @@ if (
 const techPressLayoutContent = read('src/themes/techpress/Layout.tsx');
 if (
   techPressLayoutContent.includes(
-    'const storyPosts = heroArticle ? paginatedPosts.slice(1) : paginatedPosts;'
+    'const listPosts = isInitialDiscoveryLoading ? skeletonPosts(5) : paginatedPosts;'
   ) &&
+  techPressLayoutContent.includes('const heroArticle = listPosts[0];') &&
+  techPressLayoutContent.includes('const storyPosts = listPosts.slice(1);') &&
   techPressLayoutContent.includes('const latestHighlightPosts = storyPosts.slice(0, 4);') &&
   techPressLayoutContent.includes('const latestNews = storyPosts.slice(4);') &&
   techPressLayoutContent.includes('heroArticle?.author_data?.avatar') &&
@@ -11584,9 +11583,10 @@ assertIncludes(
     'const discoveryScopeChanged = previousDiscoveryScopeRef.current !== discoveryScope;',
     '!discoveryScopeChanged &&',
     '!publicPosts.isLoading',
-    'publicTickerPosts.length > 0 ? publicTickerPosts : publishedPosts',
-    'posts={displayedPosts.slice(0, 5)}',
-    '? displayedPosts.slice(0, config.breakingNewsCount || 3)',
+    'publicTickerPosts?.length ? publicTickerPosts : publishedPosts',
+    'posts={listPosts.slice(0, 5)}',
+    '? listPosts.slice(0, config.breakingNewsCount || 3)',
+    ': paginatedPosts;',
     'latestTickerItems={latestTickerItems}',
   ],
   'Bundled Guest Ticker Public Source Guard: Default, Digest, and TechPress tickers follow hydrated public discovery data after a guest direct-post navigation.',
@@ -11624,7 +11624,7 @@ const bundledCategoryRefreshContracts = [
   {
     name: 'Default',
     content: read('src/themes/default/Layout.tsx'),
-    stateMarker: 'Boolean(selectedCategory) && publicPosts.isLoading && currentPosts.length > 0;',
+    stateMarker: 'Boolean(selectedCategory) && publicPosts.isLoading && finalPosts.length > 0;',
   },
   {
     name: 'Digest',
@@ -13723,7 +13723,7 @@ assertIncludes(
 if (
   publicPostsQueryContent.includes('const publicPostCache = new Map<string, Post>();') &&
   publicPostsQueryContent.includes(
-    'export const getCachedPublicPost = (postId: string): Post | null =>'
+    'export const getCachedPublicPost = (postId: string | null, slug?: string | null): Post | null =>'
   ) &&
   publicPostsQueryContent.includes('rememberPublicPosts(fetchedPosts);') &&
   appContent.includes("import { getCachedPublicPost } from '../hooks/usePublicPostsQuery';") &&
@@ -13979,9 +13979,6 @@ if (
   );
 }
 
-const reactSkeletonContent = exists('src/components/SkeletonLoader.tsx')
-  ? read('src/components/SkeletonLoader.tsx')
-  : '';
 const privateEntryLoaderContent = read('src/components/PrivateEntryLoader.tsx');
 const protectedRouteContent = read('src/components/ProtectedRoute.tsx');
 const publicRouteLoaderContent = read('src/components/PublicRouteLoader.tsx');
@@ -14104,27 +14101,44 @@ if (
 }
 
 if (
-  reactSkeletonContent.includes('Array.from({ length: 3 }') &&
-  reactSkeletonContent.includes('className="sk-card sk-card-tablet"') &&
-  reactSkeletonContent.includes('aria-label="Loading content"') &&
-  skeletonCssContent.includes('.skeleton-loader,') &&
-  skeletonCssContent.includes('.skeleton-loader-react {') &&
-  skeletonCssContent.includes('padding: clamp(1rem, 4vw, 2rem);') &&
-  skeletonCssContent.includes('background: #202124;') &&
-  skeletonCssContent.includes('border: 1px solid #34343a;') &&
-  skeletonCssContent.includes('rgba(69, 69, 77, 0.18) 20%') &&
-  skeletonCssContent.includes('rgba(255, 255, 255, 0.14) 60%') &&
-  !skeletonCssContent.includes('rgba(59, 130, 246, 0.1)') &&
-  !skeletonCssContent.includes('rgba(15, 23, 42, 0)') &&
-  !reactSkeletonContent.includes('<style>') &&
-  !reactSkeletonContent.includes('style={{')
+  read('public/api/get_post.php').includes(
+    "$post = voncms_with_content_image_sizes($post, dirname(__DIR__) . '/uploads/');"
+  ) &&
+  /if \(\$isSinglePage\) \{\s+\$publicPage = voncms_with_content_image_sizes\(/.test(
+    read('public/api/get_pages.php')
+  ) &&
+  read('src/hooks/useSinglePost.ts').split('contentImageSizes:').length === 3 &&
+  read('src/hooks/useSinglePage.ts').includes('contentImageSizes: rawPage.contentImageSizes')
 ) {
   pass(
-    'Legacy Skeleton Style Contract: the retained skeleton component keeps its responsive charcoal styles and accessibility markers.'
+    'Article Image Size Contract: single Post and Page reads send real upload sizes beside unchanged content; lists do not read image files.'
   );
 } else {
   fail(
-    'Legacy Skeleton Style Contract: the retained skeleton component styles or accessibility markers can drift.'
+    'Article Image Size Contract: a single Post or Page read lost its image sizes, or a list request can read image files.'
+  );
+}
+
+const themeSkeletonContent = read('src/themes/shared/components/ThemeSkeleton.tsx');
+const themeSkeletonCss = read('src/index.css');
+if (
+  !exists('src/components/SkeletonLoader.tsx') &&
+  !exists('src/themes/shared/components/PublicDiscoverySkeleton.tsx') &&
+  !/\.sk-|skeleton-loader/.test(skeletonCssContent) &&
+  themeSkeletonContent.includes('if (!active) return <>{children}</>;') &&
+  themeSkeletonContent.includes('aria-hidden="true" inert') &&
+  themeSkeletonContent.includes('role="status"') &&
+  themeSkeletonContent.includes('<SkeletonContext value={true}>') &&
+  themeSkeletonCss.includes('voncms-skeleton-reveal 160ms 300ms ease-out backwards') &&
+  themeSkeletonCss.includes('.dark .voncms-skeleton-sweep::after') &&
+  themeSkeletonCss.includes('.voncms-content img.voncms-image-loading')
+) {
+  pass(
+    "Theme Skeleton Contract: one shared component draws the loading state from each theme's own markup, out of reach of keyboard and screen readers, with no generic card skeleton left."
+  );
+} else {
+  fail(
+    'Theme Skeleton Contract: a generic card skeleton is back, or the shared theme skeleton lost its delay, dark palette or accessibility guards.'
   );
 }
 
@@ -14209,7 +14223,7 @@ const publicDiscoveryThemeContracts = [
       'publicPosts.posts',
       'publicPosts.loadMore',
       'publicPosts.hasMore',
-      'displayedPosts.slice(0, config.breakingNewsCount || 3)',
+      'listPosts.slice(0, config.breakingNewsCount || 3)',
       'config.enableBreaking && !selectedCategory && !activeSearchQuery',
     ],
     forbids: ['? publishedPosts.slice(0, config.breakingNewsCount || 3)'],
@@ -15190,11 +15204,15 @@ if (
   );
 }
 
-const defaultThemeContent = read('src/themes/default/Layout.tsx');
+const defaultThemeContent = readPublicThemeContract('src/themes/default/Layout.tsx');
 if (
-  defaultThemeContent.includes('const isSearching = publicPosts.isLoading;') &&
-  defaultThemeContent.includes(') : isSearching ? (') &&
-  defaultThemeContent.includes('<PublicDiscoverySkeleton />')
+  defaultThemeContent.includes(
+    'const isInitialDiscoveryLoading = publicPosts.isLoading && finalPosts.length === 0;'
+  ) &&
+  defaultThemeContent.includes(
+    'const currentPosts = isInitialDiscoveryLoading ? skeletonPosts(6) : finalPosts;'
+  ) &&
+  defaultThemeContent.includes('<ThemeSkeleton active={isInitialDiscoveryLoading}>')
 ) {
   pass(
     'Default Theme Discovery Loading Contract: first server-backed searches show a loading state instead of jumping straight to the empty-results UI.'
@@ -15208,8 +15226,8 @@ if (
 const digestThemeContent = read('src/themes/digest/Layout.tsx');
 if (
   digestThemeContent.includes('const isSearching = publicPosts.isLoading;') &&
-  digestThemeContent.includes(') : isSearching ? (') &&
-  digestThemeContent.includes('<PublicDiscoverySkeleton />')
+  digestThemeContent.includes('gridPosts.length > 0 || isSearching ? null : publicPosts.error') &&
+  digestThemeContent.includes('<ThemeSkeleton active={isInitialDiscoveryLoading}>')
 ) {
   pass(
     'Digest Theme Discovery Loading Contract: first server-backed searches show a loading state instead of jumping straight to the empty-results UI.'
@@ -15226,26 +15244,22 @@ const remainingDiscoveryLoadingContracts = [
     file: 'src/themes/techpress/Layout.tsx',
     marker:
       'const isInitialDiscoveryLoading = publicPosts.isLoading && paginatedPosts.length === 0;',
-    loader: '<PublicDiscoverySkeleton />',
   },
   {
     name: 'Prism',
     file: 'src/themes/prism/Layout.tsx',
     marker: 'const isInitialDiscoveryLoading = publicPosts.isLoading && currentPosts.length === 0;',
-    loader: '<PublicDiscoverySkeleton className="mb-12" />',
   },
   {
     name: 'Corporate Pro',
     file: 'src/themes/corporate-pro/Layout.tsx',
     marker: 'const isInitialDiscoveryLoading = publicPosts.isLoading && visiblePosts.length === 0;',
-    loader: '<PublicDiscoverySkeleton />',
   },
   {
     name: 'Portfolio',
     file: 'src/themes/portfolio/Layout.tsx',
     marker:
       'const isInitialDiscoveryLoading = publicPosts.isLoading && filteredProjects.length === 0;',
-    loader: '<PublicDiscoverySkeleton />',
   },
 ];
 
@@ -15266,15 +15280,18 @@ if (
 }
 
 const missingDiscoveryLoading = remainingDiscoveryLoadingContracts.flatMap(
-  ({ name, file, marker, loader }) => {
+  ({ name, file, marker }) => {
     const content = readPublicThemeContract(file);
-    return content.includes(marker) && content.includes(loader) ? [] : [`${name} (${file})`];
+    return content.includes(marker) &&
+      content.includes('<ThemeSkeleton active={isInitialDiscoveryLoading}>')
+      ? []
+      : [`${name} (${file})`];
   }
 );
 
 if (missingDiscoveryLoading.length === 0) {
   pass(
-    'Remaining Theme Discovery Loading Contract: TechPress, Prism, Corporate Pro, and Portfolio reuse the compact shared discovery skeleton before empty grids on server-backed category/search fetches.'
+    'Remaining Theme Discovery Loading Contract: TechPress, Prism, Corporate Pro, and Portfolio draw their own cards as the skeleton before empty grids on server-backed category/search fetches.'
   );
 } else {
   fail(

@@ -66,7 +66,7 @@ export const SinglePostLead: React.FC<
   const authorAvatar =
     post.author_data?.avatar || allUsers.find((u) => u.username === authorUsername)?.avatar;
   return (
-    <div className="flow-root min-w-0 animate-fade-in">
+    <div className="flow-root min-w-0">
       <a
         href={getPublicHomeHref()}
         onClick={(event) => handleCrawlableLinkClick(event, onBack)}

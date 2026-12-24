@@ -18,7 +18,8 @@ import {
   PUBLIC_SEARCH_MAX_LENGTH,
   normalizePublicSearchInput,
   usePublicPostsQuery,
-  PublicDiscoverySkeleton,
+  ThemeSkeleton,
+  skeletonPosts,
   PublicDiscoveryRefreshStatus,
   formatDate,
   getPostPublishTimestamp,
@@ -108,7 +109,6 @@ const HomeView: React.FC<{
   };
   const searchLimitExceeded = localSearchTerm.length >= PUBLIC_SEARCH_MAX_LENGTH;
 
-  const currentPosts = publicPosts.posts;
   const hasMorePosts = publicPosts.hasMore;
   const searchResultsAreExact = publicPosts.meta?.totalIsExact !== false;
   const visibleSearchCount = publicPosts.posts.length;
@@ -120,9 +120,10 @@ const HomeView: React.FC<{
     : publicPosts.hasMore
       ? `Showing first ${visibleSearchCount} results`
       : `Showing ${visibleSearchCount} ${visibleSearchLabel}`;
-  const isSearching = publicPosts.isLoading;
+  const isInitialDiscoveryLoading = publicPosts.isLoading && finalPosts.length === 0;
+  const currentPosts = isInitialDiscoveryLoading ? skeletonPosts(6) : finalPosts;
   const isCategoryRefreshing =
-    Boolean(selectedCategory) && publicPosts.isLoading && currentPosts.length > 0;
+    Boolean(selectedCategory) && publicPosts.isLoading && finalPosts.length > 0;
 
   const handleLoadMore = publicPosts.loadMore;
   const loadingMore = publicPosts.loadingMore;
@@ -130,7 +131,7 @@ const HomeView: React.FC<{
   return (
     <div
       className="animate-fade-in w-full max-w-7xl mx-auto"
-      style={{ minHeight: currentPosts.length === 0 ? '100svh' : undefined }}
+      style={{ minHeight: finalPosts.length === 0 ? '100svh' : undefined }}
       aria-busy={isCategoryRefreshing || undefined}
     >
       <div className="max-w-md mx-auto relative mb-8 mt-8">
@@ -204,130 +205,131 @@ const HomeView: React.FC<{
               <p className="text-neutral-500">{searchResultsCopy}</p>
             </div>
           )}
-          {finalPosts.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 opacity-100 transition-opacity duration-300">
-              {currentPosts.map((post, index) => (
-                <React.Fragment key={post.id}>
-                  <article
-                    className="group flex flex-col h-full bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700 hover:shadow-2xl hover:shadow-neutral-200/50 dark:hover:shadow-none transition-all duration-300 cursor-pointer overflow-hidden"
-                    style={{ borderRadius: settings.theme.borderRadius }}
-                    onClick={() => onViewPost(post.id)}
-                  >
-                    <a
-                      href={getPermalink(post, settings)}
-                      onClick={(e) =>
-                        handleCrawlableLinkClick(e, () => {
-                          onViewPost(post.id);
-                        })
-                      }
-                      className="aspect-video bg-neutral-100 dark:bg-neutral-800 overflow-hidden relative block"
-                      aria-label={decodeEntities(post.title)}
+          {currentPosts.length > 0 ? (
+            <ThemeSkeleton active={isInitialDiscoveryLoading}>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 opacity-100 transition-opacity duration-300">
+                {currentPosts.map((post, index) => (
+                  <React.Fragment key={post.id}>
+                    <article
+                      className="group flex flex-col h-full bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700 hover:shadow-2xl hover:shadow-neutral-200/50 dark:hover:shadow-none transition-all duration-300 cursor-pointer overflow-hidden"
+                      style={{ borderRadius: settings.theme.borderRadius }}
+                      onClick={() => onViewPost(post.id)}
                     >
-                      {post.image && (
-                        <ThemeImage
-                          {...getResponsiveImageAttributes(post, 'gridThreeMd')}
-                          alt={decodeEntities(post.title)}
-                          loading={index === 0 ? 'eager' : 'lazy'}
-                          fetchPriority={index === 0 ? 'high' : 'auto'}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                        />
-                      )}
-                      <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"></div>
-                    </a>
-                    <div className="p-8 flex flex-col grow">
-                      <div className="flex items-center justify-between mb-4">
-                        <a
-                          href={getPublicCategoryHref(post.category)}
-                          className="text-xs font-bold uppercase tracking-wider text-primary-600 bg-primary-50 dark:bg-primary-900/20 px-3 py-1 rounded-full hover:bg-primary-100 dark:hover:bg-primary-900/40 cursor-pointer transition-colors"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleCrawlableLinkClick(e, () => onCategoryClick?.(post.category));
-                          }}
-                        >
-                          {post.category}
-                        </a>
-                        <span className="text-xs font-medium text-neutral-400">
-                          {post.readTime || '5 min read'}
-                        </span>
-                      </div>
-                      <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mb-4 leading-tight line-clamp-2 group-hover:text-primary-600 transition-colors">
-                        <a
-                          href={getPermalink(post, settings)}
-                          onClick={(e) =>
-                            handleCrawlableLinkClick(e, () => {
-                              onViewPost(post.id);
-                            })
-                          }
-                          className="hover:text-primary-600"
-                        >
-                          {decodeEntities(post.title)}
-                        </a>
-                      </h3>
-                      <p className="text-neutral-500 dark:text-neutral-400 text-base leading-relaxed mb-6 line-clamp-3 font-light">
-                        {decodeEntities(post.excerpt)}
-                      </p>
-                      <div className="mt-auto pt-6 border-t border-neutral-50 dark:border-neutral-800 flex items-center gap-3">
-                        <AuthorLink
-                          author={post}
-                          href={getPublicProfileHref(getContentAuthorUsername(post))}
-                          onClick={(event) =>
-                            handleCrawlableLinkClick(event, () =>
-                              onViewProfile(getContentAuthorUsername(post))
-                            )
-                          }
-                          aria-label={`View ${post.author}'s profile`}
-                          className="shrink-0 hover:opacity-80 transition-opacity"
-                        >
-                          <UserAvatar
-                            name={post.author}
-                            email={
-                              allUsers.find((u) => u.username === getContentAuthorUsername(post))
-                                ?.email
-                            }
-                            url={
-                              post.author_data?.avatar ||
-                              allUsers.find((u) => u.username === getContentAuthorUsername(post))
-                                ?.avatar
-                            }
-                            size="w-8 h-8"
+                      <a
+                        href={getPermalink(post, settings)}
+                        onClick={(e) =>
+                          handleCrawlableLinkClick(e, () => {
+                            onViewPost(post.id);
+                          })
+                        }
+                        className="aspect-video bg-neutral-100 dark:bg-neutral-800 overflow-hidden relative block"
+                        aria-label={decodeEntities(post.title)}
+                      >
+                        {post.image && (
+                          <ThemeImage
+                            {...getResponsiveImageAttributes(post, 'gridThreeMd')}
+                            alt={decodeEntities(post.title)}
+                            loading={index === 0 ? 'eager' : 'lazy'}
+                            fetchPriority={index === 0 ? 'high' : 'auto'}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                           />
-                        </AuthorLink>
-                        <div className="text-xs">
+                        )}
+                        <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"></div>
+                      </a>
+                      <div className="p-8 flex flex-col grow">
+                        <div className="flex items-center justify-between mb-4">
+                          <a
+                            href={getPublicCategoryHref(post.category)}
+                            className="text-xs font-bold uppercase tracking-wider text-primary-600 bg-primary-50 dark:bg-primary-900/20 px-3 py-1 rounded-full hover:bg-primary-100 dark:hover:bg-primary-900/40 cursor-pointer transition-colors"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleCrawlableLinkClick(e, () => onCategoryClick?.(post.category));
+                            }}
+                          >
+                            {post.category}
+                          </a>
+                          <span className="text-xs font-medium text-neutral-400">
+                            {post.readTime || '5 min read'}
+                          </span>
+                        </div>
+                        <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mb-4 leading-tight line-clamp-2 group-hover:text-primary-600 transition-colors">
+                          <a
+                            href={getPermalink(post, settings)}
+                            onClick={(e) =>
+                              handleCrawlableLinkClick(e, () => {
+                                onViewPost(post.id);
+                              })
+                            }
+                            className="hover:text-primary-600"
+                          >
+                            {decodeEntities(post.title)}
+                          </a>
+                        </h3>
+                        <p className="text-neutral-500 dark:text-neutral-400 text-base leading-relaxed mb-6 line-clamp-3 font-light">
+                          {decodeEntities(post.excerpt)}
+                        </p>
+                        <div className="mt-auto pt-6 border-t border-neutral-50 dark:border-neutral-800 flex items-center gap-3">
                           <AuthorLink
                             author={post}
                             href={getPublicProfileHref(getContentAuthorUsername(post))}
-                            className="font-bold text-neutral-900 dark:text-white block hover:text-primary-600 transition-colors"
                             onClick={(event) =>
                               handleCrawlableLinkClick(event, () =>
                                 onViewProfile(getContentAuthorUsername(post))
                               )
                             }
+                            aria-label={`View ${post.author}'s profile`}
+                            className="shrink-0 hover:opacity-80 transition-opacity"
                           >
-                            {post.author}
+                            <UserAvatar
+                              name={post.author}
+                              email={
+                                allUsers.find((u) => u.username === getContentAuthorUsername(post))
+                                  ?.email
+                              }
+                              url={
+                                post.author_data?.avatar ||
+                                allUsers.find((u) => u.username === getContentAuthorUsername(post))
+                                  ?.avatar
+                              }
+                              size="w-8 h-8"
+                            />
                           </AuthorLink>
-                          <span className="text-neutral-400">
-                            {formatDate(
-                              getPostPublishTimestamp(post),
-                              settings.timeZone,
-                              settings.dateFormat
-                            )}
-                          </span>
+                          <div className="text-xs">
+                            <AuthorLink
+                              author={post}
+                              href={getPublicProfileHref(getContentAuthorUsername(post))}
+                              className="font-bold text-neutral-900 dark:text-white block hover:text-primary-600 transition-colors"
+                              onClick={(event) =>
+                                handleCrawlableLinkClick(event, () =>
+                                  onViewProfile(getContentAuthorUsername(post))
+                                )
+                              }
+                            >
+                              {post.author}
+                            </AuthorLink>
+                            <span className="text-neutral-400">
+                              {formatDate(
+                                getPostPublishTimestamp(post),
+                                settings.timeZone,
+                                settings.dateFormat
+                              )}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </article>
-                  {(index + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
-                    settings.ads.adsEnabled &&
-                    settings.ads.inFeedAd && (
-                      <div className="col-span-1 md:col-span-2 lg:col-span-3 py-8 ad-slot-flex">
-                        <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
-                      </div>
-                    )}
-                </React.Fragment>
-              ))}
-            </div>
-          ) : isSearching ? (
-            <PublicDiscoverySkeleton />
+                    </article>
+                    {!isInitialDiscoveryLoading &&
+                      (index + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
+                      settings.ads.adsEnabled &&
+                      settings.ads.inFeedAd && (
+                        <div className="col-span-1 md:col-span-2 lg:col-span-3 py-8 ad-slot-flex">
+                          <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
+                        </div>
+                      )}
+                  </React.Fragment>
+                ))}
+              </div>
+            </ThemeSkeleton>
           ) : publicPosts.error ? (
             <p
               role="alert"

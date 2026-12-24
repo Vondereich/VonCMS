@@ -60,7 +60,7 @@ const TrendingTicker: React.FC<{
                 <span className="opacity-40" style={{ color: accentColor }}>
                   #
                 </span>
-                {decodeEntities(post.title)}
+                <span>{decodeEntities(post.title)}</span>
               </a>
             ))}
             {/* Duplicate for infinite marquee effect - only if enabled */}
@@ -76,7 +76,7 @@ const TrendingTicker: React.FC<{
                   <span className="opacity-40" style={{ color: accentColor }}>
                     #
                   </span>
-                  {decodeEntities(post.title)}
+                  <span>{decodeEntities(post.title)}</span>
                 </a>
               ))}
           </div>

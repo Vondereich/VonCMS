@@ -20,6 +20,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../../utils/linkEvents';
+import ThemeImage from '../../../../themes/shared/ThemeImage';
 import { SafeImage } from '../../../../components/SafeImage';
 import {
   getProfileDisplayRole,
@@ -444,9 +445,9 @@ const UserProfile: React.FC<ProfileProps> = ({
                     onClick={(event) => handleCrawlableLinkClick(event, () => onViewPost(post.id))}
                     className="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-100 dark:border-neutral-800 cursor-pointer hover:shadow-lg hover:border-primary-200 dark:hover:border-primary-800 transition-all group flex gap-4"
                   >
-                    <div className="w-24 h-24 rounded-xl bg-neutral-200 dark:bg-neutral-800 overflow-hidden shrink-0">
+                    <div className="relative w-24 h-24 rounded-xl bg-neutral-200 dark:bg-neutral-800 overflow-hidden shrink-0">
                       {post.image && (
-                        <img
+                        <ThemeImage
                           {...getResponsiveImageAttributes(post, 'thumbnail96')}
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"

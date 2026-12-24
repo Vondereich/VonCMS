@@ -159,6 +159,7 @@ if (!function_exists('voncms_build_initial_content_state')) {
         'published_at' => $post['published_at'] ?? null,
         'status' => $post['status'] ?? 'published',
       ];
+      $pagePayload = voncms_with_content_image_sizes($pagePayload, $uploadsDirectory);
       return [
         'status' => 'loaded',
         'contentType' => 'page',
@@ -197,6 +198,7 @@ if (!function_exists('voncms_build_initial_content_state')) {
       'published_at' => $post['published_at'] ?? null,
       'keywords' => $post['keywords'] ?? '',
     ];
+    $postPayload = voncms_with_content_image_sizes($postPayload, $uploadsDirectory);
     return [
       'status' => 'loaded',
       'contentType' => 'post',

@@ -39,6 +39,8 @@ const expectedEncodingOperations = {
   'public/core/ResponseHelper.php': { html_entity_decode: 1 },
   'public/document_seo_helper.php': { html_entity_decode: 2 },
   'public/index.php': { htmlspecialchars: 45 },
+  // Turns a saved src attribute into the file path and the lookup key; never printed as HTML.
+  'public/media_variants.php': { html_entity_decode: 1 },
   'public/news_sitemap_helper.php': { htmlspecialchars: 1 },
   'public/rss.php': { html_entity_decode: 1, htmlspecialchars: 15 },
   'public/search_query_helper.php': { html_entity_decode: 1 },

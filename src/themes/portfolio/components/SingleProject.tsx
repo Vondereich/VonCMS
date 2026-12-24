@@ -40,50 +40,16 @@ type SingleProjectProps = Pick<
   onBack: () => void;
 };
 
-// ===== SINGLE PROJECT VIEW =====
-const SingleProject = ({
+// ===== PROJECT HEADER =====
+export const ProjectLead = ({
   project,
   colors,
-  onBack,
-  comments,
-  user,
-  onAddComment,
-  onLikeComment,
-  onReplyComment,
-  onLoadMoreComments,
-  hasMoreComments,
-  commentsLoading,
-  commentsError,
-  onLogin,
   settings,
-  onViewProfile,
-  posts, // Added
-  onPostClick, // Added
-}: SingleProjectProps) => {
-  // Plugin Hooks (v1.9.9)
+  onBack,
+}: Pick<SingleProjectProps, 'project' | 'colors' | 'settings' | 'onBack'>) => {
   const articlePresentation = useArticlePresentation(project.image, project.content);
-  const { component: aiSummary, position: aiSummaryPos } = useAISummary(
-    settings,
-    project.content || ''
-  ) || { component: null, position: 'top' };
-  const relatedPosts = useRelatedPosts(
-    settings,
-    project,
-    posts || [],
-    (p) => onPostClick && onPostClick(p.id),
-    {
-      primary: colors.accent,
-      secondary: colors.textSecondary,
-      surface: colors.bgSecondary,
-      surfaceAlt: colors.bgTertiary,
-      border: colors.cardBorder,
-      text: colors.text,
-      textSecondary: colors.textMuted,
-    }
-  );
-
   return (
-    <article style={{ background: colors.bg }} className="min-h-screen">
+    <>
       {/* Back button - Floating */}
       <a
         href={getPublicHomeHref()}
@@ -139,6 +105,55 @@ const SingleProject = ({
         className="max-w-7xl mx-auto px-6 -mt-16 mb-16 relative z-10"
         frameClassName="rounded-2xl shadow-2xl"
       />
+    </>
+  );
+};
+
+// ===== SINGLE PROJECT VIEW =====
+const SingleProject = ({
+  project,
+  colors,
+  onBack,
+  comments,
+  user,
+  onAddComment,
+  onLikeComment,
+  onReplyComment,
+  onLoadMoreComments,
+  hasMoreComments,
+  commentsLoading,
+  commentsError,
+  onLogin,
+  settings,
+  onViewProfile,
+  posts, // Added
+  onPostClick, // Added
+}: SingleProjectProps) => {
+  // Plugin Hooks (v1.9.9)
+  const articlePresentation = useArticlePresentation(project.image, project.content);
+  const { component: aiSummary, position: aiSummaryPos } = useAISummary(
+    settings,
+    project.content || ''
+  ) || { component: null, position: 'top' };
+  const relatedPosts = useRelatedPosts(
+    settings,
+    project,
+    posts || [],
+    (p) => onPostClick && onPostClick(p.id),
+    {
+      primary: colors.accent,
+      secondary: colors.textSecondary,
+      surface: colors.bgSecondary,
+      surfaceAlt: colors.bgTertiary,
+      border: colors.cardBorder,
+      text: colors.text,
+      textSecondary: colors.textMuted,
+    }
+  );
+
+  return (
+    <article style={{ background: colors.bg }} className="min-h-screen">
+      <ProjectLead project={project} colors={colors} settings={settings} onBack={onBack} />
 
       {/* AI Summary Plugin */}
       {aiSummaryPos === 'top' && aiSummary}

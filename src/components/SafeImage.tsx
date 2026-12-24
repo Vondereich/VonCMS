@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { normalizeImageSource } from '../utils/siteUtils';
+import { useIsSkeleton } from './skeletonContext';
 
 type SafeImageProps = Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   src?: string;
@@ -12,12 +13,17 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   onError,
   ...props
 }) => {
+  const isSkeleton = useIsSkeleton();
   const [hasFailed, setHasFailed] = useState(false);
   const safeSrc = normalizeImageSource(src);
 
   useEffect(() => {
     setHasFailed(false);
   }, [safeSrc]);
+
+  if (isSkeleton) {
+    return <span className={`voncms-skeleton-image ${props.className ?? ''}`} aria-hidden="true" />;
+  }
 
   if (!safeSrc || hasFailed) {
     return <>{fallback}</>;

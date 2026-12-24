@@ -8,7 +8,8 @@ import {
   LoadMoreButton,
   AdBlock,
   usePublicPostsQuery,
-  PublicDiscoverySkeleton,
+  ThemeSkeleton,
+  skeletonPosts,
   PublicDiscoveryRefreshStatus,
 } from '../../shared';
 import { PortfolioSettings, PortfolioColors } from '../portfolioTheme';
@@ -134,9 +135,7 @@ const ProjectsSection = ({
           style={{ color: colors.accent }}
         />
 
-        {isInitialDiscoveryLoading ? (
-          <PublicDiscoverySkeleton />
-        ) : publicPosts.error && filteredProjects.length === 0 ? (
+        {!isInitialDiscoveryLoading && publicPosts.error && filteredProjects.length === 0 ? (
           <p
             role="alert"
             className="py-12 text-center text-sm"
@@ -147,36 +146,41 @@ const ProjectsSection = ({
         ) : (
           <>
             {/* Projects grid */}
-            <div className={`grid ${gridCols[settings.projectColumns as 2 | 3 | 4]} gap-8`}>
-              {filteredProjects.map((project: Post, index: number) => (
-                <React.Fragment key={project.id}>
-                  <ProjectCard
-                    key={project.id}
-                    project={project}
-                    colors={colors}
-                    settings={settings}
-                    siteSettings={siteSettings}
-                    index={index}
-                    onClick={onProjectClick}
-                    imageMode={
-                      settings.projectColumns === 4
-                        ? 'gridFourMd'
-                        : settings.projectColumns === 3
-                          ? 'gridThreeMd'
-                          : 'gridTwoMd'
-                    }
-                  />
-                  {siteSettings.ads?.adsEnabled &&
-                    siteSettings.ads?.inFeedAd &&
-                    (index + 1) % (siteSettings.ads.inFeedFrequency || 6) === 0 && (
-                      <div className="col-span-full min-w-0 py-4 ad-slot-flex">
-                        <AdBlock content={siteSettings.ads.inFeedAd} slotId={`infeed-${index}`} />
-                      </div>
-                    )}
-                </React.Fragment>
-              ))}
-            </div>
-
+            <ThemeSkeleton active={isInitialDiscoveryLoading}>
+              <div className={`grid ${gridCols[settings.projectColumns as 2 | 3 | 4]} gap-8`}>
+                {(isInitialDiscoveryLoading
+                  ? skeletonPosts(settings.projectColumns * 2)
+                  : filteredProjects
+                ).map((project: Post, index: number) => (
+                  <React.Fragment key={project.id}>
+                    <ProjectCard
+                      key={project.id}
+                      project={project}
+                      colors={colors}
+                      settings={settings}
+                      siteSettings={siteSettings}
+                      index={index}
+                      onClick={onProjectClick}
+                      imageMode={
+                        settings.projectColumns === 4
+                          ? 'gridFourMd'
+                          : settings.projectColumns === 3
+                            ? 'gridThreeMd'
+                            : 'gridTwoMd'
+                      }
+                    />
+                    {!isInitialDiscoveryLoading &&
+                      siteSettings.ads?.adsEnabled &&
+                      siteSettings.ads?.inFeedAd &&
+                      (index + 1) % (siteSettings.ads.inFeedFrequency || 6) === 0 && (
+                        <div className="col-span-full min-w-0 py-4 ad-slot-flex">
+                          <AdBlock content={siteSettings.ads.inFeedAd} slotId={`infeed-${index}`} />
+                        </div>
+                      )}
+                  </React.Fragment>
+                ))}
+              </div>
+            </ThemeSkeleton>
             {/* Load More Button */}
             <div className="mt-16">
               <LoadMoreButton
@@ -194,7 +198,7 @@ const ProjectsSection = ({
               />
             </div>
 
-            {filteredProjects.length === 0 && (
+            {!isInitialDiscoveryLoading && filteredProjects.length === 0 && (
               <div
                 className="text-center py-20 rounded-2xl"
                 style={{ background: colors.bgTertiary }}
