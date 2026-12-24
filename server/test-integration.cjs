@@ -10842,7 +10842,7 @@ const publicBootstrapSourceMarkers = [
   '$initialState = voncms_build_initial_content_state(',
   '$postPayload = [',
   "'title' => $post['title'] ?? '',",
-  "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');",
+  "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);",
 ];
 const homepagePostsFetchCount = indexContent.split(homepagePostsFetchMarker).length - 1;
 if (
@@ -10870,6 +10870,14 @@ assertIncludes(
     'class="voncms-noscript-item"',
     'class="voncms-noscript-content"',
     'echo $noscriptPostContent;',
+    "if ($seoImageKind === 'featured') {",
+    'voncms_add_noscript_featured_image($noscriptPostContent, $post, $basePath)',
+    'echo voncms_render_noscript_byline($post, $basePath, $dateFormatValue);',
+    'echo voncms_render_noscript_item($hp, $basePath, $dateFormatValue);',
+    'voncms_render_noscript_not_found($basePath);',
+    'voncms_fetch_public_profile_posts(',
+    '.voncms-noscript-categories',
+    '.voncms-noscript-content img',
     '.voncms-noscript-content p + p',
     '.voncms-noscript-home:focus-visible',
     '.voncms-noscript-item a:focus-visible',
@@ -11260,9 +11268,7 @@ if (
   phpSeoSchemaHelperContent.includes("$schemaData['url'] = $seoUrl;") &&
   phpSeoSchemaHelperContent.includes('function voncms_truncate_word_safe') &&
   phpSeoSchemaHelperContent.includes('voncms_truncate_word_safe(') &&
-  indexContent.includes(
-    "voncms_truncate_word_safe(voncms_extract_plaintext_for_noscript($hp['excerpt']), 200)"
-  ) &&
+  indexContent.includes("voncms_extract_plaintext_for_noscript($item['excerpt'] ?? '')") &&
   phpSeoSchemaHelperContent.includes("$schemaData['mainEntityOfPage'] = [") &&
   phpSeoSchemaHelperContent.includes("$schemaData['articleSection'] = $articleSection;") &&
   phpSeoSchemaHelperContent.includes("$schemaData['inLanguage'] = $schemaLanguage;") &&
@@ -15520,7 +15526,7 @@ assertIncludes(
   'Single Post Noscript Whitespace Contract',
   readPublicDocument(),
   [
-    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');",
+    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);",
     'echo $noscriptPostContent;',
   ],
   'Single Post Noscript Whitespace Contract: allowlisted HTML retains paragraph and link structure.',
@@ -15761,7 +15767,7 @@ if (
   phpSeoSchemaHelperContent.includes('function voncms_render_noscript_post_content') &&
   phpSeoSchemaHelperContent.includes('function voncms_render_noscript_post_node') &&
   publicIndexContent.includes(
-    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');"
+    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);"
   ) &&
   !publicIndexContent.includes("<?php echo $post['content'] ?? ''; ?>")
 ) {

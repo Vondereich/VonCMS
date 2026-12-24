@@ -75,6 +75,57 @@ function voncms_resolve_public_profile(PDO $pdo, string $username): ?array
   return $user;
 }
 
+if (!function_exists('voncms_fetch_public_profile_posts')) {
+  /**
+   * Newest published articles of one registered author, each with its site path in "url".
+   *
+   * @return array<int, array<string, mixed>>
+   */
+  function voncms_fetch_public_profile_posts(
+    PDO $pdo,
+    string $username,
+    string $currentTime,
+    string $permalinkStructure,
+    int $limit = 10,
+  ): array {
+    $author = DataBoundary::statement(
+      $pdo->prepare('SELECT id FROM users WHERE username = ? LIMIT 1'),
+    );
+    $author->execute([$username]);
+    $authorId = (int) $author->fetchColumn();
+    if ($authorId < 1) {
+      return [];
+    }
+
+    // The shared listing query picks IDs from the author index before it reads article content.
+    $publishedAtSql = voncms_publication_column_sql($pdo, 'posts', 'p');
+    $statement = DataBoundary::statement(
+      $pdo->prepare(
+        voncms_post_listing_sql(
+          $pdo,
+          "p.id, p.title, p.slug, p.category, p.image_url, p.scheduled_at, p.created_at,
+           COALESCE(NULLIF(p.excerpt, ''), SUBSTRING(p.content, 1, 200)) AS excerpt,
+           {$publishedAtSql}",
+          "WHERE p.author_id = :currentUserId AND p.status = 'published'
+             AND (p.scheduled_at IS NULL OR p.scheduled_at <= :currentTime)",
+          false,
+        ),
+      ),
+    );
+    $statement->bindValue(':currentUserId', $authorId, PDO::PARAM_INT);
+    $statement->bindValue(':currentTime', $currentTime);
+    $statement->bindValue(':limit', max(1, min(50, $limit)), PDO::PARAM_INT);
+    $statement->bindValue(':offset', 0, PDO::PARAM_INT);
+    $statement->execute();
+    $posts = DataBoundary::rows($statement->fetchAll(PDO::FETCH_ASSOC));
+    foreach ($posts as &$post) {
+      $post['url'] = buildCanonicalContentPath($post, $permalinkStructure, 'post');
+    }
+    unset($post);
+    return $posts;
+  }
+}
+
 if (!function_exists('voncms_normalize_public_categories')) {
   /**
    * @param mixed $categories

@@ -496,6 +496,17 @@ try {
         $profileUser = voncms_resolve_public_profile($pdo, $profileUsername);
 
         if ($profileUser) {
+          try {
+            $noscriptProfilePosts = voncms_fetch_public_profile_posts(
+              $pdo,
+              (string) $profileUser['username'],
+              $publicContentCurrentTime,
+              $permalinkStructureValue,
+            );
+          } catch (Throwable $e) {
+            // The profile itself is still complete without this list.
+            $noscriptProfilePosts = [];
+          }
           $profileSeo = voncms_build_profile_document_seo(
             $profileUser,
             $seoTitle,
@@ -1076,21 +1087,34 @@ $cssFile = $publicAssets['cssFile'];
   $noscriptNextHref = $noscriptListing['nextHref'];
   $showNoscriptLogo = $noscriptListing['showLogo'];
   $showNoscriptTitle = $noscriptListing['showTitle'];
+  $noscriptCategories = voncms_render_noscript_categories(
+    $publicSettingsSnapshot['publicCategories'] ?? [],
+    $basePath,
+  );
   ?>
   <?php if (isset($post) && !empty($post)): ?>
     <?php
-    $noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');
+    $noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);
+    if ($seoImageKind === 'featured') {
+      $noscriptPostContent = voncms_add_noscript_featured_image($noscriptPostContent, $post, $basePath);
+    }
     ?>
     <noscript>
       <article class="voncms-noscript voncms-noscript-article">
         <header class="voncms-noscript-header">
           <a class="voncms-noscript-home" href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8'); ?>">Back to Home</a>
-          <h1><?php echo htmlspecialchars($post['title'] ?? '', ENT_QUOTES, 'UTF-8'); ?></h1>
+          <h1><?php echo voncms_noscript_text($post['title'] ?? ''); ?></h1>
+          <?php
+          if ($seoImageKind === 'featured') {
+            echo voncms_render_noscript_byline($post, $basePath, $dateFormatValue);
+          }
+          ?>
         </header>
         <div class="voncms-noscript-content"><?php
           // Constructed from escaped text and allowlisted HTML in the helper.
           echo $noscriptPostContent;
         ?></div>
+        <?php echo $noscriptCategories; ?>
       </article>
     </noscript>
   <?php elseif ($noscriptDiscoveryLanding): ?>
@@ -1109,12 +1133,7 @@ $cssFile = $publicAssets['cssFile'];
         </header>
         <main class="voncms-noscript-list">
           <?php foreach ($noscriptListingPosts as $hp): ?>
-            <article class="voncms-noscript-item">
-              <h2><a href="<?php echo htmlspecialchars(rtrim($basePath, '/') . $hp['url'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($hp['title'], ENT_QUOTES, 'UTF-8'); ?></a></h2>
-              <?php if (!empty($hp['excerpt'])): ?>
-                <p><?php echo htmlspecialchars(voncms_truncate_word_safe(voncms_extract_plaintext_for_noscript($hp['excerpt']), 200), ENT_QUOTES, 'UTF-8'); ?></p>
-              <?php endif; ?>
-            </article>
+            <?php echo voncms_render_noscript_item($hp, $basePath, $dateFormatValue); ?>
           <?php endforeach; ?>
           <?php if (empty($noscriptListingPosts)): ?>
             <p class="voncms-noscript-empty">No published articles were found on this page.</p>
@@ -1131,6 +1150,25 @@ $cssFile = $publicAssets['cssFile'];
             <?php endif; ?>
           </nav>
         <?php endif; ?>
+        <?php echo $noscriptCategories; ?>
+      </div>
+    </noscript>
+  <?php elseif (!empty($profileUser) || !empty($isPreheadNotFoundRoute)): ?>
+    <noscript>
+      <div class="voncms-noscript">
+        <?php
+        if (!empty($profileUser)) {
+          voncms_render_noscript_profile(
+            $profileUser,
+            $noscriptProfilePosts ?? [],
+            $basePath,
+            $dateFormatValue,
+          );
+        } else {
+          voncms_render_noscript_not_found($basePath);
+        }
+        echo $noscriptCategories;
+        ?>
       </div>
     </noscript>
   <?php endif; ?>

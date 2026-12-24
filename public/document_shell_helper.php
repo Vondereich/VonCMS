@@ -1,7 +1,8 @@
 <?php
 /**
  * VonCMS - Public Document Shell Helpers
- * Static HTML and critical styles printed by index.php. Status codes, headers and exits stay there.
+ * Static HTML, critical styles and the reading view for visitors without JavaScript, printed by
+ * index.php. Status codes, headers and exits stay there.
  */
 
 $documentShellHelperPath = realpath(__FILE__);
@@ -282,5 +283,219 @@ if (!function_exists('voncms_render_critical_shell_styles')) {
     }
   </style>
 <?php
+  }
+}
+
+if (!function_exists('voncms_noscript_text')) {
+  /** Stored titles and names can hold entities, so decode once before escaping. */
+  function voncms_noscript_text(mixed $value): string
+  {
+    $text = is_scalar($value) ? trim((string) $value) : '';
+    return htmlspecialchars(
+      html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+      ENT_QUOTES | ENT_SUBSTITUTE,
+      'UTF-8',
+    );
+  }
+}
+
+if (!function_exists('voncms_noscript_time')) {
+  /** Site-time value in the same formats as src/utils/dateFormat.ts. */
+  function voncms_noscript_time(mixed $value, string $dateFormat): string
+  {
+    $timestamp = is_string($value) && $value !== '' ? strtotime($value) : false;
+    if ($timestamp === false) {
+      return '';
+    }
+    $format = match ($dateFormat) {
+      'month_day_year_short' => 'M j, Y',
+      'day_month_year_long' => 'j F Y',
+      'day_month_year_short' => 'j M Y',
+      'day_month_year_numeric' => 'd/m/Y',
+      'month_day_year_numeric' => 'm/d/Y',
+      'iso' => 'Y-m-d',
+      default => 'F j, Y',
+    };
+    return '<time datetime="' . date('c', $timestamp) . '">' . date($format, $timestamp) . '</time>';
+  }
+}
+
+if (!function_exists('voncms_noscript_category_link')) {
+  function voncms_noscript_category_link(mixed $category, string $basePath): string
+  {
+    $name = is_scalar($category)
+      ? html_entity_decode(trim((string) $category), ENT_QUOTES | ENT_HTML5, 'UTF-8')
+      : '';
+    if ($name === '') {
+      return '';
+    }
+    $href = rtrim($basePath, '/') . '/?' . voncms_build_public_page_query('', 1, $name);
+    return '<a href="' .
+      htmlspecialchars($href, ENT_QUOTES, 'UTF-8') .
+      '">' .
+      htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+      '</a>';
+  }
+}
+
+if (!function_exists('voncms_render_noscript_byline')) {
+  /**
+   * Author, dates and category. The dates match datePublished and dateModified in the schema.
+   *
+   * @param array<string, mixed> $post Author-normalized row; a listing row can leave the author out.
+   */
+  function voncms_render_noscript_byline(array $post, string $basePath, string $dateFormat): string
+  {
+    $parts = [];
+    $author = voncms_noscript_text($post['author_name'] ?? '');
+    if ($author !== '') {
+      $username = is_string($post['author_username'] ?? null) ? $post['author_username'] : '';
+      $parts[] =
+        'By ' .
+        (!empty($post['author_has_profile']) && $username !== ''
+          ? '<a href="' .
+            htmlspecialchars(rtrim($basePath, '/'), ENT_QUOTES, 'UTF-8') .
+            '/profile/' .
+            rawurlencode($username) .
+            '" rel="author">' .
+            $author .
+            '</a>'
+          : $author);
+    }
+
+    $published = voncms_publication_value($post, 'post');
+    $publishedTime = voncms_noscript_time($published, $dateFormat);
+    if ($publishedTime !== '') {
+      $parts[] = 'Published ' . $publishedTime;
+      $updated = $post['updated_at'] ?? null;
+      $updatedTime = voncms_noscript_time($updated, $dateFormat);
+      if (
+        $updatedTime !== '' &&
+        date('Ymd', (int) strtotime((string) $updated)) >
+          date('Ymd', (int) strtotime((string) $published))
+      ) {
+        $parts[] = 'Updated ' . $updatedTime;
+      }
+    }
+
+    $category = voncms_noscript_category_link($post['category'] ?? null, $basePath);
+    if ($category !== '') {
+      $parts[] = $category;
+    }
+    return $parts === []
+      ? ''
+      : '<p class="voncms-noscript-meta">' . implode(' · ', $parts) . '</p>';
+  }
+}
+
+if (!function_exists('voncms_render_noscript_item')) {
+  /**
+   * One article in a homepage, category, search or profile listing.
+   *
+   * @param array<string, mixed> $item Needs its site path in "url".
+   */
+  function voncms_render_noscript_item(array $item, string $basePath, string $dateFormat): string
+  {
+    $title = voncms_noscript_text($item['title'] ?? '');
+    $image = voncms_noscript_safe_image_src($item['image_url'] ?? '', $basePath);
+    $url = is_string($item['url'] ?? null) ? $item['url'] : '/';
+    $excerpt = voncms_truncate_word_safe(
+      voncms_extract_plaintext_for_noscript($item['excerpt'] ?? ''),
+      200,
+    );
+    return '<article class="voncms-noscript-item">' .
+      ($image === ''
+        ? ''
+        : '<img src="' .
+          htmlspecialchars($image, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+          '" alt="' .
+          $title .
+          '">') .
+      '<h2><a href="' .
+      htmlspecialchars(rtrim($basePath, '/') . $url, ENT_QUOTES, 'UTF-8') .
+      '">' .
+      $title .
+      '</a></h2>' .
+      voncms_render_noscript_byline(
+        array_diff_key($item, ['author_name' => true, 'updated_at' => true]),
+        $basePath,
+        $dateFormat,
+      ) .
+      ($excerpt === ''
+        ? ''
+        : '<p>' . htmlspecialchars($excerpt, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>') .
+      '</article>';
+  }
+}
+
+if (!function_exists('voncms_render_noscript_categories')) {
+  /** Links from every reading view to the homepage and the categories that have articles. */
+  function voncms_render_noscript_categories(mixed $categories, string $basePath): string
+  {
+    $links = '';
+    foreach (array_slice(is_array($categories) ? $categories : [], 0, 50) as $category) {
+      $links .= voncms_noscript_category_link($category, $basePath);
+    }
+    if ($links === '') {
+      return '';
+    }
+    return '<nav class="voncms-noscript-categories" aria-label="Categories"><a href="' .
+      htmlspecialchars(rtrim($basePath, '/') . '/', ENT_QUOTES, 'UTF-8') .
+      '">Home</a>' .
+      $links .
+      '</nav>';
+  }
+}
+
+if (!function_exists('voncms_render_noscript_profile')) {
+  /**
+   * Public profile from the fields of voncms_resolve_public_profile() only.
+   *
+   * @param array<string, mixed> $profileUser
+   * @param array<int, array<string, mixed>> $posts
+   */
+  function voncms_render_noscript_profile(
+    array $profileUser,
+    array $posts,
+    string $basePath,
+    string $dateFormat,
+  ): void {
+    $name =
+      voncms_noscript_text($profileUser['display_name'] ?? '') ?:
+      voncms_noscript_text($profileUser['username'] ?? '');
+    $avatar = voncms_noscript_safe_image_src($profileUser['avatar'] ?? '', $basePath);
+    $bio = voncms_extract_plaintext_for_noscript($profileUser['bio'] ?? '');
+    ?>
+        <header class="voncms-noscript-header">
+          <a class="voncms-noscript-home" href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8'); ?>">Back to Home</a>
+          <?php if ($avatar !== ''): ?>
+            <img class="voncms-noscript-avatar" src="<?php echo htmlspecialchars($avatar, ENT_QUOTES, 'UTF-8'); ?>" alt="<?php echo $name; ?>">
+          <?php endif; ?>
+          <h1><?php echo $name; ?></h1>
+          <?php if ($bio !== ''): ?>
+            <p><?php echo nl2br(htmlspecialchars($bio, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')); ?></p>
+          <?php endif; ?>
+        </header>
+        <?php if ($posts !== []): ?>
+          <main class="voncms-noscript-list" aria-label="Latest articles">
+            <?php foreach ($posts as $post) {
+              echo voncms_render_noscript_item($post, $basePath, $dateFormat);
+            } ?>
+          </main>
+        <?php endif; ?>
+    <?php
+  }
+}
+
+if (!function_exists('voncms_render_noscript_not_found')) {
+  function voncms_render_noscript_not_found(string $basePath): void
+  {
+    ?>
+        <header class="voncms-noscript-header">
+          <a class="voncms-noscript-home" href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8'); ?>">Back to Home</a>
+          <h1>Page not found</h1>
+          <p>The page you are looking for does not exist or has been moved.</p>
+        </header>
+    <?php
   }
 }

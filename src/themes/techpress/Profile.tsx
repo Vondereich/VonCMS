@@ -19,6 +19,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
+import { decodeEntities } from '../../utils/textUtils';
 import ThemeImage from '../shared/ThemeImage';
 import { useProfileActivity } from '../../hooks/useProfileActivity';
 import { useProfileEditor } from '../../hooks/useProfileEditor';
@@ -433,7 +434,7 @@ const TechPressProfile: React.FC<ProfileProps> = ({
                         {post.image && (
                           <ThemeImage
                             {...getResponsiveImageAttributes(post, 'gridThreeFromMd')}
-                            alt={post.title}
+                            alt={decodeEntities(post.title)}
                             loading="lazy"
                             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                           />
@@ -444,7 +445,7 @@ const TechPressProfile: React.FC<ProfileProps> = ({
                       </div>
                       <div className="p-5 flex-1 flex flex-col">
                         <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-3 line-clamp-2 leading-tight group-hover:text-neutral-300 not-dark:group-hover:text-blue-700 transition-colors">
-                          {post.title}
+                          {decodeEntities(post.title)}
                         </h3>
                         <div className="mt-auto flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400 border-t border-slate-100 dark:border-neutral-800 pt-3">
                           <span>{post.readTime || '5 min read'}</span>

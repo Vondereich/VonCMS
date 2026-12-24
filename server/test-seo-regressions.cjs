@@ -38,14 +38,16 @@ const expectedEncodingOperations = {
   'public/api/verify_email.php': { htmlspecialchars: 3 },
   'public/core/ResponseHelper.php': { html_entity_decode: 1 },
   'public/document_seo_helper.php': { html_entity_decode: 2 },
-  'public/index.php': { htmlspecialchars: 45 },
+  // The reading view without JavaScript decodes stored titles and names once, then escapes them.
+  'public/document_shell_helper.php': { html_entity_decode: 2, htmlspecialchars: 12 },
+  'public/index.php': { htmlspecialchars: 41 },
   // Turns a saved src attribute into the file path and the lookup key; never printed as HTML.
   'public/media_variants.php': { html_entity_decode: 1 },
   'public/news_sitemap_helper.php': { htmlspecialchars: 1 },
   'public/rss.php': { html_entity_decode: 1, htmlspecialchars: 15 },
   'public/search_query_helper.php': { html_entity_decode: 1 },
   'public/seo_route_helper.php': { html_entity_decode: 3 },
-  'public/seo_schema_helper.php': { html_entity_decode: 12, htmlspecialchars: 3 },
+  'public/seo_schema_helper.php': { html_entity_decode: 14, htmlspecialchars: 9 },
   'public/sitemap.php': { htmlspecialchars: 6 },
   'public/von_config.sample.php': { htmlspecialchars: 1 },
   'src/components/editor/postEditorTextHelpers.ts': { decodeEntities: 1 },
@@ -68,7 +70,9 @@ const expectedEncodingOperations = {
   'src/themes/portfolio/components/ProjectCard.tsx': { decodeEntities: 3 },
   'src/themes/portfolio/components/SingleProject.tsx': { decodeEntities: 3 },
   'src/themes/prism/Layout.tsx': { decodeEntities: 6 },
+  'src/themes/prism/components/PrismProfile.tsx': { decodeEntities: 2 },
   'src/themes/techpress/Layout.tsx': { decodeEntities: 16 },
+  'src/themes/techpress/Profile.tsx': { decodeEntities: 2 },
   // The shared hero owns the decoded React alt and accessible lightbox label.
   'src/themes/shared/components/ArticleHero.tsx': { decodeEntities: 2 },
   'src/utils/security.ts': { 'DOMPurify.sanitize': 4 },

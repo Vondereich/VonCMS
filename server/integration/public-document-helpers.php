@@ -7,6 +7,7 @@ require $publicDirectory . '/core/DataBoundary.php';
 require $publicDirectory . '/core/ResponseHelper.php';
 require $publicDirectory . '/document_shell_helper.php';
 require $publicDirectory . '/document_seo_helper.php';
+require $publicDirectory . '/public_render_helper.php';
 
 $checks = 0;
 $same = static function (mixed $expected, mixed $actual, string $label) use (&$checks): void {
@@ -146,6 +147,297 @@ foreach (glob($uploads . '2026/12/*') ?: [] as $file) {
 rmdir($uploads . '2026/12');
 rmdir($uploads . '2026');
 rmdir($uploads);
+
+// Visitors and bots without JavaScript read the article from this projection.
+foreach (
+  [
+    'saved image' => [
+      '<p><img src="/site/uploads/a.jpg" alt="A &quot;red&quot; car" width="800" height="450" style="float:left" onerror="alert(1)" class="x"></p>',
+      '<p><img src="/site/uploads/a.jpg" alt="A &quot;red&quot; car" width="800" height="450"></p>',
+    ],
+    'relative address' => ['<img src="uploads/a.jpg">', '<img src="/site/uploads/a.jpg" alt="">'],
+    'other site' => [
+      '<img src="https://img.example/a.jpg?w=1&amp;h=2" alt="x">',
+      '<img src="https://img.example/a.jpg?w=1&amp;h=2" alt="x">',
+    ],
+    'loose sizes' => ['<img src="/a.jpg" width="50%" height="0">', '<img src="/a.jpg" alt="">'],
+    'script address' => ['<p>a<img src="javascript:alert(1)">b</p>', '<p>ab</p>'],
+    'hidden script address' => ["<p>a<img src=\"java\tscript:alert(1)\">b</p>", '<p>ab</p>'],
+    'inline data' => ['<p>a<img src="data:image/png;base64,AAAA">b</p>', '<p>ab</p>'],
+    'protocol-relative' => ['<p>a<img src="//evil.example/a.jpg">b</p>', '<p>ab</p>'],
+    'backslash' => ['<p>a<img src="/\\evil.example/a.jpg">b</p>', '<p>ab</p>'],
+    'credentials' => ['<p>a<img src="https://u:p@evil.example/a.jpg">b</p>', '<p>ab</p>'],
+    'caption' => [
+      '<figure class="x"><a href="/full"><img src="/a.jpg" alt="A"></a><figcaption>Source: <em>QA</em></figcaption></figure>',
+      '<figure><a href="/full"><img src="/a.jpg" alt="A"></a><figcaption>Source: <em>QA</em></figcaption></figure>',
+    ],
+    'YouTube video' => [
+      '<div><iframe src="https://www.youtube-nocookie.com/embed/abcDEF_-123?start=4" title="Launch &amp; test" onload="x()"></iframe></div>',
+      '<div><a href="https://www.youtube.com/watch?v=abcDEF_-123">Video: Launch &amp; test</a><br></div>',
+    ],
+    'Vimeo video' => [
+      '<iframe src="https://player.vimeo.com/video/12345"></iframe>',
+      '<a href="https://vimeo.com/12345">Video: vimeo.com</a><br>',
+    ],
+    'other embed' => [
+      '<iframe src="https://maps.example/embed?a=1&amp;b=2"></iframe>',
+      '<a href="https://maps.example/embed?a=1&amp;b=2">Embedded content: maps.example</a><br>',
+    ],
+    'uploaded video' => [
+      '<video controls><source src="uploads/a.mp4"><p>Old browser</p></video>',
+      '<a href="/site/uploads/a.mp4">Video: a.mp4</a><br>',
+    ],
+    'YouTube playlist' => [
+      '<iframe src="https://www.youtube.com/embed/videoseries?list=PL_abc-1"></iframe>',
+      '<a href="https://www.youtube.com/playlist?list=PL_abc-1">Video: youtube.com</a><br>',
+    ],
+    'YouTube live channel' => [
+      '<iframe src="https://www.youtube.com/embed/live_stream?channel=UC1"></iframe>',
+      '<a href="https://www.youtube.com/embed/live_stream?channel=UC1">Video: youtube.com</a><br>',
+    ],
+    'unlisted Vimeo video' => [
+      '<iframe src="https://player.vimeo.com/video/12345?h=ab12cd&amp;x=1"></iframe>',
+      '<a href="https://vimeo.com/12345/ab12cd">Video: vimeo.com</a><br>',
+    ],
+    'space in a file name' => [
+      '<img src="/uploads/my photo.jpg" alt="">',
+      '<img src="/uploads/my%20photo.jpg" alt="">',
+    ],
+    'unsafe embeds' => [
+      '<iframe src="javascript:alert(1)"></iframe><iframe srcdoc="<b>x</b>"></iframe><video src="data:video/mp4;base64,AA"></video>',
+      '',
+    ],
+    'table' => [
+      '<table class="x"><caption>Prices</caption><thead><tr><th colspan="2" scope="col">Item</th></tr></thead><tbody><tr><td>Rice</td><td rowspan="x">RM5</td></tr></tbody></table>',
+      '<table><caption>Prices</caption><thead><tr><th colspan="2">Item</th></tr></thead><tbody><tr><td>Rice</td><td>RM5</td></tr></tbody></table>',
+    ],
+  ]
+  as $label => [$input, $expected]
+) {
+  $same(
+    $expected,
+    voncms_render_noscript_post_content($input, '/site/'),
+    'no-JavaScript ' . $label,
+  );
+}
+$heroPost = ['title' => 'Tom &amp; "Jerry"', 'image_url' => 'uploads/2026/12/hero.jpg'];
+$heroHtml = '<p><img src="/site/uploads/2026/12/hero.jpg" alt="Tom &amp; &quot;Jerry&quot;"></p>';
+$external = ['title' => 'T', 'image_url' => 'https://img.example/a.jpg?x=1&y=2'];
+$externalText = '<p><img src="https://img.example/a.jpg?x=1&amp;y=2" alt=""></p>';
+$otherText = '<p><img src="/site/uploads/2025/12/hero.jpg" alt=""></p>';
+foreach (
+  [
+    'featured image' => [$heroPost, '<p>Text</p>', $heroHtml . '<p>Text</p>'],
+    // The saved address can keep an old domain, so the working featured address replaces it.
+    'same upload in the text' => [
+      $heroPost,
+      '<p>a</p><p><img src="http://old.example/uploads/2026/12/hero.jpg" alt="Mine"></p>',
+      '<p>a</p><p><img src="/site/uploads/2026/12/hero.jpg" alt="Mine"></p>',
+    ],
+    'other upload in the text' => [$heroPost, $otherText, $heroHtml . $otherText],
+    'same external image in the text' => [$external, $externalText, $externalText],
+    'image code shown as text' => [
+      $heroPost,
+      '<p>&lt;img src="/site/uploads/2026/12/hero.jpg"&gt;</p>',
+      $heroHtml . '<p>&lt;img src="/site/uploads/2026/12/hero.jpg"&gt;</p>',
+    ],
+    'no featured image' => [['title' => 'T', 'image_url' => ''], '<p>Text</p>', '<p>Text</p>'],
+    'unsafe featured image' => [
+      ['title' => 'T', 'image_url' => 'javascript:alert(1)'],
+      '<p>Text</p>',
+      '<p>Text</p>',
+    ],
+  ]
+  as $label => [$input, $content, $expected]
+) {
+  $same(
+    $expected,
+    voncms_add_noscript_featured_image($content, $input, '/site/'),
+    'hero ' . $label,
+  );
+}
+
+// Reading details, listings, profiles and missing pages for the same visitors.
+$dated = ['created_at' => '2026-12-05 09:07:00'];
+foreach (
+  [
+    'month_day_year_long' => 'December 5, 2026',
+    'month_day_year_short' => 'Dec 5, 2026',
+    'day_month_year_long' => '5 December 2026',
+    'day_month_year_short' => '5 Dec 2026',
+    'day_month_year_numeric' => '05/12/2026',
+    'month_day_year_numeric' => '12/05/2026',
+    'iso' => '2026-12-05',
+    'unknown' => 'December 5, 2026',
+  ]
+  as $format => $expected
+) {
+  $same(
+    '<time datetime="' . date('c', strtotime('2026-12-05 09:07:00')) . '">' . $expected . '</time>',
+    voncms_noscript_time('2026-12-05 09:07:00', $format),
+    'date ' . $format,
+  );
+}
+$same('', voncms_noscript_time('not a date', 'iso'), 'broken date');
+$same('', voncms_noscript_time(null, 'iso'), 'missing date');
+
+$byline =
+  [
+    'author_name' => 'Aina &amp; Co',
+    'author_username' => 'aina b',
+    'author_has_profile' => true,
+    'category' => 'Nasional &amp; Dunia',
+    'updated_at' => '2026-12-06 10:00:00',
+  ] + $dated;
+$published = voncms_noscript_time('2026-12-05 09:07:00', 'iso');
+$updated = voncms_noscript_time('2026-12-06 10:00:00', 'iso');
+$category = '<a href="/site/?category=Nasional%20%26%20Dunia">Nasional &amp; Dunia</a>';
+foreach (
+  [
+    'complete' => [
+      $byline,
+      'By <a href="/site/profile/aina%20b" rel="author">Aina &amp; Co</a> · Published ' .
+      $published .
+      ' · Updated ' .
+      $updated .
+      ' · ' .
+      $category,
+    ],
+    'same day edit' => [
+      ['updated_at' => '2026-12-05 11:00:00', 'category' => ''] + $byline,
+      'By <a href="/site/profile/aina%20b" rel="author">Aina &amp; Co</a> · Published ' .
+      $published,
+    ],
+    'former author' => [
+      ['author_has_profile' => false, 'updated_at' => null, 'category' => null] + $byline,
+      'By Aina &amp; Co · Published ' . $published,
+    ],
+    'publication time wins' => [
+      ['published_at' => '2026-12-06 10:00:00', 'author_name' => '', 'category' => ''] + $byline,
+      'Published ' . $updated,
+    ],
+    'markup in a name' => [
+      [
+        'author_name' => '<b onclick="x">A</b>',
+        'author_has_profile' => false,
+        'category' => '"><i>',
+      ],
+      'By &lt;b onclick=&quot;x&quot;&gt;A&lt;/b&gt; · <a href="/site/?category=%22%3E%3Ci%3E">&quot;&gt;&lt;i&gt;</a>',
+    ],
+  ]
+  as $label => [$input, $expected]
+) {
+  $same(
+    '<p class="voncms-noscript-meta">' . $expected . '</p>',
+    voncms_render_noscript_byline($input, '/site/', 'iso'),
+    'byline ' . $label,
+  );
+}
+$same('', voncms_render_noscript_byline([], '/site/', 'iso'), 'byline without details');
+
+$item = [
+  'title' => 'A &amp; <b>',
+  'url' => '/a-b',
+  'image_url' => 'uploads/a.jpg',
+  'excerpt' => '<p>Hi</p>',
+];
+$same(
+  '<article class="voncms-noscript-item"><img src="/site/uploads/a.jpg" alt="A &amp; &lt;b&gt;"><h2><a href="/site/a-b">A &amp; &lt;b&gt;</a></h2><p class="voncms-noscript-meta">Published ' .
+    $published .
+    '</p><p>Hi</p></article>',
+  voncms_render_noscript_item($item + $dated, '/site/', 'iso'),
+  'listing item',
+);
+$same(
+  '<article class="voncms-noscript-item"><h2><a href="/x">X</a></h2></article>',
+  voncms_render_noscript_item(
+    ['title' => 'X', 'url' => '/x', 'image_url' => 'javascript:1'],
+    '/',
+    'iso',
+  ),
+  'bare listing item',
+);
+
+$same('', voncms_render_noscript_categories([], '/site/'), 'no categories');
+$same(
+  '<nav class="voncms-noscript-categories" aria-label="Categories"><a href="/site/">Home</a><a href="/site/?category=News">News</a></nav>',
+  voncms_render_noscript_categories(['News', '', ['x']], '/site/'),
+  'category links',
+);
+$same(
+  51,
+  substr_count(voncms_render_noscript_categories(range(1, 200), '/'), '<a '),
+  'bounded category links',
+);
+
+$profileHtml = $print(
+  static fn() => voncms_render_noscript_profile(
+    [
+      'username' => 'aina',
+      'display_name' => 'Aina &amp; Co',
+      'avatar' => '/site/uploads/me.jpg',
+      'bio' => "Writer <script>x</script>\nof news",
+      'email' => 'secret@example.test',
+      'role' => 'Admin',
+    ],
+    [$item + $dated],
+    '/site/',
+    'iso',
+  ),
+);
+foreach (
+  [
+    '<h1>Aina &amp; Co</h1>',
+    '<img class="voncms-noscript-avatar" src="/site/uploads/me.jpg" alt="Aina &amp; Co">',
+    'Writer',
+    'of news',
+    '<a href="/site/a-b">',
+  ]
+  as $marker
+) {
+  $same(true, str_contains($profileHtml, $marker), 'profile ' . $marker);
+}
+foreach (['secret@example.test', 'Admin', '<script'] as $private) {
+  $same(false, str_contains($profileHtml, $private), 'profile hides ' . $private);
+}
+$bareProfile = $print(
+  static fn() => voncms_render_noscript_profile(['username' => 'aina'], [], '/', 'iso'),
+);
+$same(true, str_contains($bareProfile, '<h1>aina</h1>'), 'profile without details');
+$same(false, str_contains($bareProfile, 'Latest articles'), 'profile without articles');
+
+$missing = $print(static fn() => voncms_render_noscript_not_found('/site/'));
+$same(true, str_contains($missing, '<h1>Page not found</h1>'), 'missing page heading');
+$same(true, str_contains($missing, 'href="/site/"'), 'missing page home link');
+
+$pdo = new PDO('sqlite::memory:');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)');
+$pdo->exec(
+  'CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT, slug TEXT, content TEXT, excerpt TEXT, image_url TEXT, category TEXT, author_id INTEGER, status TEXT, scheduled_at TEXT, published_at TEXT, created_at TEXT, updated_at TEXT)',
+);
+$pdo->exec("INSERT INTO users VALUES (1, 'aina'), (2, 'other')");
+$insert = $pdo->prepare(
+  "INSERT INTO posts (slug, title, content, author_id, status, scheduled_at, created_at) VALUES (?, ?, 'Body', ?, ?, ?, ?)",
+);
+foreach (
+  [
+    ['old', 1, 'published', null, '2026-12-01 00:00:00'],
+    ['new', 1, 'published', null, '2026-12-03 00:00:00'],
+    ['draft', 1, 'draft', null, '2026-12-04 00:00:00'],
+    ['future', 1, 'published', '2030-01-01 00:00:00', '2026-12-04 00:00:00'],
+    ['theirs', 2, 'published', null, '2026-12-04 00:00:00'],
+  ]
+  as [$slug, $author, $status, $scheduled, $created]
+) {
+  $insert->execute([$slug, $slug, $author, $status, $scheduled, $created]);
+}
+$profilePosts = static fn(int $limit = 10): array => array_column(
+  voncms_fetch_public_profile_posts($pdo, 'aina', '2026-12-25 00:00:00', 'slug', $limit),
+  'url',
+);
+$same(['/new', '/old'], $profilePosts(), 'profile lists only its published articles, newest first');
+$same(['/new'], $profilePosts(1), 'profile article limit');
 
 foreach (
   [

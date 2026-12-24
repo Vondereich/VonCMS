@@ -4,7 +4,8 @@ declare(strict_types=1);
 $root = dirname(__DIR__, 2);
 require_once $root . '/public/api/post_query_helper.php';
 require_once $root . '/public/api/schema_repair_helper.php';
-require_once $root . '/public/seo_route_helper.php';
+require_once $root . '/public/core/DataBoundary.php';
+require_once $root . '/public/public_render_helper.php';
 $checks = 0;
 function check(bool $condition, string $label): void
 {
@@ -75,6 +76,41 @@ check(
   substr_count($authorSql, 'LEFT JOIN users') === 2 &&
     strpos($authorSql, ':authorName') < strpos($authorSql, 'LIMIT'),
   'author filtering happens before pagination',
+);
+/** Reports MySQL so the real plan is built, then runs it on SQLite without the index hint. */
+class ProfilePlanPdo extends PDO
+{
+  public string $plan = '';
+  public function getAttribute(int $attribute): mixed
+  {
+    return $attribute === PDO::ATTR_DRIVER_NAME ? 'mysql' : parent::getAttribute($attribute);
+  }
+  public function prepare(string $query, array $options = []): PDOStatement|false
+  {
+    $this->plan = $query;
+    return parent::prepare((string) preg_replace('/ FORCE INDEX \(\w+\)/', '', $query), $options);
+  }
+}
+$profileMock = new ProfilePlanPdo('sqlite::memory:');
+$profileMock->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)');
+$profileMock->exec(
+  'CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT, slug TEXT, content TEXT, excerpt TEXT, image_url TEXT, category TEXT, author_id INTEGER, status TEXT, scheduled_at TEXT, published_at TEXT, created_at TEXT, listing_at TEXT)',
+);
+$profileMock->exec("INSERT INTO users VALUES (7, 'writer1')");
+$profileMock->exec(
+  "INSERT INTO posts (slug, author_id, status, created_at, listing_at) VALUES ('a', 7, 'published', '2026-10-01', '2026-10-01'), ('b', 7, 'published', '2026-10-02', '2026-10-02')",
+);
+$profilePosts = voncms_fetch_public_profile_posts(
+  $profileMock,
+  'writer1',
+  '2026-10-03 00:00:00',
+  'slug',
+);
+check(
+  array_column($profilePosts, 'url') === ['/b', '/a'] &&
+    str_contains($profileMock->plan, 'FORCE INDEX (idx_listing_author)') &&
+    str_contains($profileMock->plan, ') chosen'),
+  'profile articles choose indexed IDs before reading article content',
 );
 check(
   !str_contains(voncms_post_count_sql($where), 'JOIN users') &&

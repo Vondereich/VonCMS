@@ -13,6 +13,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
+import { decodeEntities } from '../../../utils/textUtils';
 import ThemeImage from '../../shared/ThemeImage';
 import { useProfileActivity } from '../../../hooks/useProfileActivity';
 import { getProfileDisplayRole, isOwnUserProfile, isStaffUser } from '../../../utils/profileUtils';
@@ -426,7 +427,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                             </span>
                           </div>
                           <h3 className="text-lg font-bold text-white mb-2 group-hover:text-(--color-primary) transition-colors">
-                            {post.title}
+                            {decodeEntities(post.title)}
                           </h3>
                           <p className="text-slate-400 text-sm line-clamp-2">{post.excerpt}</p>
                         </div>
@@ -434,7 +435,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                           <div className="relative w-16 h-16 sm:w-24 sm:h-24 rounded-lg overflow-hidden shrink-0 border border-white/10">
                             <ThemeImage
                               {...getResponsiveImageAttributes(post, 'thumbnail96')}
-                              alt={post.title}
+                              alt={decodeEntities(post.title)}
                               loading="lazy"
                               className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity"
                             />
