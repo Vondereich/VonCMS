@@ -5845,9 +5845,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   id
                 );
             }
+            // The old document still looks ready until the reload commits.
+            await evaluate('window.__qaBeforeReload=true');
             await send('Page.reload', {});
             await wait(
-              'window.__qaNativeReady===true && document.querySelector("#root").textContent.length>0'
+              '!window.__qaBeforeReload && window.__qaNativeReady===true && document.querySelector("#root").textContent.length>0'
             );
             await pause(250);
             assert.equal(await evaluate('window.__qaNativeCalls.length'), crawler ? 0 : 1);
