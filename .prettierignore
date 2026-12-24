@@ -7,3 +7,4 @@ public/assets
 *.min.js
 *.min.css
 public/index.php
+public/document_shell_helper.php

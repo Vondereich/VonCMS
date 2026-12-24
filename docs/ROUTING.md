@@ -80,6 +80,8 @@ It handles things like:
 - deciding whether a slug is a post, a page, or a 404
 - injecting initial data into the frontend
 
+It prints the page with two helpers. `document_seo_helper.php` builds the title, description and first-render data. `document_shell_helper.php` holds the maintenance and outage pages and the critical styles.
+
 In simple terms:
 `index.php` is the main brain for normal page requests.
 

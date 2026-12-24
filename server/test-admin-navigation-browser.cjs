@@ -1207,13 +1207,21 @@ async function main() {
       const marker = source.indexOf('<!-- Theme Guard:');
       const scriptStart = source.indexOf('<script>', marker) + '<script>'.length;
       const guard = source.slice(scriptStart, source.indexOf('</script>', scriptStart));
-      const css = source.match(
+      // The PHP shell prints its critical styles through the document shell helper.
+      const styles =
+        kind === 'php'
+          ? fs.readFileSync(path.join(root, 'public/document_shell_helper.php'), 'utf8')
+          : source;
+      const css = styles.match(
         kind === 'php'
           ? /<style>\s*\/\* Critical shell colours[\s\S]*?<\/style>/
           : /<style>[\s\S]*?<\/style>/
       )?.[0];
       assert.ok(
-        marker >= 0 && css && guard.includes('von_dark_mode'),
+        marker >= 0 &&
+          css &&
+          guard.includes('von_dark_mode') &&
+          (kind !== 'php' || source.includes('voncms_render_critical_shell_styles();')),
         'Actual startup owners required'
       );
       const guards = {};

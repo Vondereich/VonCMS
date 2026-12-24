@@ -72,6 +72,8 @@ require_once __DIR__ . '/content_metrics_helper.php';
 require_once __DIR__ . '/scheduler_helper.php';
 require_once __DIR__ . '/seo_schema_helper.php';
 require_once __DIR__ . '/public_render_helper.php';
+require_once __DIR__ . '/document_shell_helper.php';
+require_once __DIR__ . '/document_seo_helper.php';
 require_once __DIR__ . '/api/analytics_consent_helper.php';
 
 $maintenanceFlag = __DIR__ . '/data/maintenance.flag';
@@ -125,65 +127,8 @@ if (file_exists($maintenanceFlag)) {
     header('Content-Type: text/html; charset=UTF-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
-    // Simple standalone HTML
-?>
-    <!DOCTYPE html>
-    <html lang="en">
-
-    <head>
-      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Site Maintenance</title>
-      <style>
-        body {
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-          background: #f8fafc;
-          color: #334155;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          height: 100vh;
-          margin: 0;
-        }
-
-        .card {
-          background: white;
-          padding: 2.5rem;
-          border-radius: 1rem;
-          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-          text-align: center;
-          max-width: 450px;
-          width: 90%;
-        }
-
-        h1 {
-          color: #0f172a;
-          margin: 0 0 1rem 0;
-          font-size: 1.8rem;
-        }
-
-        p {
-          margin: 0;
-          line-height: 1.6;
-        }
-
-        .icon {
-          font-size: 3rem;
-          margin-bottom: 1rem;
-        }
-      </style>
-    </head>
-
-    <body>
-      <div class="card">
-        <div class="icon">&#128736;&#65039;</div>
-        <h1>Under Maintenance</h1>
-        <p>We are currently performing scheduled maintenance to improve our systems. We will be back shortly.</p>
-      </div>
-    </body>
-
-    </html>
-    <?php exit();
+    voncms_render_maintenance_page();
+    exit();
   }
 }
 
@@ -213,57 +158,9 @@ if (file_exists($configFile) && !$isInstallPath) {
     // Check if credentials are actually configured (not empty defaults)
     if (!empty($db_host) && !empty($db_name)) {
       // Credentials exist but connection failed = show error
-      http_response_code(503); ?>
-      <!DOCTYPE html>
-      <html lang="en">
-
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Database Error</title>
-        <style>
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            margin: 0;
-            background: #f1f5f9;
-          }
-
-          .error-box {
-            text-align: center;
-            padding: 40px;
-            background: white;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-            max-width: 500px;
-          }
-
-          h1 {
-            color: #dc2626;
-            margin: 0 0 16px;
-            font-size: 24px;
-          }
-
-          p {
-            color: #64748b;
-            margin: 0;
-            line-height: 1.6;
-          }
-        </style>
-      </head>
-
-      <body>
-        <div class="error-box">
-          <h1>Error establishing a database connection</h1>
-          <p>This either means that the database server is down, or the database credentials are incorrect.</p>
-        </div>
-      </body>
-
-      </html>
-<?php exit();
+      http_response_code(503);
+      voncms_render_database_error_page();
+      exit();
     }
     // If credentials empty = not installed yet, let it continue to install wizard
   }
@@ -553,16 +450,10 @@ try {
           }
 
           $post = ResponseHelper::normalizeContentAuthor($post);
-          $cleanTitle = html_entity_decode($post['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-          $seoTitle = $cleanTitle . ' | ' . $seoTitle;
-
-          $desc = voncms_pick_seo_description($post);
-          $cleanDesc = voncms_clean_seo_description($desc);
-          if ($cleanDesc !== '') {
-            $seoDescription = $cleanDesc;
-          }
-
-          $seoImage = $post['image_url'] ?? '';
+          $contentSeo = voncms_build_content_document_seo($post, $seoTitle, $seoDescription);
+          $seoTitle = $contentSeo['seoTitle'];
+          $seoDescription = $contentSeo['seoDescription'];
+          $seoImage = $contentSeo['seoImage'];
           $seoImageKind = 'featured';
 
           $seoOgType = 'article';
@@ -604,46 +495,19 @@ try {
         $profileUser = voncms_resolve_public_profile($pdo, $profileUsername);
 
         if ($profileUser) {
-          $profileDisplayName = trim((string) ($profileUser['display_name'] ?? ''));
-          $profileName = html_entity_decode($profileDisplayName !== '' ? $profileDisplayName : (string) ($profileUser['username'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-          $profileBio = trim((string) ($profileUser['bio'] ?? ''));
-          $profileDescription = voncms_clean_seo_description($profileBio);
-          if ($profileDescription === '') {
-            $profileDescription = voncms_truncate_word_safe(
-              'Profile of ' . $profileName . ' on ' . ($siteName ?? $seoTitle),
-              160,
-            );
-          }
-          $profileAvatar = ResponseHelper::scrubAvatarUrl((string) ($profileUser['avatar'] ?? ''));
-          $profileAvatar = voncms_normalize_public_media_url($profileAvatar);
-          $profileAvatar = voncms_absolute_public_url($profileAvatar, $domainUrl);
-          $profilePath = '/profile/' . rawurlencode((string) $profileUser['username']);
-
-          $seoTitle = $profileName . ' | ' . $seoTitle;
-          $seoDescription = $profileDescription;
-          $seoImage = $profileAvatar;
+          $profileSeo = voncms_build_profile_document_seo(
+            $profileUser,
+            $seoTitle,
+            $siteName,
+            $domainUrl,
+          );
+          $seoTitle = $profileSeo['seoTitle'];
+          $seoDescription = $profileSeo['seoDescription'];
+          $seoImage = $profileSeo['seoImage'];
           $seoImageKind = 'profile';
-          $seoUrl = $domainUrl . $profilePath;
+          $seoUrl = $profileSeo['seoUrl'];
           $seoOgType = 'profile';
-          $schemaPerson = [
-            '@type' => 'Person',
-            'name' => $profileName,
-            'url' => $seoUrl,
-          ];
-          if ($profileDescription !== '') {
-            $schemaPerson['description'] = $profileDescription;
-          }
-          if (!empty($profileAvatar)) {
-            $schemaPerson['image'] = $profileAvatar;
-          }
-          $schemaData = [
-            '@context' => 'https://schema.org',
-            '@type' => 'ProfilePage',
-            'name' => $profileName . ' | ' . ($siteName ?? 'Profile'),
-            'url' => $seoUrl,
-            'description' => $profileDescription,
-            'mainEntity' => $schemaPerson,
-          ];
+          $schemaData = $profileSeo['schemaData'];
         }
       }
 
@@ -683,16 +547,10 @@ try {
 
         if ($post) {
           $post = ResponseHelper::normalizeContentAuthor($post);
-          $cleanTitle = html_entity_decode($post['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-          $seoTitle = $cleanTitle . ' | ' . $seoTitle;
-
-          $desc = voncms_pick_seo_description($post);
-          $cleanDesc = voncms_clean_seo_description($desc);
-          if ($cleanDesc !== '') {
-            $seoDescription = $cleanDesc;
-          }
-
-          $seoImage = $post['image_url'] ?? '';
+          $contentSeo = voncms_build_content_document_seo($post, $seoTitle, $seoDescription);
+          $seoTitle = $contentSeo['seoTitle'];
+          $seoDescription = $contentSeo['seoDescription'];
+          $seoImage = $contentSeo['seoImage'];
           $seoImageKind = $resolvedContentType === 'post' ? 'featured' : '';
 
           // --------------------------------------------
@@ -842,21 +700,7 @@ try {
     header('Cache-Control: private, no-store');
     header('X-Robots-Tag: noindex, nofollow');
     header('Content-Type: text/html; charset=UTF-8');
-    echo <<<'HTML'
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow">
-  <title>Temporarily unavailable</title>
-</head>
-<body>
-  <h1>Temporarily unavailable</h1>
-  <p>Please try again shortly.</p>
-</body>
-</html>
-HTML;
+    voncms_render_content_unavailable_page();
     return;
   }
   // Retain default rendering for other exceptions.
@@ -967,32 +811,14 @@ $cssFile = $publicAssets['cssFile'];
   <!-- Google Search Console Verification -->
   <?php if (!empty($seo['googleSearchConsole'])):
 
-    $gsc = $seo['googleSearchConsole'];
-    // Smart Extract: If user pasted full tag, get only the content attribute
-    if (preg_match('/content=["\']([^"\']+)["\']/', $gsc, $m)) {
-      $gsc = $m[1];
-    }
+    $gsc = voncms_extract_verification_content($seo['googleSearchConsole']);
   ?>
     <meta name="google-site-verification" content="<?php echo htmlspecialchars($gsc, ENT_COMPAT, 'UTF-8', false); ?>">
   <?php
   endif; ?>
 
   <?php if (!empty($adsenseVerification)):
-    $adv = $adsenseVerification;
-    // Smart Extract: If user pasted full tag, get only the content attribute
-    if (preg_match('/content=["\']([^"\']+)["\']/', $adv, $m)) {
-      $adv = $m[1];
-    }
-    // Also handle if user pasted "ca-pub-..." or "pub-..." directly.
-    // Ensure we have the "ca-pub" prefix if it's missing.
-    // SMART FIX: If user pasted a full ads.txt line (domain, pub-id, relation, cert), extract only the pub-id.
-    if (preg_match('/pub-\d+/', $adv, $m)) {
-      $adv = $m[0];
-    }
-    // Prepend 'ca-' if it's missing but pub- is present
-    if (stripos($adv, 'pub-') === 0) {
-      $adv = 'ca-' . $adv;
-    }
+    $adv = voncms_normalize_adsense_publisher($adsenseVerification);
   ?>
     <!-- Google AdSense Verification -->
     <meta name="google-adsense-account" content="<?php echo htmlspecialchars($adv, ENT_COMPAT, 'UTF-8', false); ?>">
@@ -1132,73 +958,12 @@ $cssFile = $publicAssets['cssFile'];
   $initialState = ['status' => 'idle', 'contentType' => null, 'post' => null, 'page' => null];
 
   if ($path !== '' && isset($post) && $post) {
-    $hydratedType = ($resolvedContentType ?? 'post') === 'page' ? 'page' : 'post';
-
-    if ($hydratedType === 'page') {
-      $initialPagePayload = [
-        'id'               => $post['id'] ?? 0,
-        'title'            => $post['title'] ?? '',
-        'slug'             => $post['slug'] ?? '',
-        'content'          => $post['content'] ?? '',
-        'excerpt'          => $post['excerpt'] ?? '',
-        'meta_description' => $post['meta_description'] ?? '',
-        'keywords'         => $post['keywords'] ?? '',
-        'author'           => $post['author_name'] ?? ($post['author'] ?? ''),
-        'author_data'      => [
-          'username' => $post['author_username'] ?? ($post['author'] ?? ($post['author_name'] ?? '')),
-          'display_name' => $post['author_display_name'] ?? '',
-          'avatar'   => ResponseHelper::scrubAvatarUrl($post['author_avatar'] ?? ''),
-          'hasProfile' => $post['author_has_profile'],
-        ],
-        'author_id'        => isset($post['author_id']) ? (string) $post['author_id'] : null,
-        'created_at'       => $post['created_at'] ?? '',
-        'updated_at'       => $post['updated_at'] ?? '',
-        'published_at'     => $post['published_at'] ?? null,
-        'status'           => $post['status'] ?? 'published',
-      ];
-      $initialState = [
-        'status'      => 'loaded',
-        'contentType' => 'page',
-        'slug'        => basename($path),
-        'page'        => ResponseHelper::shapeContentPayload($initialPagePayload, false),
-        'post'        => null,
-      ];
-    } else {
-      // PHP fetched the post for SEO -> Pass it to React
-      $initialResponsiveImage = voncms_build_responsive_image_data($post['image_url'] ?? '', __DIR__ . '/uploads/');
-      $initialPostPayload = [
-        'id'               => $post['id']               ?? 0,
-        'title'            => $post['title']            ?? '',
-        'slug'             => $post['slug']             ?? '',
-        'content'          => $post['content']          ?? '',
-        'excerpt'          => $post['excerpt']          ?? '',
-        'readTime'         => voncms_calculate_read_time((string) ($post['content'] ?? '')),
-        'meta_description' => $post['meta_description'] ?? '',
-        'image_url'        => $post['image_url']        ?? '',
-        'imageSrcSet'      => $initialResponsiveImage['srcSet'],
-        'category'         => $post['category']         ?? 'Uncategorized',
-        'author'           => $post['author_name']      ?? ($post['author'] ?? ''),
-        'author_data'      => [
-          'username' => $post['author_username'] ?? ($post['author'] ?? ($post['author_name'] ?? '')),
-          'display_name' => $post['author_display_name'] ?? '',
-          'avatar'   => ResponseHelper::scrubAvatarUrl($post['author_avatar'] ?? ''),
-          'hasProfile' => $post['author_has_profile'],
-        ],
-        'author_id'        => isset($post['author_id']) ? (string) $post['author_id'] : null,
-        'created_at'       => $post['created_at']       ?? '',
-        'updated_at'       => $post['updated_at']       ?? '',
-        'scheduled_at'     => $post['scheduled_at']     ?? null,
-        'published_at'     => $post['published_at']     ?? null,
-        'keywords'         => $post['keywords']         ?? '',
-      ];
-      $initialState = [
-        'status'      => 'loaded',
-        'contentType' => 'post',
-        'slug'        => basename($path),
-        'post'        => ResponseHelper::shapeContentPayload($initialPostPayload, false),
-        'page'        => null,
-      ];
-    }
+    $initialState = voncms_build_initial_content_state(
+      $path,
+      $post,
+      $resolvedContentType ?? 'post',
+      __DIR__ . '/uploads/',
+    );
   } elseif ($path !== '' && empty($post) && empty($profileUser)) {
     // SPA ROUTE SAFETY CHECK:
     // Don't mark as 404 if it's a known React shell route. Auth/setup routes are exact.
@@ -1228,125 +993,7 @@ $cssFile = $publicAssets['cssFile'];
                                   JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE
                                 ); ?>;
   </script>
-  <style>
-    /* Critical shell colours prevent a white first paint before bundled CSS loads. */
-    html {
-      background-color: #f8fafc;
-      color-scheme: light;
-    }
-
-    body {
-      background-color: #f8fafc;
-      color: #1e293b;
-    }
-
-    html.dark {
-      background-color: #181819;
-      color-scheme: dark;
-    }
-
-    html.dark body {
-      background-color: #181819;
-      color: #f1f5f9;
-    }
-
-    html[data-public-theme-scheme],
-    html[data-public-theme-scheme] body {
-      background-color: var(--von-public-boot-bg);
-      color: var(--von-public-boot-text);
-    }
-    html[data-public-theme-scheme='dark'] {
-      color-scheme: dark;
-    }
-    html[data-public-theme-scheme='light'] {
-      color-scheme: light;
-    }
-
-    /* Keep this boot-loader block aligned with index.html. */
-    .voncms-boot-canvas {
-      display: grid;
-      min-height: 100vh;
-      min-height: 100dvh;
-      place-items: center;
-      background: inherit;
-    }
-
-    .voncms-loader-spinner {
-      width: 26px;
-      height: 26px;
-      border: 2px solid #d8dce2;
-      border-top-color: #64748b;
-      border-radius: 50%;
-      animation: voncms-loader-spin 900ms linear infinite;
-    }
-
-    html.dark:not([data-public-theme-scheme='light']) .voncms-loader-spinner,
-    html[data-public-theme-scheme='dark'] .voncms-loader-spinner {
-      border-color: #34343a;
-      border-top-color: #b4b4bd;
-    }
-
-    .voncms-boot-spinner {
-      opacity: 0;
-      animation:
-        voncms-loader-spin 900ms linear infinite,
-        voncms-loader-reveal 160ms 300ms ease-out forwards;
-    }
-
-    @keyframes voncms-loader-spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    @keyframes voncms-loader-reveal {
-      to {
-        opacity: 0.74;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .voncms-loader-spinner {
-        animation: none;
-      }
-
-      .voncms-boot-spinner {
-        opacity: 0.74;
-      }
-    }
-
-    ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
-    }
-
-    ::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 99px;
-    }
-
-    ::-webkit-scrollbar-thumb:hover {
-      background: #94a3b8;
-    }
-
-    .dark ::-webkit-scrollbar-thumb {
-      background: #475569;
-    }
-
-    body {
-      font-family: 'Inter', sans-serif;
-      scroll-behavior: smooth;
-    }
-
-    .prose img {
-      border-radius: 0.75rem;
-      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-    }
-  </style>
+<?php voncms_render_critical_shell_styles(); ?>
 
   <link rel="stylesheet" href="<?php echo $basePath . 'skeleton.css'; ?>" />
   <link rel="stylesheet" href="<?php echo $basePath . 'fonts/inter/inter.css'; ?>" />

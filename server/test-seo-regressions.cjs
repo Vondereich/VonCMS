@@ -36,7 +36,8 @@ const expectedEncodingOperations = {
   'public/api/tools/wp_import.php': { html_entity_decode: 7, htmlspecialchars: 7 },
   'public/api/verify_email.php': { htmlspecialchars: 3 },
   'public/core/ResponseHelper.php': { html_entity_decode: 1 },
-  'public/index.php': { html_entity_decode: 3, htmlspecialchars: 45 },
+  'public/document_seo_helper.php': { html_entity_decode: 2 },
+  'public/index.php': { htmlspecialchars: 45 },
   'public/news_sitemap_helper.php': { htmlspecialchars: 1 },
   'public/rss.php': { html_entity_decode: 1, htmlspecialchars: 15 },
   'public/search_query_helper.php': { html_entity_decode: 1 },
@@ -1164,11 +1165,6 @@ const siteDescriptionBlock = sliceBetween(
   '$seoDescription = $defaultSeoDescription;',
   '$domainUrl = function_exists'
 );
-const profileDescriptionBlock = sliceBetween(
-  read('public/index.php'),
-  '$profileBio = trim((string)',
-  '$profileAvatar = ResponseHelper'
-);
 const categoryDescriptionBlock = sliceBetween(
   read('public/index.php'),
   '$categoryDescriptionContext =',
@@ -1207,7 +1203,10 @@ const descriptionProbe = spawnSync(
   phpBinary,
   [
     '-r',
-    `require ${JSON.stringify(path.join(root, 'public/seo_schema_helper.php'))};
+    `define('VONCMS_CORE_LOADED', true);
+require ${JSON.stringify(path.join(root, 'public/core/DataBoundary.php'))};
+require ${JSON.stringify(path.join(root, 'public/core/ResponseHelper.php'))};
+require ${JSON.stringify(path.join(root, 'public/document_seo_helper.php'))};
 $samples = json_decode(base64_decode('${Buffer.from(JSON.stringify(descriptionSamples)).toString('base64')}'), true);
 $observed = [];
 foreach ($samples as $sample) {
@@ -1221,9 +1220,8 @@ foreach ($samples as $sample) {
   $selectedCategoryName = 'Technology';
   ${categoryDescriptionBlock}
   $categoryDescription = $seoDescription;
-  $profileUser = ['bio' => $sample['raw']];
-  $profileName = 'Member Example';
-  ${profileDescriptionBlock}
+  $profileUser = ['username' => 'member', 'display_name' => 'Member Example', 'bio' => $sample['raw']];
+  $profileDescription = voncms_build_profile_document_seo($profileUser, $seoTitle, $siteName, '')['seoDescription'];
   $observed[] = ['name' => $sample['name'], 'plain' => $plainContext, 'home' => $homeDescription,
     'category' => $categoryDescription, 'profile' => $profileDescription, 'bootstrap' => $bootstrap];
 }
@@ -1819,6 +1817,8 @@ try {
 
 const fingerprintFiles = [
   'public/index.php',
+  'public/document_seo_helper.php',
+  'public/document_shell_helper.php',
   'public/public_render_helper.php',
   'public/seo_route_helper.php',
   'public/seo_schema_helper.php',

@@ -158,7 +158,8 @@ src/
   themes/                         Six bundled themes and shared SDK
 
 public/
-  index.php                       PHP entry point and initial page data
+  index.php                       PHP entry point, public routing and redirects
+  document_*_helper.php           Page metadata, first-render data and static pages
   api/                            PHP endpoints
   install.sql                     Fresh installation schema
   .htaccess                       Routing and protection rules

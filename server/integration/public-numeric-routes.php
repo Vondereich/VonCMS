@@ -51,6 +51,8 @@ require_once $root . '/public/core/ResponseHelper.php';
 require_once $root . '/public/content_metrics_helper.php';
 require_once $root . '/public/media_variants.php';
 require_once $root . '/public/public_render_helper.php';
+require_once $root . '/public/document_shell_helper.php';
+require_once $root . '/public/document_seo_helper.php';
 require_once $root . '/public/api/system/IndexNow.php';
 require_once $root . '/public/api/content_slug_helper.php';
 

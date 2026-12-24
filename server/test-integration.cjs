@@ -749,7 +749,14 @@ try {
 
 const installerApiSource = read('public/api/install.php');
 const installerUiSource = read('src/plugins/von-core/features/setup/InstallWizard.tsx');
-const publicIndexSource = read('public/index.php');
+// index.php plus the builders and static HTML it prints, so moved code stays under every check.
+const publicDocumentFiles = [
+  'public/index.php',
+  'public/document_shell_helper.php',
+  'public/document_seo_helper.php',
+];
+const readPublicDocument = () => publicDocumentFiles.map(read).join('\n');
+const publicIndexSource = readPublicDocument();
 if (
   publicIndexSource.includes('InstallBootstrap::ensureKey()') &&
   installerUiSource.includes('name="setupKey"') &&
@@ -1244,6 +1251,8 @@ const criticalFiles = [
   'public/search_query_helper.php',
   'public/seo_schema_helper.php',
   'public/public_render_helper.php',
+  'public/document_shell_helper.php',
+  'public/document_seo_helper.php',
   'public/media_variants.php',
   'public/api/login.php',
   'public/api/get_settings.php',
@@ -1660,7 +1669,7 @@ assertIncludes(
   'Release Public Cache Runtime Exclusion: packager can still include generated public cache runtime files.'
 );
 const rootIndexHtmlContent = read('index.html');
-const publicIndexHtmlContent = read('public/index.php');
+const publicIndexHtmlContent = readPublicDocument();
 const distIndexHtmlContent = exists('dist/index.html') ? read('dist/index.html') : '';
 const criticalFirstPaintMarkers = [
   'background-color: #f8fafc;',
@@ -1675,7 +1684,9 @@ if (
   ) &&
   rootIndexHtmlContent.indexOf('color-scheme: dark;') <
     rootIndexHtmlContent.indexOf('<script type="module"') &&
-  publicIndexHtmlContent.indexOf('color-scheme: dark;') <
+  read('public/document_shell_helper.php').includes('color-scheme: dark;') &&
+  publicIndexHtmlContent.includes('<?php voncms_render_critical_shell_styles(); ?>') &&
+  publicIndexHtmlContent.indexOf('voncms_render_critical_shell_styles();') <
     publicIndexHtmlContent.indexOf('$basePath . $assetPrefix . $cssFile')
 ) {
   pass(
@@ -1695,7 +1706,7 @@ assertExcludes(
 );
 const localInterCssContent = read('public/fonts/inter/inter.css');
 const localInterLicenseContent = read('public/fonts/inter/LICENSE.txt');
-const publicRuntimeIndexContent = read('public/index.php');
+const publicRuntimeIndexContent = readPublicDocument();
 const skeletonFontContent = read('public/skeleton.css');
 const themeRegistryFontContent = read('src/plugins/von-core/features/themes/themeRegistry.ts');
 const defaultThemeSettingsFontContent = read(
@@ -2576,7 +2587,7 @@ if (
 }
 
 const authBootContent = read('public/api/check_auth.php');
-const publicIndexPerformanceContent = read('public/index.php');
+const publicIndexPerformanceContent = readPublicDocument();
 const publicTimezoneApplyCount = (
   publicIndexPerformanceContent.match(/voncms_apply_site_timezone\(/g) || []
 ).length;
@@ -6098,7 +6109,7 @@ const dateFormatSettingsContract = [
   getSettingsContent,
   read('public/public_render_helper.php'),
   installContent,
-  read('public/index.php'),
+  readPublicDocument(),
 ].join('\n');
 assertIncludes(
   'Public Date Format Settings Contract',
@@ -7960,7 +7971,7 @@ const modernSeoSitemapContent = read('public/sitemap.php');
 const modernSeoLlmsContent = read('public/llms.php');
 const modernSeoIndexNowContent = read('public/api/system/IndexNow.php');
 const modernSeoSavePostContent = read('public/api/save_post.php');
-const modernSeoPublicIndexContent = read('public/index.php');
+const modernSeoPublicIndexContent = readPublicDocument();
 const modernSeoRssContent = read('public/rss.php');
 
 assertIncludes(
@@ -8156,17 +8167,19 @@ const databaseConnectionFailureEnd = modernSeoPublicIndexContent.indexOf(
 const databaseConnectionFailureSection =
   databaseConnectionFailureStart >= 0 &&
   databaseConnectionFailureEnd > databaseConnectionFailureStart
-    ? modernSeoPublicIndexContent.slice(
-        databaseConnectionFailureStart,
-        databaseConnectionFailureEnd
-      )
+    ? (
+        modernSeoPublicIndexContent.slice(
+          databaseConnectionFailureStart,
+          databaseConnectionFailureEnd
+        ) + read('public/document_shell_helper.php')
+      ).replace(/\r\n/g, '\n')
     : '';
 assertIncludes(
   'Database Connection Failure Page Contract',
   databaseConnectionFailureSection,
   [
     'if (!isset($pdo) || $pdo === null)',
-    'http_response_code(503);',
+    'http_response_code(503);\n      voncms_render_database_error_page();\n      exit();',
     '<title>Database Error</title>',
     'Error establishing a database connection',
   ],
@@ -9810,7 +9823,7 @@ assertIncludes(
     '\n' +
     read('public/api/get_pages.php') +
     '\n' +
-    read('public/index.php') +
+    readPublicDocument() +
     '\n' +
     read('public/rss.php') +
     '\n' +
@@ -9867,7 +9880,7 @@ assertExcludes(
   'First Publication Permalink Stability Guard',
   read('src/utils/siteUtils.ts') +
     '\n' +
-    read('public/index.php') +
+    readPublicDocument() +
     '\n' +
     read('public/rss.php') +
     '\n' +
@@ -10632,7 +10645,7 @@ assertIncludes(
   'Legacy Comment Manager Marker: CommentManager still lacks an explicit legacy marker.'
 );
 
-const indexContent = read('public/index.php');
+const indexContent = readPublicDocument();
 const phpSeoRouteHelperContent = read('public/seo_route_helper.php');
 const phpSearchQueryHelperContent = read('public/search_query_helper.php');
 const phpSeoResponseHelperContent = read('public/seo_response_helper.php');
@@ -10763,8 +10776,9 @@ const publicBootstrapSourceMarkers = [
   "$homepagePosts = $publicListing['posts'];",
   'json_encode($homepagePosts,',
   '$listingPosts = $isCategoryLanding ? $categoryPosts : $homepagePosts;',
-  '$initialPostPayload = [',
-  "'title'            => $post['title']            ?? '',",
+  '$initialState = voncms_build_initial_content_state(',
+  '$postPayload = [',
+  "'title' => $post['title'] ?? '',",
   "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');",
 ];
 const homepagePostsFetchCount = indexContent.split(homepagePostsFetchMarker).length - 1;
@@ -11292,7 +11306,9 @@ assertIncludes(
     "$seoOgType = 'profile';",
     "'@type' => 'ProfilePage'",
     "'@type' => 'Person'",
-    "'mainEntity' => $schemaPerson",
+    'voncms_build_profile_document_seo(',
+    "$schemaData = $profileSeo['schemaData'];",
+    "'mainEntity' => $person",
   ],
   'Public Profile SSR SEO Contract: profile view-source metadata uses canonical profile URLs and public-safe ProfilePage/Person schema.',
   'Public Profile SSR SEO Contract: profile SSR metadata is missing canonical public-safe profile schema markers.'
@@ -12923,7 +12939,7 @@ assertIncludes(
 );
 assertIncludes(
   'PHP Admin Palette First-Paint Contract',
-  read('public/index.php'),
+  readPublicDocument(),
   [
     "'von_admin_palette:' + <?php echo json_encode($basePath",
     "['charcoal-blue', 'meadow-gold', 'harbour-amber'].includes(adminPalette)",
@@ -14867,7 +14883,7 @@ assertIncludes(
     getPostPublicPrivacyContent +
     getPagesPublicPrivacyContent +
     getCommentsPublicPrivacyContent +
-    read('public/index.php') +
+    readPublicDocument() +
     sharedPrivacyHelperContent,
   [
     'public static function shapeContentPayload',
@@ -14879,8 +14895,8 @@ assertIncludes(
     'ResponseHelper::shapeContentPayload($post, $isAdmin)',
     'ResponseHelper::shapeContentPayload($publicPage, $isAdmin)',
     'ResponseHelper::shapeCommentPayload(',
-    'ResponseHelper::shapeContentPayload($initialPostPayload, false)',
-    'ResponseHelper::shapeContentPayload($initialPagePayload, false)',
+    'ResponseHelper::shapeContentPayload($postPayload, false)',
+    'ResponseHelper::shapeContentPayload($pagePayload, false)',
     'ResponseHelper::shapeContentPayload($hp, false)',
     "'author_id' => $isAdmin ? $row['author_id'] ?? null : null",
     "$isAdmin && isset($page['author_id'])",
@@ -15268,7 +15284,7 @@ if (
   );
 }
 
-const categorySeoPublicIndexContent = exists('public/index.php') ? read('public/index.php') : '';
+const categorySeoPublicIndexContent = exists('public/index.php') ? readPublicDocument() : '';
 const categorySeoRouteHelperContent = exists('public/seo_route_helper.php')
   ? read('public/seo_route_helper.php')
   : '';
@@ -15415,7 +15431,7 @@ assertIncludes(
 
 assertIncludes(
   'Single Post Noscript Whitespace Contract',
-  read('public/index.php'),
+  readPublicDocument(),
   [
     "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');",
     'echo $noscriptPostContent;',
@@ -15438,7 +15454,7 @@ const listReadTimeUsesBoundedContent =
   getPostsContent.includes('CHAR_LENGTH(p.content) AS content_chars') &&
   getPostsContent.includes("$chars = (int) ($row['content_chars'] ?? 0);") &&
   getPostsContent.includes('voncms_format_read_time($chars)');
-const publicIndexReadTimeContent = read('public/index.php');
+const publicIndexReadTimeContent = readPublicDocument();
 const publicListingReadTimeBlock = sliceBetween(
   phpSeoRouteHelperContent,
   "if (!function_exists('voncms_fetch_public_listing_page'))",
@@ -15513,7 +15529,7 @@ assertIncludes(
   'Public Cache Purge Hooks: write/import/profile/user/scheduler cache purge markers are incomplete.'
 );
 const schedulerHelperContent = read('public/scheduler_helper.php');
-const publicIndexContent = read('public/index.php');
+const publicIndexContent = readPublicDocument();
 const publicPostLookupBlock = sliceBetween(
   phpSeoRouteHelperContent,
   'function voncms_fetch_public_post(',
@@ -15521,8 +15537,8 @@ const publicPostLookupBlock = sliceBetween(
 );
 const initialPostPayloadBlock = sliceBetween(
   publicIndexContent,
-  '$initialPostPayload = [',
-  '$initialState = ['
+  '$postPayload = [',
+  'ResponseHelper::shapeContentPayload($postPayload, false)'
 );
 const useSinglePostContent = read('src/hooks/useSinglePost.ts');
 const injectedPostBuilderBlock = sliceBetween(
@@ -15532,8 +15548,8 @@ const injectedPostBuilderBlock = sliceBetween(
 );
 if (
   publicPostLookupBlock.includes('p.updated_at, p.scheduled_at,') &&
-  initialPostPayloadBlock.includes("'scheduled_at'     => $post['scheduled_at']     ?? null") &&
-  initialPostPayloadBlock.includes("'published_at'     => $post['published_at']     ?? null") &&
+  initialPostPayloadBlock.includes("'scheduled_at' => $post['scheduled_at'] ?? null") &&
+  initialPostPayloadBlock.includes("'published_at' => $post['published_at'] ?? null") &&
   injectedPostBuilderBlock.includes("scheduledAt: p.scheduled_at || p.scheduledAt || ''") &&
   injectedPostBuilderBlock.includes("publishedAt: p.published_at || p.publishedAt || ''")
 ) {
@@ -16146,7 +16162,7 @@ try {
 assertIncludes(
   'Hydration Responsive Contract',
   indexContent,
-  ['voncms_build_responsive_image_data', "'imageSrcSet'      => $initialResponsiveImage['srcSet']"],
+  ['voncms_build_responsive_image_data', "'imageSrcSet' => $responsiveImage['srcSet']"],
   'Hydration Responsive Contract: PHP hydration includes imageSrcSet.',
   'Hydration Responsive Contract: PHP hydration is missing imageSrcSet wiring.'
 );
@@ -16632,7 +16648,8 @@ assertIncludes(
   [
     "foreach (['meta_description', 'excerpt', 'content'] as $field)",
     "function_exists('voncms_clean_seo_description')",
-    '$desc = voncms_pick_seo_description($post);',
+    'voncms_clean_seo_description(voncms_pick_seo_description($post))',
+    'voncms_build_content_document_seo($post, $seoTitle, $seoDescription)',
     'const pickHydratedSeoDescription = (',
     "document.createElement('textarea')",
     'selectedPost.metaDescription,',
@@ -19351,7 +19368,9 @@ if (phpBinary) {
     const probe = spawnSync(phpBinary, ['-n'], {
       input:
         `<?php $adsenseVerification='${testCase.publisher}';` +
-        `$publicSettingsSnapshot=['ads'=>['adsEnabled'=>${testCase.enabled ? 'true' : 'false'}]]; ?>` +
+        `$publicSettingsSnapshot=['ads'=>['adsEnabled'=>${testCase.enabled ? 'true' : 'false'}]];` +
+        `define('VONCMS_CORE_LOADED', true);` +
+        `require ${JSON.stringify(resolveFromRoot('public/document_seo_helper.php'))}; ?>` +
         adHeadTemplate,
       encoding: 'utf8',
     });
@@ -22661,7 +22680,7 @@ echo 'ok';`,
   assertIncludes(
     'SEO Canonical Origin Failure Contract',
     [
-      read('public/index.php'),
+      readPublicDocument(),
       read('public/public_render_helper.php'),
       read('public/sitemap.php'),
       read('public/robots.php'),
@@ -22889,6 +22908,43 @@ echo 'unguarded';`,
     fail(
       `Public Render Helper Direct Access Runtime: direct execution can pass the helper guard. ${(publicRenderHelperDirectProbe.stderr || publicRenderHelperDirectProbe.stdout || '').trim()}`
     );
+  }
+
+  for (const publicDirectory of ['public', 'dist']) {
+    const probe = spawnSync(
+      phpBinary,
+      [
+        resolveFromRoot('server/integration/public-document-helpers.php'),
+        resolveFromRoot(publicDirectory),
+      ],
+      { encoding: 'utf8' }
+    );
+    if (probe.status === 0 && /^Public document helpers: \d+ checks$/.test(probe.stdout.trim())) {
+      pass(`Public Document Helpers Runtime (${publicDirectory}): ${probe.stdout.trim()}.`);
+    } else {
+      fail(
+        `Public Document Helpers Runtime (${publicDirectory}): ${(probe.stderr || probe.stdout || '').trim()}`
+      );
+    }
+  }
+  for (const helper of ['document_shell_helper.php', 'document_seo_helper.php']) {
+    const directProbe = spawnSync(
+      phpBinary,
+      [
+        '-r',
+        `$_SERVER['SCRIPT_FILENAME'] = ${JSON.stringify(resolveFromRoot(`public/${helper}`))};
+require ${JSON.stringify(resolveFromRoot(`public/${helper}`))};
+echo 'unguarded';`,
+      ],
+      { encoding: 'utf8' }
+    );
+    if (directProbe.status === 0 && directProbe.stdout.trim() === 'Forbidden') {
+      pass(`Public Document Helper Direct Access (${helper}): stops at the 403 guard.`);
+    } else {
+      fail(
+        `Public Document Helper Direct Access (${helper}): ${(directProbe.stderr || directProbe.stdout || '').trim()}`
+      );
+    }
   }
 
   const runSeoResponseHelperProbe = (indexRelativePath, helperRelativePath) =>
@@ -24196,6 +24252,8 @@ echo 'ok';
     'public/api/schema_repair_helper.php',
     'public/security.php',
     'public/index.php',
+    'public/document_shell_helper.php',
+    'public/document_seo_helper.php',
   ];
 
   phpFilesToLint.forEach((file) => {
