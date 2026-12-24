@@ -897,12 +897,22 @@ if (
 const contentSlugModule = loadTsModuleForSmoke('src/utils/slugify.ts');
 const contentSlugMismatches = Object.entries(JSON.parse(read('server/integration/slug-cases.json')))
   .map(([title, expected]) => [title, expected, contentSlugModule.slugify(title)])
+  .concat(
+    // The browser leaves these to the server, which can read them.
+    Object.keys(JSON.parse(read('server/integration/slug-server-cases.json'))).map((title) => [
+      title,
+      '',
+      contentSlugModule.slugify(title),
+    ])
+  )
   .filter(([, expected, actual]) => actual !== expected);
 if (
   contentSlugMismatches.length === 0 &&
   (read('src/hooks/useContent.ts').match(/slugify\(newItem\.(?:slug|title)\)/g) || []).length === 2
 ) {
-  pass('Content Slug: titles in Turkish, Greek and Cyrillic letters become Latin addresses.');
+  pass(
+    'Content Slug: Turkish, Greek and Cyrillic titles become Latin addresses; other scripts go to the server.'
+  );
 } else {
   fail(`Content Slug: unexpected addresses ${JSON.stringify(contentSlugMismatches)}.`);
 }

@@ -10,6 +10,8 @@ const COMPOSED_LETTERS: Record<string, string> = {
 };
 
 const LATIN_LETTERS: Record<string, string> = {
+  ª: 'a',
+  º: 'o',
   ß: 'ss',
   æ: 'ae',
   œ: 'oe',
@@ -92,14 +94,18 @@ const LATIN_LETTERS: Record<string, string> = {
   ѕ: 'dz',
 };
 
-/** Build an ASCII address. Letters without a Latin form here, such as Chinese, are left out. */
-export const slugify = (text: string): string =>
-  text
+/**
+ * Build an ASCII address. Returns an empty string when the text has letters without a Latin form
+ * here, such as Chinese or Arabic, so the server builds the whole address instead of part of it.
+ */
+export const slugify = (text: string): string => {
+  const latin = text
     .normalize('NFC')
     .toLowerCase()
     .replace(/[йёїѓќў]/g, (letter) => COMPOSED_LETTERS[letter])
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ου|[\u0080-\uffff]/g, (letter) => LATIN_LETTERS[letter] ?? letter)
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/ου|[\u0080-\uffff]/g, (letter) => LATIN_LETTERS[letter] ?? letter);
+  if (/[^\P{L}\p{Lm}a-z]/u.test(latin)) return '';
+  return latin.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+};

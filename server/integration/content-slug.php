@@ -525,4 +525,26 @@ foreach ($slugCases as $title => $expected) {
   }
   $checks++;
 }
+// Other scripts have no letters in the shared tables; the optional intl extension reads them.
+$serverSlugCases = json_decode(
+  (string) file_get_contents(__DIR__ . '/slug-server-cases.json'),
+  true,
+);
+if (class_exists('Transliterator')) {
+  foreach ($serverSlugCases as $title => $expected) {
+    $actual = voncms_normalize_ascii_content_slug((string) $title);
+    if ($actual !== $expected) {
+      throw new RuntimeException("Slug for {$title} is '{$actual}', expected '{$expected}'");
+    }
+    $checks++;
+  }
+  $longSlug = voncms_normalize_ascii_content_slug(str_repeat('新闻', 120));
+  if (
+    strlen($longSlug) > 255 ||
+    preg_match('/^(?:xin-wen-)+(?:xin|wen|xin-wen)$/', $longSlug) !== 1
+  ) {
+    throw new RuntimeException("A long title must end on a whole word: {$longSlug}");
+  }
+  $checks++;
+}
 echo "PASS {$checks} cross-content slug/lock checks (isolated SQLite and controlled lock SQL)\n";

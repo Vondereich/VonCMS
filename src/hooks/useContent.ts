@@ -293,7 +293,8 @@ export function useContent() {
       // Let the server compare existing Page slugs against the saved value before cleaning.
       if (newItem.slug) {
         if (!effectiveIsPage || wasNewItem) {
-          newItem.slug = slugify(newItem.slug);
+          // The server reads letters the browser cannot; a new Page then uses its title.
+          newItem.slug = slugify(newItem.slug) || (effectiveIsPage ? '' : newItem.slug);
         }
       } else {
         newItem.slug = slugify(newItem.title);

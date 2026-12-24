@@ -38,6 +38,7 @@ import FeaturedMediaLibraryModal from './editor/FeaturedMediaLibraryModal';
 import { PostEditorAuditHistoryModal, PostEditorAuditSummary } from './editor/PostEditorAudit';
 import PostEditorSeoPanel from './editor/PostEditorSeoPanel';
 import { getPostEditorAutofillText, getPostEditorCleanText } from './editor/postEditorTextHelpers';
+import { slugify } from '../utils/slugify';
 import { useAiWriting } from '../hooks/useAiWriting';
 import { getPostStatusLabel, isPostReviewer, isPostWriter } from '../utils/contentCapabilities';
 import {
@@ -1274,12 +1275,13 @@ const PostEditor: React.FC<PostEditorProps> = ({
                         }
                         // Use helper for clean text
                         const cleanTitle = getPostEditorCleanText(item.title);
-                        const slug = cleanTitle
-                          .toLowerCase()
-                          .replace(/[^a-z0-9\s-]/g, '') // Remove special chars
-                          .replace(/\s+/g, '-') // Spaces to hyphens
-                          .replace(/-+/g, '-') // Multiple hyphens to single
-                          .replace(/^-|-$/g, ''); // Trim hyphens
+                        const slug = slugify(cleanTitle.replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ''));
+                        if (!slug) {
+                          notify.info(
+                            'Leave Slug empty and save. The address is created from the title.'
+                          );
+                          return;
+                        }
                         setItem((prev) => (prev ? { ...prev, slug } : null));
                       }}
                       className="text-xs flex items-center gap-1 text-green-600 hover:text-green-700 font-bold bg-green-50 dark:bg-green-900/30 px-2 py-1 rounded-full transition-colors"

@@ -147,6 +147,7 @@ Required PHP extensions for VonCMS:
 - `fileinfo`
 - `json`
 - `gd`
+- `intl` (optional, builds slugs from Chinese, Arabic, Thai and other non-Latin titles)
 - XML support through `DOM`, `XMLReader`, and `SimpleXML` (usually provided by the `php-xml` package)
 - `zip` or `ZipArchive` for OTA updates and ZIP handling
 

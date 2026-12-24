@@ -20,6 +20,8 @@ VonCMS runs on a standard **LAMP** stack:
 | MySQL       | 5.7+                    |
 | Storage     | 50MB                    |
 
+Optional: enable the PHP `intl` extension to build slugs from titles in Chinese, Arabic, Thai and other non-Latin scripts. Without it, type the slug for those titles.
+
 Enable the PHP DOM extension for Post/Page HTML saves and WordPress HTML imports. The installer checks the parser before reserving the setup key or accessing the database and reports a missing extension in the setup wizard. HTML saves also fail before writing content if the parser is unavailable; they do not fall back to regex-only filtering.
 
 WordPress Bridge additionally requires XMLReader and SimpleXML to validate and read WXR exports. Remote image localization requires cURL. Its XML upload limit is 64 MiB; configure PHP/server request-size limits accordingly. These optional import prerequisites do not change the CMS PHP minimum.

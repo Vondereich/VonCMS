@@ -223,6 +223,8 @@ const autoFillSamples = [
   ['问候世界。这是后续段落。'.repeat(30), 160, '问候世界。这是后续段落。'.repeat(13)],
   ['Tunggu...', 160, 'Tunggu.'],
   ['Tunggu…', 160, 'Tunggu.'],
+  ['هل الطقس جميل؟ ' + 'المدينة '.repeat(40), 160, 'هل الطقس جميل؟'],
+  ['आज मौसम अच्छा है। '.repeat(20), 160, 'आज मौसम अच्छा है। '.repeat(8).trim()],
   ['Satu dua tiga', 14, 'Satu dua tiga.'],
   ['Satu dua tiga', 13, 'Satu dua.'],
   ['0', 160, '0.'],
@@ -259,6 +261,23 @@ for (const formatter of [
     autoFillCases++;
   }
 }
+// Chinese and Thai text without a full stop is cut between words, never inside one.
+for (const [sentence, words, end] of [
+  ['今天的天气很好，我们去公园散步，', /^(?:今天|的|天气|很|好|，|我们|去|公园|散步)+$/u, '。'],
+  ['วันนี้อากาศดีมาก', /^(?:วัน|นี้|วันนี้|อากาศ|ดี|มาก|ดีมาก)+$/u, ''],
+]) {
+  const output = textHelpers.getPostEditorAutofillText(sentence.repeat(40), 160);
+  const body = end ? output.slice(0, -1) : output;
+  assert.ok(output.length > 140 && output.length <= 160 && output.endsWith(end), output);
+  assert.match(body, words);
+  assert.doesNotMatch(output, /，。$/u);
+  assert.equal(
+    fallbackTextModule.exports.getPostEditorAutofillText(sentence.repeat(40), 160),
+    '',
+    'browsers without word segmentation keep asking for a manual summary'
+  );
+  autoFillCases += 2;
+}
 assert.match(textHelpers.getPostEditorCleanText('Existing summary '.repeat(30), 160), /\.\.\.$/);
 assert.equal(textHelpers.getPostEditorCleanText('Manual summary...'), 'Manual summary...');
 function autoFillButton(file, marker, scope) {
@@ -285,6 +304,30 @@ function autoFillButton(file, marker, scope) {
   assert.ok(click, 'missing actual Auto Fill button: ' + marker);
   compile(`globalThis.actualAutoFill = ${click.getText(ast)};`, scope, file);
   return scope.actualAutoFill;
+}
+for (const [title, expected] of [
+  ["Don't Panic: node.js 3.5% -- hari_ini", 'dont-panic-nodejs-35-hariini'],
+  ['Harga Emas — Hari Ini', 'harga-emas-hari-ini'],
+  ['İstanbul’da Güneşli Gün', 'istanbulda-gunesli-gun'],
+  ['Καλημέρα Ελλάδα', 'kalimera-ellada'],
+  ['Привет, мир', 'privet-mir'],
+  ['今天的新闻', null],
+  ['2026年新闻', null],
+]) {
+  let item = { title, slug: 'typed-slug' };
+  const notices = [];
+  autoFillButton('src/components/PostEditor.tsx', 'Enter a title first', {
+    item,
+    slugify: load('src/utils/slugify.ts').slugify,
+    getPostEditorCleanText: textHelpers.getPostEditorCleanText,
+    setItem: (update) => {
+      item = update(item);
+    },
+    notify: { info: (message) => notices.push(message) },
+  })();
+  assert.equal(item.slug, expected ?? 'typed-slug', `Auto Generate slug: ${title}`);
+  assert.equal(notices.length, expected ? 0 : 1);
+  autoFillCases++;
 }
 for (const isPage of [false, true]) {
   for (const field of ['excerpt', 'metaDescription']) {

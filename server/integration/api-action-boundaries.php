@@ -3110,6 +3110,17 @@ function actionPagePermalinkChecks(): void
         'Unchanged legacy Page slug survives a content save',
       );
       unset($input['id']);
+      foreach (['Καλημέρα Ελλάδα' => 'kalimera-ellada', '😃' => null] as $title => $slug) {
+        $result = $save(array_merge($input, ['title' => $title, 'slug' => '']));
+        actionCheck(
+          $slug === null
+            ? $result['status'] === 400 &&
+              ($result['body']['error'] ?? '') === 'A valid slug is required.'
+            : $result['status'] === 200 && ($result['body']['slug'] ?? '') === $slug,
+          'A Page without a slug takes its address from the title: ' . $result['output'],
+        );
+      }
+      $db->exec("DELETE FROM pages WHERE slug = 'kalimera-ellada'");
       $db->exec("INSERT INTO posts VALUES(903, 'taken-slug')");
       foreach (
         [

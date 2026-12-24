@@ -78,13 +78,14 @@ if (array_key_exists('baseRevision', $input) && !ContentRevision::isValid($clien
   ResponseHelper::sendError('Invalid content revision. Reload before saving again.', 400);
 }
 
-if (
-  !isset($input['title']) ||
-  trim((string) $input['title']) === '' ||
-  !isset($input['slug']) ||
-  trim((string) $input['slug']) === ''
-) {
-  ResponseHelper::sendError('Title and Slug are required', 400);
+if (!isset($input['title']) || trim((string) $input['title']) === '') {
+  ResponseHelper::sendError('Title is required', 400);
+}
+if (trim((string) ($input['slug'] ?? '')) === '') {
+  $input['slug'] = voncms_normalize_ascii_content_slug((string) $input['title']);
+  if ($input['slug'] === '') {
+    ResponseHelper::sendError('A valid slug is required.', 400);
+  }
 }
 
 // Content length limit (prevent DoS - max 1MB)
