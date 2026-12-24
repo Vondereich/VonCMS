@@ -229,7 +229,7 @@ For an intentional `/blog` installation:
 - change `/index.html`, `/api/`, `/data`, `/uploads/`, and `/von_config.php` matches below to their `/blog/...` equivalents
 - scope both OTA blocks to `/blog/temp_update` and `/blog/temp_update/` (and the optional `public/` variants) before running an update
 - change the direct shell rewrite to `location = /blog/index.html { rewrite ^ /blog/index.php last; }` so it cannot escape to a sibling application at the website root
-- change helper regex anchors from `^/api/` to `^/blog/api/`
+- change helper regex anchors from `^/api/` to `^/blog/api/`, and the root page-helper anchor from `^/[a-z_]+_helper` to `^/blog/[a-z_]+_helper`
 - scope the PHP PATH_INFO block to `location ~* ^/blog/.*\.php/ { return 404; }`, still before PHP-FPM, so it rejects VonCMS aliases without blocking a sibling application's PHP routes
 - scope the sensitive-extension regex to `^/blog/.*\.(sql|md|json|log|bak|env|zip|lock)$` so it does not alter a sibling application
 - change the SPA fallback to `location /blog/ { try_files $uri $uri/ /blog/index.php?$query_string; }`
@@ -331,7 +331,7 @@ location ~* ^/(?:public/)?core(?:/|$) {
     deny all;
 }
 
-location ~* ^/api/(ai_provider_helper|analytics_consent_helper|contact_honeypot_helper|content_audit_helper|content_embed_helper|content_slug_helper|ImageProcessor|mail_helper|media_library_filter_helper|post_query_helper|post_views_helper|publication_time_helper|public_cache_helper|redirect_loop_helper|role_capability_helper|schema_repair_helper|settings_audit_helper)\.php$ {
+location ~* ^/api/(ai_provider_helper|analytics_consent_helper|contact_honeypot_helper|content_audit_helper|content_embed_helper|content_slug_helper|ImageProcessor|mail_helper|media_library_filter_helper|post_query_helper|post_views_helper|publication_time_helper|public_cache_helper|redirect_loop_helper|role_capability_helper|schema_definitions_helper|schema_repair_helper|settings_audit_helper)\.php$ {
     deny all;
 }
 
@@ -339,7 +339,12 @@ location ~* ^/api/(system/IndexNow|security/SecurityLogger)\.php$ {
     deny all;
 }
 
-location = /api/tools/wp_wxr_reader_helper.php {
+location ~* ^/api/tools/(wp_content_helper|wp_image_helper|wp_wxr_reader_helper)\.php$ {
+    deny all;
+}
+
+# Block the internal page helpers at the website root.
+location ~* ^/[a-z_]+_helper\.php$ {
     deny all;
 }
 
@@ -505,11 +510,16 @@ for path in \
     "/api/public_cache_helper.php" \
     "/api/redirect_loop_helper.php" \
     "/api/role_capability_helper.php" \
+    "/api/schema_definitions_helper.php" \
     "/api/schema_repair_helper.php" \
     "/api/settings_audit_helper.php" \
     "/api/system/IndexNow.php" \
     "/api/security/SecurityLogger.php" \
+    "/api/tools/wp_content_helper.php" \
+    "/api/tools/wp_image_helper.php" \
     "/api/tools/wp_wxr_reader_helper.php" \
+    "/document_seo_helper.php" \
+    "/document_shell_helper.php" \
     "/von_config.php" \
     "/install.lock" \
     "/data/" \
@@ -520,7 +530,7 @@ do
 done
 
 # Concealed runtime paths and missing public media.
-check_code "/api/public-cache/test.json" 404
+check_code "/api/public-cache/test" 404
 check_code "/api/content_audit_helper.php/sdsj" 404
 check_code "/api/verify_email.php/invalid" 404
 check_code "/api.php/invalid?action=get_csrf_token" 404
