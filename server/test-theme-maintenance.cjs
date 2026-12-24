@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { findPhpBinary } = require('./lint-php.cjs');
 const { readPhpJson } = require('./integration/maintenance/php-json.cjs');
-const { readThemeSource } = require('./integration/themes/layout-source.cjs');
+const { readSplitSource } = require('./integration/split-sources.cjs');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -365,7 +365,7 @@ function checkStickySidebar() {
     ['digest', 1],
     ['techpress', 2],
   ]) {
-    const layout = readThemeSource(read, `src/themes/${theme}/Layout.tsx`);
+    const layout = readSplitSource(read, `src/themes/${theme}/Layout.tsx`);
     assert.equal((layout.match(/<StickySidebar\s/g) || []).length, count);
     assert.equal((layout.match(/<\/StickySidebar>/g) || []).length, count);
   }
@@ -5200,7 +5200,7 @@ function checkHomeMenuTargets() {
       const file = 'src/themes/' + theme + '/Layout.tsx';
       const ast = ts.createSourceFile(
         file,
-        readThemeSource(read, file),
+        readSplitSource(read, file),
         ts.ScriptTarget.Latest,
         true,
         ts.ScriptKind.TSX

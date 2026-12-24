@@ -5,7 +5,7 @@ const { spawnSync: runProcessSync } = require('child_process');
 const ts = require('typescript');
 const vm = require('vm');
 const { listZipEntries } = require('./zip-archive-helper.cjs');
-const { readThemeSource } = require('./integration/themes/layout-source.cjs');
+const { readSplitSource } = require('./integration/split-sources.cjs');
 
 console.log('Starting VonCMS integration smoke test...');
 
@@ -13,8 +13,8 @@ const root = path.resolve(__dirname, '..');
 const resolveFromRoot = (file) => path.resolve(root, file);
 const exists = (file) => fs.existsSync(resolveFromRoot(file));
 const readSource = (file) => fs.readFileSync(resolveFromRoot(file), 'utf8');
-// Theme contracts cover the layout together with its component modules.
-const read = (file) => readThemeSource(readSource, file);
+// Contracts for a split file cover its sibling modules as well.
+const read = (file) => readSplitSource(readSource, file);
 const probeTimingEnabled =
   process.argv.includes('--timing') || process.env.VONCMS_TEST_TIMING === '1';
 const probeTimings = new Map();
@@ -1263,6 +1263,9 @@ const criticalFiles = [
   'public/api/publication_time_helper.php',
   'public/api/post_query_helper.php',
   'public/api/ai_provider_helper.php',
+  'public/api/schema_definitions_helper.php',
+  'public/api/tools/wp_content_helper.php',
+  'public/api/tools/wp_image_helper.php',
   'public/api/analytics_consent_helper.php',
   'public/api/post_views_helper.php',
   'public/api/contact_honeypot_helper.php',
@@ -19427,6 +19430,7 @@ if (!phpBinary) {
       'api/newsletter_subscribe.php',
       'api/reset_password.php',
       'api/mail_helper.php',
+      'api/schema_definitions_helper.php',
       'api/schema_repair_helper.php',
       'api/activity/schema.php',
       'api/security/SecurityLogger.php',
@@ -24248,6 +24252,8 @@ echo 'ok';
     'public/api/verify_email.php',
     'public/api/tools/wp_scan.php',
     'public/api/tools/wp_import.php',
+    'public/api/tools/wp_content_helper.php',
+    'public/api/tools/wp_image_helper.php',
     'public/api/system/fix_integrity.php',
     'public/api/system/repair_htaccess.php',
     'public/api/system/IndexNow.php',
@@ -24262,6 +24268,7 @@ echo 'ok';
     'public/api/update_profile.php',
     'public/api/save_user.php',
     'public/api/repair_db.php',
+    'public/api/schema_definitions_helper.php',
     'public/api/schema_repair_helper.php',
     'public/security.php',
     'public/index.php',

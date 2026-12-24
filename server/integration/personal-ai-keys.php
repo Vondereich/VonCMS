@@ -805,10 +805,9 @@ try {
       $statusHarness . '/api/publication_time_helper.php',
     );
     mkdir($statusHarness . '/data', 0700);
-    copy(
-      $root . '/public/api/schema_repair_helper.php',
-      $statusHarness . '/api/schema_repair_helper.php',
-    );
+    foreach (['schema_definitions_helper.php', 'schema_repair_helper.php'] as $schemaFile) {
+      copy($root . '/public/api/' . $schemaFile, $statusHarness . '/api/' . $schemaFile);
+    }
     $statusSource = file_get_contents($root . '/public/api/system/check_db_status.php');
     file_put_contents($statusHarness . '/api/system/check_db_status.php', $statusSource);
     file_put_contents(

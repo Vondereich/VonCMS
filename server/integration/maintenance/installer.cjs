@@ -178,6 +178,7 @@ async function run() {
       'api/post_query_helper.php',
       'api/publication_time_helper.php',
       'api/install.php',
+      'api/schema_definitions_helper.php',
       'api/schema_repair_helper.php',
       'api/username_policy_helper.php',
       'api/activity/schema.php',

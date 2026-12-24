@@ -136,6 +136,7 @@ if (in_array('--backup-mysql', $argv, true)) {
         'import_db.php',
         'public_cache_helper.php',
         'publication_time_helper.php',
+        'schema_definitions_helper.php',
         'schema_repair_helper.php',
       ]
       as $helper

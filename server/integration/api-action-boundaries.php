@@ -5730,7 +5730,7 @@ try {
   actionCheck(str_contains($video, 'youtube.com/embed/example'), 'Supported video retained');
   eval(
     actionDeclaration(
-      $root . '/public/api/tools/wp_import.php',
+      $root . '/public/api/tools/wp_content_helper.php',
       'function sanitize_imported_content_html(',
     )
   );
@@ -5851,7 +5851,7 @@ try {
     as $name
   ) {
     $declaration = actionDeclaration(
-      $root . '/public/api/tools/wp_import.php',
+      $root . '/public/api/tools/wp_image_helper.php',
       'function ' . $name . '(',
     );
     eval(str_replace('__DIR__', var_export($storageDirectory . '/api/tools', true), $declaration));
@@ -5921,8 +5921,11 @@ try {
       'public_cache_helper',
       'redirect_loop_helper',
       'role_capability_helper',
+      'schema_definitions_helper',
       'schema_repair_helper',
       'settings_audit_helper',
+      'tools/wp_content_helper',
+      'tools/wp_image_helper',
     ]
     as $helper
   ) {

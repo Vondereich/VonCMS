@@ -180,7 +180,10 @@ foreach (
     '<?php require_once ' . var_export($root . '/' . $relative, true) . ';',
   );
 }
-foreach (['wp_import.php', 'wp_wxr_reader_helper.php'] as $name) {
+foreach (
+  ['wp_import.php', 'wp_content_helper.php', 'wp_image_helper.php', 'wp_wxr_reader_helper.php']
+  as $name
+) {
   copy($root . '/public/api/tools/' . $name, $fixture . '/api/tools/' . $name);
 }
 $databaseClass = 'VonCmsFixtureSqlitePDO';

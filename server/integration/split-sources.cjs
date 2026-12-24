@@ -1,7 +1,8 @@
 const path = require('node:path');
 
-// Bundled theme layouts keep their components in sibling modules. Contracts cover the whole theme.
-const themeLayoutModules = {
+// Large files keep some parts in sibling modules. A source contract covers the file with its parts.
+// Paths are relative to the main file and follow the order of the original source.
+const sourceModules = {
   'src/themes/portfolio/Layout.tsx': [
     'portfolioTheme.ts',
     'components/SocialLinks.tsx',
@@ -35,14 +36,23 @@ const themeLayoutModules = {
     'components/SinglePostView.tsx',
   ],
   'src/themes/corporate-pro/Layout.tsx': ['components/CorporateProfile.tsx', 'Layout.tsx'],
+  'public/api/schema_repair_helper.php': [
+    'schema_definitions_helper.php',
+    'schema_repair_helper.php',
+  ],
+  'public/api/tools/wp_import.php': [
+    'wp_content_helper.php',
+    'wp_image_helper.php',
+    'wp_import.php',
+  ],
 };
 
-// Returns the joined theme source for a listed layout, or the file itself.
-const readThemeSource = (read, file) =>
-  themeLayoutModules[file]
-    ? themeLayoutModules[file]
+// Returns the joined source for a listed file, or the file itself.
+const readSplitSource = (read, file) =>
+  sourceModules[file]
+    ? sourceModules[file]
         .map((module) => read(path.posix.join(path.posix.dirname(file), module)))
         .join('\n')
     : read(file);
 
-module.exports = { readThemeSource, themeLayoutModules };
+module.exports = { readSplitSource };

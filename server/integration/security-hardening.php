@@ -433,7 +433,7 @@ try {
     ]
     as $name
   ) {
-    loadFunction('public/api/tools/wp_import.php', $name);
+    loadFunction('public/api/tools/wp_content_helper.php', $name);
   }
   foreach (['https://example.test', 'https://example.test/zangetsu'] as $domainUrl) {
     eval(declaration($root . '/public/rss.php', '$buildAbsoluteUrl = function') . ';');
@@ -823,7 +823,7 @@ try {
     ]
     as $name
   ) {
-    loadFunction('public/api/tools/wp_import.php', $name);
+    loadFunction('public/api/tools/wp_image_helper.php', $name);
   }
   function debug_log($message): void {}
   foreach (
@@ -905,7 +905,7 @@ try {
   ) {
     eval(
       'namespace ImportRedirectProbe;' .
-        declaration($root . '/public/api/tools/wp_import.php', 'function ' . $name . '(')
+        declaration($root . '/public/api/tools/wp_image_helper.php', 'function ' . $name . '(')
     );
   }
   $redirectProbe = Closure::fromCallable(
