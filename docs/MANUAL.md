@@ -1,6 +1,6 @@
-# VonCMS User Manual v1.28.11
+# VonCMS User Manual v1.28.12
 
-This manual covers VonCMS v1.28.11 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+This manual covers VonCMS v1.28.12 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 ### Personal AI key
 
@@ -238,7 +238,9 @@ Gallery, editor and system-image uploads use the saved Flat or Year/Month folder
 
 ### Moving content from WordPress
 
-Use **Settings > WordPress Bridge** as Primary Admin with a WordPress WXR export and a current backup. The Bridge imports supported Post/Page HTML and images, native excerpts/tags and supported Yoast/Rank Math descriptions. Password-protected items become Drafts with a warning; WordPress passwords are not transferred. Long metadata is shortened to the editor limits with a warning, while articles above 1 MiB pause rather than losing their ending.
+Use **Settings > WordPress Bridge** as Primary Admin with a WordPress WXR export and a current backup. The Bridge imports supported Post/Page HTML and images, native excerpts/tags and supported Yoast/Rank Math descriptions. Password-protected items become Drafts with a warning; WordPress passwords are not transferred. Items in the WordPress Trash are skipped. When a Page and a Post share one address, the second one gets a numbered address, such as `about-2`, and the log names it. Long metadata is shortened to the editor limits with a warning, while articles above 1 MiB pause rather than losing their ending.
+
+The WordPress export contains image addresses, not the images. Import downloads them while the old site is online. If it is offline or its domain has changed, copy its `wp-content/uploads` folder into the VonCMS folder first, with the same path and only its image files. Import copies the images it needs into the Media Library, so delete the copied folder after checking the articles.
 
 Let both import and final link-resolution phases finish. A failed item pauses with its XML/checkpoint retained; resume retries it. A completed import with warnings is not an all-content success claim. Temporary files expire after 24 hours when a later scan cleans them up. Do not change the destination domain or permalink setting during an import.
 

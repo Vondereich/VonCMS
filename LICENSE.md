@@ -2,7 +2,7 @@
 
 SPDX-License-Identifier: GPL-3.0-only
 
-Version: `1.28.11`
+Version: `1.28.12`
 Software: `VonCMS`
 Publisher: `Vondereich`
 

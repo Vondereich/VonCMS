@@ -1,6 +1,6 @@
 # VonCMS API Guide
 
-Version: `1.28.11`
+Version: `1.28.12`
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`
@@ -127,7 +127,7 @@ PHP entry points accept their documented file path plus query parameters only. A
 
 A scheduled publication must be in the future. If the `schedule` date and time has passed in the site timezone, the endpoint returns `400` with `Scheduled publication must be set to a future date and time.` and saves nothing.
 
-Post and Page slugs share a reservation across both content types. An empty Post or Page slug is built from the title. Turkish, Greek, Cyrillic and accented letters become Latin letters. Other scripts, such as Chinese and Arabic, are converted when the PHP `intl` extension is available and left out otherwise. A slug with no usable letters returns `400`. Saving a conflicting slug returns `409` with a request to choose another slug; review publication and scheduling enforce the same rule. WordPress import reports conflicting items without replacing the existing owner. Existing cross-type collisions are not renamed automatically, and public routing priority remains unchanged. Same-type editor collisions retain the existing suffix behavior.
+Post and Page slugs share a reservation across both content types. An empty Post or Page slug is built from the title. Turkish, Greek, Cyrillic and accented letters become Latin letters. Other scripts, such as Chinese and Arabic, are converted when the PHP `intl` extension is available and left out otherwise. A slug with no usable letters returns `400`. Saving a conflicting slug returns `409` with a request to choose another slug; review publication and scheduling enforce the same rule. WordPress import gives a new item a numbered slug when the other content type owns its slug, and reports it in `warnings`. Existing cross-type collisions are not renamed automatically, and public routing priority remains unchanged. Same-type editor collisions retain the existing suffix behavior.
 
 `get_posts.php?status=pending_review&scope=all` is reviewer-only. `countOnly=true` returns the pending total used by the admin navigation badge without transferring post bodies. Writers can read only their own protected posts, and `delete_post.php` permits a Writer to delete only an owned Draft. The server capability helper is the authority for every mutation; hiding a frontend button is not treated as permission.
 
@@ -209,7 +209,7 @@ Article bodies use the RSS content namespace URI, independent of its XML prefix.
 
 The server's protected checkpoint owns the cursor, not a caller-provided offset. Responses include `phase` (`import` or `links`), `has_more`, `paused`, authoritative processed/imported/skipped totals, `errors`, `warnings` and a warning count. Continue while `has_more` is true, even if the final link-resolution request imports no new records. Stop on `paused` and retain the checkpoint; retry resumes the failed item rather than skipping it. Successful finalization removes the XML and JSON state. A later scan prunes temporary import files older than 24 hours. Checkpoints are capped at 16 MiB and concurrent requests for the same import are refused. Browser checkpoints are scoped to the installation base path.
 
-Password-protected items are imported as Drafts, not as password-protected published articles. Native excerpts and post tags map to `excerpt` and `keywords`; `_yoast_wpseo_metadesc` and `rank_math_description` map to `meta_description`. Destination field caps produce warnings; articles above the 1 MiB content limit pause instead of being silently truncated. Imported image storage remains Year/Month.
+Password-protected items are imported as Drafts, not as password-protected published articles. Items with the `trash` status are skipped with a warning. Native excerpts and post tags map to `excerpt` and `keywords`; `_yoast_wpseo_metadesc` and `rank_math_description` map to `meta_description`. Destination field caps produce warnings; articles above the 1 MiB content limit pause instead of being silently truncated. Imported image storage remains Year/Month. An image of the exported or destination host is read from `wp-content/uploads` in the VonCMS folder when that file exists; other images are downloaded.
 
 Only newly imported, unchanged article bodies are eligible for the final internal-link rewrite. Existing duplicate content, concurrent edits, and existing conflicting redirects are not overwritten. Actual exported permalinks drive exact path redirects; query-based WordPress permalinks can be resolved inside imported content, but external query redirects need hosting/server configuration. WordPress authors, comments, hierarchical taxonomies/pages, custom post types, schedules, arbitrary custom fields, shortcodes and dynamic/plugin-rendered blocks are not transferred in full. Keep the original export and source media until verification is complete; reimport skips existing slugs rather than updating them. The Bridge does not repair previously imported rows in bulk.
 
