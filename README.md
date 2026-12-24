@@ -155,7 +155,7 @@ src/
   hooks/                          Shared React data hooks
   plugins/von-core/features/      Admin features and built-in plugins
   routes/                         Public route resolver and admin content wrappers
-  themes/                         Six bundled themes and shared SDK
+  themes/                         Six bundled themes (Layout.tsx plus components/) and shared SDK
 
 public/
   index.php                       PHP entry point, public routing and redirects

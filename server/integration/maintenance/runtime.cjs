@@ -410,21 +410,15 @@ module.exports = async function checkMaintenance({
   assert.match(googleMarkup(true, false), /TRACKING DISABLED/);
   assert.doesNotMatch(googleMarkup(true), /PLUGIN INACTIVE|TRACKING DISABLED/);
 
-  const Home = load(
-    'src/themes/default/Layout.tsx',
-    React,
-    {
-      '../shared': new Proxy(
-        {
-          ...shared,
-          usePublicPostsQuery: () => ({ posts: [], total: 0, isLoading: false, hasMore: false }),
-        },
-        { get: (target, key) => target[key] ?? (() => null) }
-      ),
-    },
-    {},
-    '\nexport { HomeView };'
-  ).HomeView;
+  const Home = load('src/themes/default/components/HomeView.tsx', React, {
+    '../../shared': new Proxy(
+      {
+        ...shared,
+        usePublicPostsQuery: () => ({ posts: [], total: 0, isLoading: false, hasMore: false }),
+      },
+      { get: (target, key) => target[key] ?? (() => null) }
+    ),
+  }).default;
   for (const [activeSearchQuery, selectedCategory, expected] of [
     ['', null, /No articles published yet/],
     ['', 'News', /No articles in this category yet/],

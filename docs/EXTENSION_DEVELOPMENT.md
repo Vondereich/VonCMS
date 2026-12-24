@@ -239,7 +239,8 @@ PublicSite.tsx
   -> gates CookieBanner and native tracking through VonAnalytics state
 
 src/themes/[theme]/Layout.tsx
-  -> renders home, single-post, page, profile, and category views
+  -> selects the home, single-post, page, profile, and category views
+  -> renders the theme's own modules from components/ and [theme]Theme.ts
   -> uses the shared theme SDK
   -> calls article plugin hooks when rendering a post
   -> renders VonSEO only when the shared runtime says VonSEO is active
@@ -291,6 +292,44 @@ Search is not a sixth `currentView`. Public search stays on the homepage discove
 | Profile        | `selectedProfile` and the shared profile hooks                                 | Resolve public identity safely and use `useProfileActivity` for totals, pagination, loading, errors, and complete article/comment activity.                     |
 
 `src/routes/PublicContentRoutes.tsx` handles unresolved post/page/profile loading and public 404 decisions before the final theme view is mounted. A theme must not turn a missing selection into a fabricated post, redirect unknown content to Home, or run its own ambiguous slug resolver.
+
+### Theme File Structure
+
+`Layout.tsx` is the only file the core loads. It is the default export, receives `ThemeLayoutProps`, owns the shared data hooks and decides which view to show. Everything else is a module of that theme.
+
+```text
+src/themes/my-theme/
+  Layout.tsx              required: data hooks, view selection, page frame
+  theme.json              required: theme id and optional startup/performance metadata
+  myTheme.ts              optional: settings type, default settings, colours
+  components/
+    MyThemeNav.tsx        header and menus
+    MyThemeFooter.tsx     footer
+    MyThemeCard.tsx       one listing card
+    SinglePost.tsx        article view
+    MyThemeProfile.tsx    profile view
+```
+
+Use the bundled themes as references:
+
+| To see                                       | Read                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| The smallest layout and a full component set | `portfolio/Layout.tsx` with `portfolio/components/`                                  |
+| Settings type, defaults and colours          | `portfolio/portfolioTheme.ts`, `digest/digestTheme.ts`                               |
+| Header and mobile menu                       | `portfolio/components/PortfolioNav.tsx`                                              |
+| Hero and article cards                       | `digest/components/DigestHero.tsx`, `digest/components/DigestCard.tsx`               |
+| Home, search and category listing            | `default/components/HomeView.tsx`                                                    |
+| Article view                                 | `default/components/SinglePostView.tsx`, `portfolio/components/SingleProject.tsx`    |
+| Profile view and profile editing             | `corporate-pro/components/CorporateProfile.tsx`, `prism/components/PrismProfile.tsx` |
+| Homepage sections that can be reordered      | `corporate-pro/sections/`                                                            |
+
+Rules for theme modules:
+
+- Pass data and callbacks down as props. Keep `usePublicPostsQuery` and other view-level hooks in the module that owns the view.
+- Import shared behavior from `../../shared` inside `components/`, and from `../shared` inside `Layout.tsx`.
+- Do not import a module from another theme. Move code needed by two themes into `src/themes/shared/`.
+- Give each component file one main component as its default export. Keep plain values and types in the theme's `.ts` file.
+- The modules load together with the layout, so splitting files does not add public requests.
 
 ### ThemeLayoutProps Ownership
 
@@ -511,7 +550,7 @@ This skeleton demonstrates shared ownership only. It is not a complete theme unt
 
 ### Registering a Theme
 
-1. Create `src/themes/my-theme/Layout.tsx`.
+1. Create `src/themes/my-theme/Layout.tsx` and put larger parts in `src/themes/my-theme/components/`, as described in Theme File Structure.
 2. Add `src/themes/my-theme/theme.json` with the same stable theme id.
 3. Add or extend the theme-specific settings type under `ThemeConfig` only when the theme owns configurable fields.
 4. Add a complete `ThemeDefinition` in `src/plugins/von-core/features/themes/themeRegistry.ts`, import its manifest, and add it to `THEMES`.

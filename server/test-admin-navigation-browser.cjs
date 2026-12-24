@@ -1388,7 +1388,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             }
             if (
               legacyDigestFooter &&
-              id.replaceAll('\\', '/').endsWith('/src/themes/digest/Layout.tsx')
+              id.replaceAll('\\', '/').endsWith('/src/themes/digest/components/DigestFooter.tsx')
             ) {
               const start = code.indexOf('const DigestFooter:');
               assert.ok(start > 0, 'Actual Digest footer is required for the control');

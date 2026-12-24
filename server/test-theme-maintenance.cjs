@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { findPhpBinary } = require('./lint-php.cjs');
 const { readPhpJson } = require('./integration/maintenance/php-json.cjs');
+const { readThemeSource } = require('./integration/themes/layout-source.cjs');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -121,6 +122,7 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     if (name === 'react-gravatar' || name.endsWith('/Gravatar'))
       return { __esModule: true, default: Blank };
     if (name === 'lucide-react') return new Proxy({}, { get: () => Blank });
+    if (name.endsWith('/shared') && mocks['../shared']) return mocks['../shared'];
     if (name.endsWith('/shared')) return new Proxy(shared, { get: (o, key) => o[key] ?? Blank });
     if (/settingsDraft(?:\.ts)?$/.test(name)) return load('src/utils/settingsDraft.ts');
     if (name.endsWith('/shared/themeSettings')) return load('src/themes/shared/themeSettings.ts');
@@ -143,11 +145,17 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
         default: (props) =>
           React.createElement('a', { className: props.className, href: '#' }, props.children),
       };
-    if (name.startsWith('./') && file.includes('themes/corporate-pro/')) {
+    const themeFolder = /^src\/themes\/(?:portfolio|digest|default|corporate-pro)\//.exec(
+      file
+    )?.[0];
+    if (themeFolder && name.startsWith('.')) {
       const candidate = path.posix.join(path.posix.dirname(file), name);
       for (const extension of ['.ts', '.tsx'])
-        if (fs.existsSync(path.join(root, candidate + extension)))
-          return load(candidate + extension, react);
+        if (
+          candidate.startsWith(themeFolder) &&
+          fs.existsSync(path.join(root, candidate + extension))
+        )
+          return load(candidate + extension, react, mocks, runtime);
     }
     if (name.endsWith('site.config')) return { API: {} };
     if (file === 'src/utils/siteUtils.ts' && name === './textUtils') return shared;
@@ -355,7 +363,7 @@ function checkStickySidebar() {
     ['digest', 1],
     ['techpress', 2],
   ]) {
-    const layout = read(`src/themes/${theme}/Layout.tsx`);
+    const layout = readThemeSource(read, `src/themes/${theme}/Layout.tsx`);
     assert.equal((layout.match(/<StickySidebar\s/g) || []).length, count);
     assert.equal((layout.match(/<\/StickySidebar>/g) || []).length, count);
   }
@@ -3662,10 +3670,11 @@ async function checkAvatarState() {
     'src/plugins/von-core/features/users/UserManager.tsx',
     'src/plugins/von-core/features/discussion/DiscussionManager.tsx',
     'src/plugins/von-core/features/public/components/Comments.tsx',
-    'src/themes/corporate-pro/Layout.tsx',
-    'src/themes/portfolio/Layout.tsx',
-    'src/themes/default/Layout.tsx',
-    'src/themes/digest/Layout.tsx',
+    'src/themes/corporate-pro/components/CorporateProfile.tsx',
+    'src/themes/portfolio/components/PortfolioProfile.tsx',
+    'src/themes/portfolio/components/PortfolioNav.tsx',
+    'src/themes/default/components/UserAvatar.tsx',
+    'src/themes/digest/components/DigestAvatar.tsx',
     'src/themes/prism/Layout.tsx',
     'src/themes/prism/components/PrismProfile.tsx',
     'src/themes/techpress/Layout.tsx',
@@ -3709,9 +3718,9 @@ async function checkAvatarState() {
   const target = { ...user, ...original, email: 'private@example.invalid' };
   for (const [file, name] of [
     ['src/hooks/useProfileEditor.ts', null],
-    ['src/themes/corporate-pro/Layout.tsx', 'CorporateProfile'],
-    ['src/themes/portfolio/Layout.tsx', 'PortfolioProfile'],
-    ['src/themes/digest/Layout.tsx', 'DigestProfile'],
+    ['src/themes/corporate-pro/components/CorporateProfile.tsx', 'CorporateProfile'],
+    ['src/themes/portfolio/components/PortfolioProfile.tsx', 'PortfolioProfile'],
+    ['src/themes/digest/components/DigestProfile.tsx', 'DigestProfile'],
     ['src/themes/prism/components/PrismProfile.tsx', 'PrismProfile'],
   ]) {
     const h = harness(),
@@ -3737,12 +3746,7 @@ async function checkAvatarState() {
         };
       },
     };
-    const prefix =
-      file.includes('corporate-pro') || file.includes('portfolio') || file.includes('digest')
-        ? '../../'
-        : file.includes('prism')
-          ? '../../../'
-          : '../';
+    const prefix = file.includes('src/themes/') ? '../../../' : '../';
     const module = load(
       file,
       h.hooks,
@@ -5112,7 +5116,7 @@ function checkRelatedMemoOwnership() {
 }
 
 function checkPortfolioNavigationResolver() {
-  const file = 'src/themes/portfolio/Layout.tsx';
+  const file = 'src/themes/portfolio/components/PortfolioNav.tsx';
   const ast = ts.createSourceFile(
     file,
     read(file),
@@ -5196,7 +5200,7 @@ function checkHomeMenuTargets() {
       const file = 'src/themes/' + theme + '/Layout.tsx';
       const ast = ts.createSourceFile(
         file,
-        read(file),
+        readThemeSource(read, file),
         ts.ScriptTarget.Latest,
         true,
         ts.ScriptKind.TSX

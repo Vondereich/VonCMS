@@ -5,13 +5,16 @@ const { spawnSync: runProcessSync } = require('child_process');
 const ts = require('typescript');
 const vm = require('vm');
 const { listZipEntries } = require('./zip-archive-helper.cjs');
+const { readThemeSource } = require('./integration/themes/layout-source.cjs');
 
 console.log('Starting VonCMS integration smoke test...');
 
 const root = path.resolve(__dirname, '..');
 const resolveFromRoot = (file) => path.resolve(root, file);
 const exists = (file) => fs.existsSync(resolveFromRoot(file));
-const read = (file) => fs.readFileSync(resolveFromRoot(file), 'utf8');
+const readSource = (file) => fs.readFileSync(resolveFromRoot(file), 'utf8');
+// Theme contracts cover the layout together with its component modules.
+const read = (file) => readThemeSource(readSource, file);
 const probeTimingEnabled =
   process.argv.includes('--timing') || process.env.VONCMS_TEST_TIMING === '1';
 const probeTimings = new Map();
