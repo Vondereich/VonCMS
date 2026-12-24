@@ -965,3 +965,114 @@ function voncms_ai_generate_with_fallback(
     'error_code' => 'AI_PROVIDER_ERROR',
   ];
 }
+
+/**
+ * Run one writing request for the signed-in user and return clean text.
+ * Every failure ends the request with the public error for that cause.
+ *
+ * @return array{text: string, model: string, shared: bool, fallback_used: bool}
+ */
+function voncms_ai_generate_text(
+  mixed $pdo,
+  string $prompt,
+  mixed $requestedModel,
+  string $providedApiKey,
+  int $timeoutSeconds,
+  string $emptyMessage,
+): array {
+  $payload = [
+    'contents' => [
+      [
+        'parts' => [['text' => $prompt]],
+      ],
+    ],
+    'generationConfig' => [
+      'maxOutputTokens' => 4096,
+    ],
+  ];
+
+  if (!($pdo instanceof PDO)) {
+    ResponseHelper::sendError('AI configuration is temporarily unavailable.', 503);
+  }
+
+  $userId = DataBoundary::userText('id');
+  try {
+    $aiRequest = voncms_ai_resolve_request($pdo, $requestedModel, $providedApiKey, $userId);
+  } catch (Throwable $e) {
+    $status = in_array($e->getCode(), [400, 403], true) ? (int) $e->getCode() : 503;
+    voncms_ai_send_error(
+      $status === 503
+        ? 'AI credential storage is unavailable. Check your personal key or ask the owner to run Database Repair.'
+        : $e->getMessage(),
+      $status,
+      'AI_PERSONAL_KEY_UNAVAILABLE',
+    );
+  }
+  if ($aiRequest === null) {
+    voncms_ai_send_error(
+      'No usable Gemini API key is configured. Set your personal key in User Manager or ask the owner about shared access.',
+      400,
+      'AI_KEY_UNAVAILABLE',
+    );
+  }
+
+  if ($userId === '' || !voncms_ai_authorize_quota($userId, $aiRequest['shared'])) {
+    voncms_ai_send_error(
+      'AI request limit reached. Please try again later.',
+      429,
+      'AI_RATE_LIMITED',
+    );
+  }
+
+  $aiResponse = voncms_ai_generate_with_fallback(
+    $aiRequest['api_key'],
+    $aiRequest['model'],
+    $payload,
+    $timeoutSeconds,
+  );
+  if (!$aiResponse['ok']) {
+    $messages = [
+      'AI_AUTH_FAILED' => 'The Gemini API key was rejected.',
+      'AI_QUOTA_EXCEEDED' => 'The Gemini provider quota has been reached.',
+      'AI_MODEL_UNAVAILABLE' => 'The selected Gemini model is unavailable.',
+      'AI_NETWORK_ERROR' => 'The AI service could not be reached.',
+      'AI_INVALID_RESPONSE' => 'The AI service returned an invalid response.',
+    ];
+    voncms_ai_send_error(
+      $messages[$aiResponse['error_code']] ?? 'The AI provider could not complete the request.',
+      $aiResponse['http_code'],
+      $aiResponse['error_code'],
+    );
+  }
+
+  $providerFields = voncms_ai_response_fields($aiResponse['data']);
+  $generatedText = $providerFields['text'];
+  if (!empty($providerFields['blocked'])) {
+    voncms_ai_send_error(
+      'The AI provider blocked this request for safety reasons.',
+      422,
+      'AI_SAFETY_BLOCKED',
+    );
+  }
+  if ($providerFields['finishReason'] !== '' && $providerFields['finishReason'] !== 'STOP') {
+    voncms_ai_send_error(
+      'The AI response was incomplete. Nothing was applied.',
+      502,
+      'AI_RESPONSE_INCOMPLETE',
+    );
+  }
+  if (empty($generatedText)) {
+    voncms_ai_send_error($emptyMessage, 502, 'AI_EMPTY_RESPONSE');
+  }
+
+  // Remove Markdown code fences when the provider adds them around the answer.
+  $generatedText = preg_replace('/^```[a-z]*\s*/i', '', $generatedText) ?? $generatedText;
+  $generatedText = preg_replace('/```\s*$/', '', $generatedText) ?? $generatedText;
+
+  return [
+    'text' => trim($generatedText),
+    'model' => $aiResponse['model'],
+    'shared' => $aiRequest['shared'],
+    'fallback_used' => $aiResponse['fallback_used'],
+  ];
+}

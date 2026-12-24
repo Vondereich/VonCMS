@@ -5897,9 +5897,17 @@ if (
   fail('Admin Warning: integrity warning still points to the old hammer fix flow.');
 }
 
-const aiGenerateContent = read('public/api/ai_generate.php');
-const aiCheckContent = read('public/api/ai_check.php');
 const aiProviderHelperContent = read('public/api/ai_provider_helper.php');
+// Both endpoints finish through one shared request flow, so each contract covers endpoint and flow.
+const readAiEndpoint = (file) => {
+  const endpoint = read(file);
+  const flowStart = aiProviderHelperContent.indexOf('function voncms_ai_generate_text(');
+  return endpoint.includes('$aiResult = voncms_ai_generate_text(') && flowStart > 0
+    ? endpoint + '\n' + aiProviderHelperContent.slice(flowStart)
+    : endpoint;
+};
+const aiGenerateContent = readAiEndpoint('public/api/ai_generate.php');
+const aiCheckContent = readAiEndpoint('public/api/ai_check.php');
 if (
   aiGenerateContent.includes("function_exists('curl_init')") &&
   aiCheckContent.includes("function_exists('curl_init')") &&
@@ -5949,9 +5957,10 @@ assertIncludes(
 );
 
 if (
-  aiGenerateContent.includes('$providerFields = voncms_ai_response_fields($data);') &&
-  aiGenerateContent.includes("$finishReason = $providerFields['finishReason'];") &&
-  aiGenerateContent.includes("$finishReason !== '' && $finishReason !== 'STOP'") &&
+  aiGenerateContent.includes("$providerFields = voncms_ai_response_fields($aiResponse['data']);") &&
+  aiGenerateContent.includes(
+    "$providerFields['finishReason'] !== '' && $providerFields['finishReason'] !== 'STOP'"
+  ) &&
   aiGenerateContent.includes("'AI_RESPONSE_INCOMPLETE'")
 ) {
   pass(
@@ -5964,10 +5973,11 @@ if (
 }
 
 if (
-  aiCheckContent.includes('$providerFields = voncms_ai_response_fields($data);') &&
-  aiCheckContent.includes("$finishReason = $providerFields['finishReason'];") &&
-  aiCheckContent.includes("$finishReason !== '' && $finishReason !== 'STOP'") &&
-  aiCheckContent.indexOf("$finishReason !== '' && $finishReason !== 'STOP'") <
+  aiCheckContent.includes("$providerFields = voncms_ai_response_fields($aiResponse['data']);") &&
+  aiCheckContent.includes(
+    "$providerFields['finishReason'] !== '' && $providerFields['finishReason'] !== 'STOP'"
+  ) &&
+  aiCheckContent.indexOf("$providerFields['finishReason'] !== 'STOP'") <
     aiCheckContent.indexOf('if (empty($generatedText))')
 ) {
   pass(
@@ -6277,14 +6287,14 @@ assertIncludes(
     "settings['aiAssistant'] = voncms_ai_staff_projection($pdo)",
     'voncms_ai_personal_row($pdo, $userId)',
     'voncms_ai_personal_plaintext($personal, $userId)',
-    "'credentialSource' => $aiRequest['shared'] ? 'shared' : 'personal'",
+    "'credentialSource' => $aiResult['shared'] ? 'shared' : 'personal'",
     "'shared' => true",
     "voncms_ai_consume_quota('shared-site', 300, 3600)",
     '$httpCode === 404',
     "$providerStatus === 'NOT_FOUND'",
     "'code' => $code",
     "'model' => $aiResponse['model']",
-    "'fallbackUsed' => $aiResponse['fallback_used']",
+    "'fallbackUsed' => $aiResult['fallback_used']",
   ],
   'Staff-Safe Shared AI Boundary: eligible staff share the server-owned model/key without browser disclosure, Member access or unbounded provider retries.',
   'Staff-Safe Shared AI Boundary: role, key projection, server-model authority, quota, fallback, error, or actual-model markers are incomplete.'
