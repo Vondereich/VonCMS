@@ -911,6 +911,8 @@ if (!function_exists('voncms_fetch_public_post')) {
         }
         return true;
       },
+      // Unknown slugs also reach this lookup, so a 404 or static page must not queue here.
+      false,
     );
   }
 }

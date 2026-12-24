@@ -85,7 +85,7 @@ if (array_key_exists('_credentialAction', $settings)) {
       $settings['_credentialRevision'],
       (int) $userId,
     );
-    voncms_public_cache_clear();
+    voncms_public_cache_clear('settings');
     echo json_encode(['success' => true, 'apiCredential' => $projection]);
   } catch (InvalidArgumentException $e) {
     ResponseHelper::sendError($e->getMessage(), 400);
@@ -1074,7 +1074,7 @@ try {
   }
   $pdo->commit();
   $settingsCommitted = true;
-  voncms_public_cache_clear();
+  voncms_public_cache_clear('settings');
 
   // Legacy JSON mirror for compatibility-only fallback readers.
   $settingsFile = __DIR__ . '/../data/site_settings.json';

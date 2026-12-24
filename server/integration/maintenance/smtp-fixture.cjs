@@ -91,15 +91,15 @@ openssl_pkey_export_to_file($key,${phpQuote(path.join(temp, 'key.pem'))},null,$o
       server.once('error', reject);
       server.listen(0, '127.0.0.1', resolve);
     });
-    for (const dir of ['api', 'core', 'data']) fs.mkdirSync(path.join(temp, dir));
+    for (const dir of ['api/system', 'data', 'sessions'])
+      fs.mkdirSync(path.join(temp, dir), { recursive: true });
+    fs.cpSync(path.join(root, 'public/core'), path.join(temp, 'core'), { recursive: true });
     fs.copyFileSync(
       path.join(root, 'public/api/mail_helper.php'),
       path.join(temp, 'api/mail_helper.php')
     );
-    fs.copyFileSync(
-      path.join(root, 'public/core/DataBoundary.php'),
-      path.join(temp, 'core/DataBoundary.php')
-    );
+    for (const file of ['security.php', 'api/system/send_test_email.php'])
+      fs.copyFileSync(path.join(root, 'public', file), path.join(temp, file));
     const worker = path.join(temp, 'send.php');
     fs.writeFileSync(
       path.join(temp, 'von_config.php'),
@@ -114,6 +114,8 @@ class QaSmtpPDO extends PDO {
 if(getenv('QA_SMTP_DB_FAIL'))throw new PDOException('Controlled QA database outage');
 $pdo=new QaSmtpPDO('sqlite::memory:',null,null,[PDO::ATTR_STATEMENT_CLASS=>[QaSmtpStatement::class]]);
 $pdo->exec('CREATE TABLE settings(setting_group TEXT,setting_key TEXT,setting_value TEXT)');
+$pdo->exec('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,email TEXT,role TEXT,password TEXT)');
+foreach([[1,'owner','owner@example.test','Root'],[2,'appointed','appointed@example.test','Admin']] as $user)$pdo->prepare('INSERT INTO users VALUES(?,?,?,?,?)')->execute([...$user,'qa-hash']);
 foreach(json_decode(getenv('QA_SMTP_SETTINGS'),true) as $key=>$value)$pdo->prepare('INSERT INTO settings VALUES(?,?,?)')->execute([$key==='domainUrl'?'general':'smtp',$key==='domainUrl'?'domain_url':$key,$value]);
 `
     );
@@ -125,26 +127,19 @@ require __DIR__.'/api/mail_helper.php';
 echo json_encode(vonSendMail('receiver@example.test','QA subject','<p>QA message</p>'));
 `
     );
-    for (const user of ['apikey', 'AKIA_QA_ACCESS_KEY', 'mailer@example.test']) {
-      const settings = {
-        smtpHost: 'localhost',
-        smtpPort: server.address().port,
-        smtpUser: user,
-        smtpPass: 'dummy-only',
-        smtpEncryption: 'ssl',
-        smtpFromEmail: user.includes('@') ? '' : 'sender@example.test',
-        domainUrl: 'https://news.example.test:8443/sub',
-      };
-      fs.writeFileSync(
-        path.join(temp, 'data/site_settings.json'),
-        JSON.stringify({ ...settings, smtpPass: 'poisoned-mirror-password' })
-      );
-      const result = await new Promise((resolve, reject) => {
-        const child = spawn(php, ['-d', 'openssl.cafile=' + path.join(temp, 'cert.pem'), worker], {
-          windowsHide: true,
-          env: { ...process.env, QA_SMTP_SETTINGS: JSON.stringify(settings) },
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
+    const runPhp = (script, env) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(
+          php,
+          [
+            '-d',
+            'openssl.cafile=' + path.join(temp, 'cert.pem'),
+            '-d',
+            'session.save_path=' + path.join(temp, 'sessions'),
+            script,
+          ],
+          { windowsHide: true, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }
+        );
         let stdout = '',
           stderr = '';
         child.stdout.on('data', (data) => (stdout += data));
@@ -159,6 +154,21 @@ echo json_encode(vonSendMail('receiver@example.test','QA subject','<p>QA message
           resolve({ code, stdout, stderr });
         });
       });
+    for (const user of ['apikey', 'AKIA_QA_ACCESS_KEY', 'mailer@example.test']) {
+      const settings = {
+        smtpHost: 'localhost',
+        smtpPort: server.address().port,
+        smtpUser: user,
+        smtpPass: 'dummy-only',
+        smtpEncryption: 'ssl',
+        smtpFromEmail: user.includes('@') ? '' : 'sender@example.test',
+        domainUrl: 'https://news.example.test:8443/sub',
+      };
+      fs.writeFileSync(
+        path.join(temp, 'data/site_settings.json'),
+        JSON.stringify({ ...settings, smtpPass: 'poisoned-mirror-password' })
+      );
+      const result = await runPhp(worker, { QA_SMTP_SETTINGS: JSON.stringify(settings) });
       assert.equal(result.code, 0, result.stderr + result.stdout);
       assert.equal(JSON.parse(result.stdout).success, true, result.stderr + result.stdout);
     }
@@ -192,9 +202,72 @@ echo json_encode(vonSendMail('receiver@example.test','QA subject','<p>QA message
       assert.match(message, /^Date: .+ [+-]\d{4}\r$/m);
       assert.match(message, /^Message-ID: <[a-f0-9]{32}@example\.test>\r$/m);
     }
+    // Send test email: the real endpoint, session, CSRF check and sender.
+    const endpoint = path.join(temp, 'endpoint.php');
+    fs.writeFileSync(
+      endpoint,
+      `<?php
+$case=json_decode(getenv('QA_TEST_EMAIL'),true);
+$_SERVER=['PHP_SELF'=>'send_test_email.php','SCRIPT_NAME'=>'/api/system/send_test_email.php','REQUEST_METHOD'=>$case['method']??'POST','HTTP_HOST'=>'localhost','HTTP_USER_AGENT'=>'voncms-smtp-fixture','REMOTE_ADDR'=>'127.0.0.1']+$_SERVER;
+require __DIR__.'/von_config.php';
+require __DIR__.'/security.php';
+if(isset($case['owner']))$pdo->prepare('UPDATE users SET email=? WHERE id=1')->execute([$case['owner']]);
+if(isset($case['id']))SessionManager::establishAuthenticatedSession(['id'=>(string)$case['id'],'username'=>'qa','role'=>$case['id']===1?'Root':'Admin'],'qa-hash');
+if($case['csrf']??true)$_SERVER['HTTP_X_CSRF_TOKEN']=CSRFProtection::getToken();
+$_POST=['to'=>'attacker@example.test'];
+register_shutdown_function(static function(){echo "\\nSTATUS=".(http_response_code()?:200);});
+require __DIR__.'/api/system/send_test_email.php';
+`
+    );
+    const smtp = {
+      smtpHost: 'localhost',
+      smtpPort: server.address().port,
+      smtpUser: 'mailer@example.test',
+      smtpPass: 'dummy-only',
+      smtpEncryption: 'ssl',
+    };
+    const sendTest = async (request, settings = smtp) => {
+      const before = captured.messages.length;
+      const run = await runPhp(endpoint, {
+        QA_SMTP_SETTINGS: JSON.stringify(settings),
+        QA_TEST_EMAIL: JSON.stringify(request),
+      });
+      assert.equal(run.code, 0, run.stderr + run.stdout);
+      const [body, status] = run.stdout.split('\nSTATUS=');
+      assert.ok(!run.stdout.includes('dummy-only'), 'The reply exposed the SMTP password');
+      return {
+        status: Number(status),
+        body: JSON.parse(body),
+        delivered: captured.messages.length - before,
+      };
+    };
+    for (const [request, status] of [
+      [{}, 401],
+      [{ id: 2 }, 403],
+      [{ id: 1, csrf: false }, 403],
+      [{ id: 1, method: 'GET' }, 405],
+    ]) {
+      const denied = await sendTest(request);
+      assert.equal(denied.status, status, JSON.stringify([request, denied]));
+      assert.equal(denied.delivered, 0, 'A refused test email was still sent');
+    }
+    const sent = await sendTest({ id: 1 });
+    assert.equal(sent.status, 200);
+    assert.equal(sent.body.success, true, JSON.stringify(sent.body));
+    assert.equal(sent.body.method, 'smtp');
+    assert.match(sent.body.message, /owner@example\.test/);
+    assert.equal(sent.delivered, 1);
+    assert.match(captured.messages.at(-1), /^To: owner@example\.test\r$/m);
+    assert.ok(!captured.commands.some((line) => line.includes('attacker@example.test')));
+    const refused = await sendTest({ id: 1 }, { ...smtp, smtpEncryption: 'none' });
+    assert.equal(refused.body.success, false);
+    assert.match(refused.body.error, /requires TLS or SSL/);
+    const noAddress = await sendTest({ id: 1, owner: 'not-an-address' });
+    assert.equal(noAddress.status, 400);
+    assert.equal(noAddress.delivered, 0);
     for (const socket of sockets) socket.destroy();
     console.log(
-      'PASS SMTP S4: 3 real TLS/SMTP deliveries to owned sink; provider usernames/email-user compatibility, explicit From/envelope, Date/Message-ID and configured-host EHLO. No real provider delivery claimed.'
+      'PASS SMTP S4: 3 real TLS/SMTP deliveries to owned sink; Send test email reaches only the primary admin address and reports a refused configuration; provider usernames/email-user compatibility, explicit From/envelope, Date/Message-ID and configured-host EHLO. No real provider delivery claimed.'
     );
   } finally {
     for (const socket of sockets) socket.destroy();

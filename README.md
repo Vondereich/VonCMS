@@ -36,6 +36,11 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 
 ## What's New In v1.28.11
 
+- **Simple Lite Cache.** Public pages reuse guest settings and article data for up to 60 seconds, while publication state is still checked live.
+- **Safer scheduling.** Posts can only be scheduled for a future date and time in the site timezone.
+- **Wide article images.** All six themes show a responsive 16:9 featured image across the article header, without repeating it in the article.
+- **Clearer owner alerts.** The bell reports pending Database Repair work, and Settings can send a test email to check SMTP.
+- **Cookie preferences.** Visitors can change or withdraw analytics consent from the footer.
 - **Maintenance.** Refreshes compatible dependencies and clarifies documentation for the Security Dashboard, Related Posts and internal PHP helpers.
 
 An up-to-date v1.28.10 installation can upgrade without Database Repair. Reload open browser tabs after replacing the application files. Older installations and sites that want to enable Related Posts archive matching should follow [Upgrade](docs/UPGRADE.md).

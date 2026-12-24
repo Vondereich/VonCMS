@@ -8,8 +8,6 @@ import {
   Search,
   ChevronLeft,
   Zap,
-  Heart,
-  Share2,
   MessageSquare,
   Terminal,
   Menu,
@@ -437,18 +435,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
               )}
             </nav>
 
-            {/* Mobile Menu Toggle */}
-            <div className={`${compactNavigationClassName} flex shrink-0 items-center gap-4`}>
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="p-2 text-(--color-primary) hover:text-white transition-colors"
-                aria-label={isMobileMenuOpen ? 'Close Mobile Menu' : 'Open Mobile Menu'}
-              >
-                {isMobileMenuOpen ? <X /> : <Menu />}
-              </button>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-6">
+            <div className="flex shrink-0 items-center gap-3 md:gap-6">
               {isAuthLoading ? (
                 <span
                   className="block h-10 w-20 md:w-40 shrink-0 rounded-sm border border-white/10 bg-white/5 pointer-events-none"
@@ -608,6 +595,17 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   </span>
                 </button>
               )}
+
+              {/* Mobile Menu Toggle */}
+              <div className={`${compactNavigationClassName} flex shrink-0 items-center gap-4`}>
+                <button
+                  onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                  className="p-2 text-(--color-primary) hover:text-white transition-colors"
+                  aria-label={isMobileMenuOpen ? 'Close Mobile Menu' : 'Open Mobile Menu'}
+                >
+                  {isMobileMenuOpen ? <X /> : <Menu />}
+                </button>
+              </div>
             </div>
           </div>
         </header>
@@ -1021,20 +1019,10 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                     {relatedPosts}
 
                     <div className="mt-16 pt-8 border-t border-white/10">
-                      <div className="flex items-center justify-between mb-8">
-                        <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                          <MessageSquare className="text-(--color-primary)" />
-                          COMMENTS_SECTION
-                        </h3>
-                        <div className="flex gap-2">
-                          <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                            <Heart size={18} />
-                          </button>
-                          <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                            <Share2 size={18} />
-                          </button>
-                        </div>
-                      </div>
+                      <h3 className="mb-8 text-xl font-bold text-white flex items-center gap-2">
+                        <MessageSquare className="text-(--color-primary)" />
+                        COMMENTS_SECTION
+                      </h3>
                       <VpComments
                         comments={comments.filter(
                           (c) => String(c.postId) === String(selectedPost.id)

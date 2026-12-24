@@ -342,7 +342,8 @@ $body =
 $fromEmail = '';
 $fromName = '';
 
-if (preg_match('/^(.*?)<(.*?)>$/', $from, $matches)) {
+// Only the last bracket pair is the address; a visitor's own name may contain brackets too.
+if (preg_match('/^(.*)<([^<>]*)>$/', $from, $matches)) {
   $fromName = trim($matches[1]);
   $fromEmail = trim($matches[2]);
 } else {

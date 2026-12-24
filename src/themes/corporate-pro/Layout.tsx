@@ -749,6 +749,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
         <div className="hidden md:flex items-center gap-4">
           <button
             onClick={props.toggleDarkMode}
+            aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             className={`p-2 rounded-full transition-colors ${
               currentView === 'home' && !scrolled && !isDarkMode
                 ? 'text-slate-600 hover:bg-slate-100'

@@ -274,7 +274,7 @@ $rate = ${phpCode(rateDir + path.sep)};
 $written = file_put_contents($rate . 'direct.txt', 'ok');
 $accepted = []; for ($i=0;$i<6;$i++) $accepted[] = RateLimiter::consumeAttempt('windows-attribute');
 $key = voncms_public_cache_key('windows-qa');
-$gate = voncms_public_cache_acquire_gate();
+$gate = voncms_public_cache_acquire_gate($key);
 voncms_public_cache_set($key, '{"ok":true}', $gate);
 voncms_public_cache_release_gate($gate);
 $cacheRoundTrip = voncms_public_cache_get($key, 60) === '{"ok":true}';
@@ -287,8 +287,8 @@ mkdir($rate . md5('actual-open-failure') . '.json');
 $loginFailure = RateLimiter::consumeAttempt('actual-open-failure');
 mkdir($rate . md5('registration-ledger:v1') . '.json');
 $protectedFailure = !RateLimiter::consumeFixedWindow('qa-protected-open', 1, 60, 'registration');
-unlink(voncms_public_cache_gate_path()); mkdir(voncms_public_cache_gate_path());
-$gateFailure = voncms_public_cache_acquire_gate() === false;
+unlink(voncms_public_cache_gate_path($key)); mkdir(voncms_public_cache_gate_path($key));
+$gateFailure = voncms_public_cache_acquire_gate($key) === null;
 echo json_encode(['written'=>$written, 'accepted'=>$accepted,
  'ledger'=>is_file($rate . md5('windows-attribute') . '.json'),
  'health'=>RateLimiter::getStorageHealth()['healthy'], 'cache'=>$cacheRoundTrip,

@@ -196,7 +196,7 @@ try {
     ResponseHelper::sendError('Failed to update profile');
   }
 
-  voncms_public_cache_clear();
+  voncms_public_cache_clear('user');
 
   // Update session if updating own profile
   if ($currentUser['id'] == $userId && is_array($_SESSION['user'] ?? null)) {

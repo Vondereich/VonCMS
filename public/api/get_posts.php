@@ -103,8 +103,8 @@ if ($canUsePublicPostsCache && is_string($publicPostsCacheKey)) {
     exit();
   }
 
-  $publicPostsCacheGate = voncms_public_cache_acquire_gate();
-  if (is_resource($publicPostsCacheGate)) {
+  $publicPostsCacheGate = voncms_public_cache_acquire_gate($publicPostsCacheKey);
+  if ($publicPostsCacheGate !== null) {
     $cachedPublicPosts = voncms_public_cache_get($publicPostsCacheKey, 60);
     if (is_string($cachedPublicPosts)) {
       voncms_public_cache_release_gate($publicPostsCacheGate);
@@ -426,11 +426,7 @@ try {
     ResponseHelper::sendError('Failed to encode posts response', 500);
   }
 
-  if (
-    $canUsePublicPostsCache &&
-    is_string($publicPostsCacheKey) &&
-    is_resource($publicPostsCacheGate)
-  ) {
+  if (is_string($publicPostsCacheKey) && $publicPostsCacheGate !== null) {
     voncms_public_cache_set($publicPostsCacheKey, $responseJson, $publicPostsCacheGate);
   }
 

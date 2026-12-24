@@ -233,6 +233,7 @@ You shouldn't need an SEO degree to make your site visible. VonCMS handles the t
 - **Newsletter subscribe widget** - capture emails from any page.
 - **Newsletter subscriber manager** - view, export, manage your list. No Mailchimp tax.
 - **Contact form submission** - built-in forms with validation, spam protection, email delivery.
+- **Send test email** - the primary administrator can check the saved SMTP settings from Settings → General.
 - **Ad slots** - header, in-feed, popup placements. Built for AdSense and custom ad networks.
 - **Promo bar** - announcement bar at the top of your site. Leave the destination blank or set it to `#` for a message without a CTA. Uncheck **Allow visitors to dismiss** to hide the close button; the campaign schedule still applies.
 - **Floating gift widget** - seasonal promotions, floating action button.

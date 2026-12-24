@@ -237,7 +237,7 @@ try {
     $userId = $pdo->lastInsertId();
 
     $pdo->commit();
-    voncms_public_cache_clear();
+    voncms_public_cache_clear('user');
     echo json_encode([
       'success' => true,
       'id' => (string) $userId,
@@ -419,7 +419,7 @@ try {
       'avatar' => (string) ($input['avatar'] ?? ''),
       'bio' => (string) ($input['bio'] ?? ''),
     ]);
-    voncms_public_cache_clear();
+    voncms_public_cache_clear('user');
     echo json_encode([
       'success' => true,
       'id' => $inputId,

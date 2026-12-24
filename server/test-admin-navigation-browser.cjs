@@ -1101,6 +1101,11 @@ async function main() {
       posts[6].content+='<figure><img src="'+posts[6].image+'" alt="QA gallery first"><img src="'+base+'qa-inline.svg" alt="QA gallery second"><figcaption>QA gallery caption</figcaption></figure>';
       Object.assign(posts[7],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
       posts[7].content+='<a href="'+base+'qa-page"><div><img src="'+posts[7].image+'" alt="QA nested link"></div></a>';
+      const heroUpload='uploads/2026/12/qa-hero.svg';
+      [[location.origin+base+heroUpload,'http://old-domain.example/'+heroUpload],[location.origin+base+'qa-portrait.svg','https://'+location.host+base+'qa-portrait.svg'],[location.origin+base+heroUpload,base+'uploads/2025/01/qa-hero.svg']].forEach(([image,inline],offset)=>{
+        Object.assign(posts[8+offset],{image,image_url:image});
+        posts[8+offset].content='<p>Article fixture.</p><p><img src="'+inline+'" alt="QA article copy"></p>'+posts[8+offset].content;
+      });
       `
           : ''
       }
@@ -1513,7 +1518,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             vite.middlewares.use(async (req, res, next) => {
               if (
                 useWideArticle &&
-                /^\/(?:zangetsu\/)?qa-(?:portrait|inline|landscape)\.svg$/.test(req.url || '')
+                /^\/(?:zangetsu\/)?(?:qa-(?:portrait|inline|landscape)|uploads\/\d{4}\/\d{2}\/qa-hero)\.svg$/.test(
+                  req.url || ''
+                )
               ) {
                 res.setHeader('Content-Type', 'image/svg+xml');
                 const [width, height] = req.url.includes('landscape') ? [800, 450] : [400, 800];
@@ -4235,6 +4242,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           urls: ['*youtube-nocookie.com/*', '*youtube.com/*'],
         });
       }
+      const unnamedButtons = `[...document.querySelectorAll('button:not([type="submit"])')].filter(node=>node.getClientRects().length&&!node.textContent.trim()&&!node.getAttribute('aria-label')?.trim()&&!node.title.trim()&&!node.querySelector('img[alt]:not([alt=""])')).map(node=>node.outerHTML.slice(0,240))`;
       const verifyHero = async (label, hasSidebar, width, portrait = false) => {
         await wait('!!document.querySelector("[data-voncms-article-hero]")');
         const geometry = await evaluate(`(() => {
@@ -4534,6 +4542,32 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               }
             }
           }
+          for (const [index, images, reason] of [
+            [8, 1, 'one upload saved under an older http domain'],
+            [9, 1, 'one file saved with a different scheme'],
+            [10, 2, 'two uploads that only share a file name'],
+          ]) {
+            await evaluate(`window.__discovery.navigate('/story-${101 + index}/qa-article')`);
+            await wait(
+              `[...document.querySelectorAll('h1')].some(node=>node.textContent.includes('QA story ${index}'))`
+            );
+            assert.equal(
+              await evaluate(
+                'document.querySelectorAll("[data-voncms-article-hero],.voncms-content img").length'
+              ),
+              images,
+              label + ': ' + reason
+            );
+            assert.ok(
+              await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
+              label + ': the wide hero stays'
+            );
+          }
+          assert.deepEqual(
+            await evaluate(unnamedButtons),
+            [],
+            label + ': every visible action button has an accessible name'
+          );
         }
       };
       for (const theme of themes) {
@@ -5868,7 +5902,10 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                     await wait(
                       'document.querySelector("header a img,nav a img")?.complete && document.querySelector("header a img,nav a img").naturalWidth > 0'
                     );
-                  await pause(200);
+                  // Theme, header and logo transitions run for up to 300ms; measure their end state.
+                  await evaluate(
+                    `(async()=>{const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const running=()=>document.querySelector('header,nav').getAnimations({subtree:true}).filter(item=>item.playState==='running'&&Number.isFinite(item.effect.getComputedTiming().endTime));await frames();for(let active=running();active.length;active=running()){await Promise.allSettled(active.map(item=>item.finished));await frames();}})()`
+                  );
                   const layout = await evaluate(`(() => {
                   const header=document.querySelector('header,nav');
                   const anchor=header.querySelector('a');
@@ -5880,6 +5917,13 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   const label = `${theme} ${base || '/'} ${width}px ${dark ? 'dark' : 'light'} ${JSON.stringify(config)}`;
                   assert.equal(layout.overflow, false, `${label}: page overflow`);
                   assert.equal(layout.href, `${base}/`, `${label}: home link remains base-aware`);
+                  const burger = layout.controls.find((item) => /Mobile Menu$/.test(item.label));
+                  if (theme === 'prism' && burger)
+                    for (const control of layout.controls)
+                      assert(
+                        control === burger || control.right <= burger.left + 0.5,
+                        `${label}: the menu button must close the header, after ${control.label}`
+                      );
                   for (const control of layout.controls) {
                     assert(
                       control.left >= -0.5 && control.right <= width + 0.5,
@@ -6634,6 +6678,21 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             body,
             status
           );
+        // The 180ms fade can end between two CDP calls, so sample it inside the page.
+        const replyWhileLeaving = (body, afterSample = '') =>
+          evaluate(`(async()=>{
+            const leaving=new Promise((resolve,reject)=>{
+              const observer=new MutationObserver(()=>{
+                if(!document.querySelector('[data-auth-modal-phase="leaving"]'))return;
+                observer.disconnect();clearTimeout(timer);
+                const state=${feedbackState};${afterSample};resolve(state);
+              });
+              const timer=setTimeout(()=>{observer.disconnect();reject(Error('The login modal never started leaving'));},5000);
+              observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-auth-modal-phase']});
+            });
+            window.__authPending.shift()(${JSON.stringify(body)},200);
+            return leaving;
+          })()`);
         const success = {
           success: true,
           user: { id: '42', role: 'Member', username: 'demo.reader', avatar: '' },
@@ -6644,6 +6703,17 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             for (const width of [390, 1440]) {
               await openFeedback(base, dark, width);
               await wait('document.activeElement?.id==="login-374"');
+              for (const [name, pressed, type] of [
+                ['Show password', 'false', 'text'],
+                ['Hide password', 'true', 'password'],
+              ])
+                assert.equal(
+                  await evaluate(
+                    `(async()=>{const button=document.querySelector('#login-403').parentElement.querySelector('button');if(button.getAttribute('aria-label')!=='${name}'||button.getAttribute('aria-pressed')!=='${pressed}')return button.outerHTML.slice(0,200);button.click();await new Promise(resolve=>requestAnimationFrame(resolve));return document.querySelector('#login-403').type})()`
+                  ),
+                  type,
+                  'The password visibility button names its action'
+                );
               await evaluate('document.querySelector("#remember-me").click()');
               await submitFeedback();
               assert.match(
@@ -6653,8 +6723,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               await evaluate('document.querySelector("form button[type=submit]").click()');
               assert.equal(await evaluate('window.__authRequests.length'), 1);
               assert.equal(await evaluate('window.__authRequests[0].remember_me'), true);
-              await reply(success);
-              const fading = await evaluate(feedbackState);
+              const fading = await replyWhileLeaving(success);
               assert.equal(
                 fading.logins,
                 1,
@@ -6831,9 +6900,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
 
           await openFeedback(base);
           await submitFeedback();
-          await reply(success);
-          assert.equal((await evaluate(feedbackState)).phase, 'leaving');
-          await evaluate('window.__qaAuthNavigate("/qa-auth-feedback?after-login=1")');
+          const interrupted = await replyWhileLeaving(
+            success,
+            'window.__qaAuthNavigate("/qa-auth-feedback?after-login=1")'
+          );
+          assert.equal(interrupted.phase, 'leaving');
           await wait('!document.querySelector("[role=dialog]")');
           await pause(250);
           assert.equal(
@@ -9165,9 +9236,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           await chooseSection('profile', 'Profile');
           await wait('!!document.querySelector("#profilesettings-public-notice")');
           await checkVisibilityNotice('Public profile information', [
-            'even if no widget displays them',
-            'email address you are willing to publish',
-            'not your account',
+            'a label for the card',
+            'contact email stays in Settings',
+            'Contact Form delivery',
           ]);
           assert.equal(
             await evaluate(
@@ -9216,7 +9287,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       await chooseSection('profile', 'Profile');
       await wait('!!document.querySelector("#profilesettings-public-notice")');
       assert.equal(await evaluate('document.querySelector("#profilesettings-42").disabled'), true);
-      await checkVisibilityNotice('Public profile information', ['public site data']);
+      await checkVisibilityNotice('Public profile information', [
+        'contact email stays in Settings',
+      ]);
       assert.deepEqual(errors, []);
       console.log(
         'PASS Browser Ads workspace: desktop/tablet height, phone stacking, native vertical resize, exact code input and independent controls; public/profile/ad/Google and protected-key guidance at root/subfolder in light/dark mode, with unchanged appointed-admin restrictions. Fixture transport only, no installed-site writes. ' +

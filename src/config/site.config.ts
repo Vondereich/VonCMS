@@ -76,6 +76,7 @@ export const API = {
   fixIntegrity: `${BASE_PATH}api/system/fix_integrity.php`, // Read-only integrity check
   repairHtaccess: `${BASE_PATH}api/system/repair_htaccess.php`,
   clearPublicCache: `${BASE_PATH}api/system/clear_public_cache.php`,
+  sendTestEmail: `${BASE_PATH}api/system/send_test_email.php`,
   install: `${BASE_PATH}api/install.php`,
   submitContact: `${BASE_PATH}api/submit_contact.php`,
 

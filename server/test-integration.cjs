@@ -1263,6 +1263,7 @@ const criticalFiles = [
   'public/api/media_tools.php',
   'public/api/system/repair_htaccess.php',
   'public/api/system/clear_public_cache.php',
+  'public/api/system/send_test_email.php',
   'src/utils/siteUtils.ts',
   'server/test-integration.cjs',
   'package.json',
@@ -1958,6 +1959,13 @@ const contactSaveFormContent = read('public/api/contact/save_form.php');
 const contactDeleteFormContent = read('public/api/contact/delete_form.php');
 const contactMigrateContent = read('public/api/contact/migrate_from_settings.php');
 const contactManagerContent = read('src/pages/admin/ContactManager.tsx');
+if (
+  /const DEFAULT_MAIL = \{\s*to: '\[_site_email\]',\s*from: '\[your-name\] <\[your-email\]>',/.test(
+    contactManagerContent
+  )
+)
+  pass('Contact Form Default Sender: replies to a new form go to the visitor, not to the site.');
+else fail('Contact Form Default Sender: a new form must use the visitor as its From template.');
 const securityDashboardContent = read(
   'src/plugins/von-core/features/security/SecurityDashboard.tsx'
 );
@@ -4921,7 +4929,7 @@ assertIncludes(
     'function voncms_public_cache_release_gate',
     "dirname(__DIR__) . '/data/public-cache'",
     'LOCK_EX',
-    'flock($handle, LOCK_EX)',
+    'flock($handle, $wait ? LOCK_EX : LOCK_EX | LOCK_NB)',
     'rename($tempFile, $cacheFile)',
     'voncms_public_cache_prune(60, 250);',
     '$maxFiles',
@@ -4959,16 +4967,14 @@ if (
 }
 
 if (
-  publicCacheHelperContent.includes(
-    "return voncms_public_cache_directory() . '/.rebuild-purge.lock';"
-  ) &&
-  publicCacheHelperContent.includes('voncms_public_cache_clear_files()') &&
-  publicCacheHelperContent.includes('voncms_public_cache_release_gate($gateHandle);') &&
-  publicCacheHelperContent.includes("'errors' => ['cache-gate']") &&
+  publicCacheHelperContent.includes("sprintf('/.rebuild-%02d.lock', $stripe)") &&
+  publicCacheHelperContent.includes("hash('sha256', $cacheKey . '|' . $generation)") &&
+  publicCacheHelperContent.includes('voncms_public_cache_advance_generation($bucket)') &&
+  publicCacheHelperContent.includes("$result['errors'][] = 'cache-generation';") &&
   !publicCacheHelperContent.includes('@unlink($cacheFile);')
 ) {
   pass(
-    'Public Cache Rebuild And Purge Gate: cold rebuilds and invalidation share one fixed exclusive gate, failed lock acquisition stays coordinated, and stale readers cannot unlink a newly activated response.'
+    'Public Cache Rebuild And Purge Gate: cold rebuilds lock only their own key within a fixed set of lock files, every purge moves entries to a new generation, and stale readers cannot unlink a newly activated response.'
   );
 } else {
   fail(
@@ -6187,7 +6193,7 @@ const publicSettingsCacheReadPosition = getSettingsContent.indexOf(
 );
 const publicSettingsConfigLoadPosition = getSettingsContent.indexOf('require_once $configFile;');
 const publicSettingsGatePosition = getSettingsContent.indexOf(
-  '$publicSettingsCacheGate = voncms_public_cache_acquire_gate();'
+  '$publicSettingsCacheGate = voncms_public_cache_acquire_gate($publicSettingsCacheKey);'
 );
 const publicSettingsSessionClosePosition = getSettingsContent.indexOf('session_write_close();');
 if (
@@ -7266,7 +7272,7 @@ const appointedAdminSettingsGuard =
     : '';
 const appointedAdminSettingsCommit = saveSettingsContent.indexOf('$pdo->commit();');
 const appointedAdminSettingsCachePurge = saveSettingsContent.indexOf(
-  'voncms_public_cache_clear();',
+  "voncms_public_cache_clear('settings');",
   appointedAdminSettingsCommit
 );
 if (
@@ -13188,7 +13194,7 @@ if (exists(publicPostsQueryHookPath)) {
   );
   const publicPostsConfigLoadPosition = getPostsContent.indexOf('require_once $configFile;');
   const publicPostsGatePosition = getPostsContent.indexOf(
-    '$publicPostsCacheGate = voncms_public_cache_acquire_gate();'
+    '$publicPostsCacheGate = voncms_public_cache_acquire_gate($publicPostsCacheKey);'
   );
   const publicPostsSessionClosePosition = getPostsContent.indexOf('session_write_close();');
   if (
@@ -13205,7 +13211,7 @@ if (exists(publicPostsQueryHookPath)) {
     )
   ) {
     pass(
-      'Public Posts Early Cache Hit: public-shaped warm lists return before configuration, PDO, timezone, and schema probes, while cold rebuild waits release the session and recheck under the shared gate.'
+      'Public Posts Early Cache Hit: public-shaped warm lists return before configuration, PDO, timezone, and schema probes, while cold rebuild waits release the session and recheck under their own key.'
     );
   } else {
     fail(
@@ -15485,16 +15491,19 @@ const cachePurgeHookContent = [
   .join('\n');
 
 assertIncludes(
-  'Public Cache Clear-All Purge Hooks',
+  'Public Cache Purge Hooks',
   cachePurgeHookContent,
   [
     "require_once __DIR__ . '/public_cache_helper.php';",
     "require_once __DIR__ . '/../public_cache_helper.php';",
     "require_once __DIR__ . '/api/public_cache_helper.php';",
     'voncms_public_cache_clear();',
+    "voncms_public_cache_clear('page');",
+    "voncms_public_cache_clear('user');",
+    "voncms_public_cache_clear('settings');",
   ],
-  'Public Cache Clear-All Purge Hooks: writes, imports, profile/user mutations, and scheduled publishes clear the lightweight public JSON cache.',
-  'Public Cache Clear-All Purge Hooks: write/import/profile/user/scheduler cache purge markers are incomplete.'
+  'Public Cache Purge Hooks: writes, imports, profile/user mutations, and scheduled publishes invalidate the public projections that read them.',
+  'Public Cache Purge Hooks: write/import/profile/user/scheduler cache purge markers are incomplete.'
 );
 const schedulerHelperContent = read('public/scheduler_helper.php');
 const publicIndexContent = read('public/index.php');
@@ -23837,10 +23846,10 @@ function voncms_public_cache_directory(): string { return ${JSON.stringify(publi
 require ${JSON.stringify(publicCacheHelperPath)};
 if (!mkdir(voncms_public_cache_directory(), 0755, true) && !is_dir(voncms_public_cache_directory())) exit(10);
 $key = voncms_public_cache_key('posts-list', ['page' => 1]);
-$gatePath = voncms_public_cache_gate_path();
+$gatePath = voncms_public_cache_gate_path($key);
 if (voncms_public_cache_is_known_file(basename($gatePath))) exit(9);
-$gate = voncms_public_cache_acquire_gate();
-if (!is_resource($gate)) exit(10);
+$gate = voncms_public_cache_acquire_gate($key);
+if (!is_array($gate)) exit(10);
 voncms_public_cache_release_gate($gate);
 $freshTemp = voncms_public_cache_directory() . '/' . $key . '.abcdef.tmp';
 file_put_contents($freshTemp, '{"fresh":true}');
@@ -23895,8 +23904,8 @@ $mode = $argv[1] ?? '';
 $marker = ${JSON.stringify(cacheConcurrencyMarker.replace(/\\/g, '/'))};
 $key = voncms_public_cache_key('posts-list', ['page' => 1]);
 if ($mode === 'rebuild') {
-  $gate = voncms_public_cache_acquire_gate();
-  if (!is_resource($gate)) exit(20);
+  $gate = voncms_public_cache_acquire_gate($key);
+  if (!is_array($gate)) exit(20);
   try {
     if (voncms_public_cache_get($key, 60) === null) {
       file_put_contents($marker, "build\\n", FILE_APPEND | LOCK_EX);
@@ -23912,6 +23921,9 @@ if ($mode === 'clear') {
   $result = voncms_public_cache_clear();
   if (!isset($result['removed'], $result['errors'])) exit(21);
   exit(0);
+}
+if ($mode === 'assert-empty') {
+  exit(voncms_public_cache_get($key, 60) === null ? 0 : 23);
 }
 exit(22);
 `,
@@ -23951,6 +23963,7 @@ const cacheFiles = () => fs.existsSync(storage)
   const clearer = run('clear');
   await Promise.all([builder, clearer]);
   if (cacheFiles().length !== 0) throw new Error('purge-lost-race');
+  await run('assert-empty');
   process.stdout.write('ok');
 })().catch((error) => {
   process.stderr.write(String(error && error.stack || error));
@@ -23970,7 +23983,7 @@ const cacheFiles = () => fs.existsSync(storage)
     cacheConcurrencyProbe.stderr.trim() === ''
   ) {
     pass(
-      'Public Cache Concurrency Runtime: two simultaneous cold requests build once, while purge waits for an in-flight rebuild and removes its completed cache file.'
+      'Public Cache Concurrency Runtime: two simultaneous cold requests build once, while a purge during a rebuild leaves no entry behind.'
     );
   } else {
     fail(
@@ -24146,6 +24159,7 @@ echo 'ok';
     'public/api/public_cache_helper.php',
     'public/api/role_capability_helper.php',
     'public/api/system/clear_public_cache.php',
+    'public/api/system/send_test_email.php',
     'public/api/get_storage.php',
     'public/api/media_tools.php',
     'public/api/update_media.php',

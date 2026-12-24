@@ -2,7 +2,11 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.28.11.** This maintenance update refreshes dependencies and clarifies the documentation. An up-to-date v1.28.10 installation can upgrade without Database Repair. For older installations, follow the instructions for your starting version below.
+**Upgrading to v1.28.11.** This update adds Simple Lite Cache for public pages, wide featured images in all six themes, Database Repair alerts in the owner bell, a **Send test email** button in **Settings → General**, and Cookie preferences in the footer. It also refreshes dependencies. An up-to-date v1.28.10 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
+
+Posts can no longer be scheduled for a past date and time. API clients that send one to `save_post.php` receive `400`. Existing contact forms keep their saved From value. To make Reply go to the visitor, set From to `[your-name] <[your-email]>` in the form's Mail settings.
+
+For older installations, follow the instructions for your starting version below.
 
 **Upgrading to v1.28.10 (12 December 2026).** Sandboxed ad slots blend into the surrounding theme in dark mode while retaining the creative's own colors and size. An up-to-date v1.28.9 installation can upgrade without Database Repair. Apply the complete Deploy package using the update instructions below and reload open browser tabs.
 

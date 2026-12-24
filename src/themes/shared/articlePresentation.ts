@@ -20,6 +20,17 @@ function containsOnly(parent: Element, allowed: Element[]): boolean {
   );
 }
 
+// Compare the file, not its address: a saved upload keeps the scheme, domain and folder of its day.
+function imageIdentity(value: string): string {
+  try {
+    const { host, pathname, search } = new URL(value, document.baseURI);
+    const upload = pathname.lastIndexOf('/uploads/');
+    return upload >= 0 ? pathname.slice(upload) : host + pathname + search;
+  } catch {
+    return value;
+  }
+}
+
 function resolveArticlePresentation(image: string, content: string): ArticlePresentation {
   const original = { showHero: !!image, bodyHtml: content };
   if (!image || typeof document === 'undefined') return original;
@@ -28,16 +39,10 @@ function resolveArticlePresentation(image: string, content: string): ArticlePres
   // A template is inert. Sanitized markup is used only for the rendered article projection.
   const template = document.createElement('template');
   template.innerHTML = sanitizeHtml(content);
-  const absolute = (value: string) => {
-    try {
-      return new URL(value, document.baseURI).href;
-    } catch {
-      return value;
-    }
-  };
+  const featured = imageIdentity(image);
   const matching = Array.from(template.content.querySelectorAll('img')).find((node) => {
     const src = node.getAttribute('src');
-    return !!src && absolute(src) === absolute(image);
+    return !!src && imageIdentity(src) === featured;
   });
   if (!matching) return original;
 

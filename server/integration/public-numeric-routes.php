@@ -26,9 +26,9 @@ function voncms_public_cache_directory(): string
 require_once $root . '/public/api/public_cache_helper.php';
 register_shutdown_function(static function () use ($numericRouteCache): void {
   voncms_public_cache_clear();
-  $gate = $numericRouteCache . '/.rebuild-purge.lock';
-  if (is_file($gate)) {
-    unlink($gate);
+  // Lock and generation markers are dotfiles that a purge deliberately keeps.
+  foreach (array_diff(scandir($numericRouteCache) ?: [], ['.', '..']) as $marker) {
+    unlink($numericRouteCache . '/' . $marker);
   }
   rmdir($numericRouteCache);
 });

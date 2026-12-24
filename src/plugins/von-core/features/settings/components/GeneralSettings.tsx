@@ -28,6 +28,22 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
     'logo' | 'favicon' | 'ogImage' | 'ogImageSquare' | null
   >(null);
 
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+  const handleSendTestEmail = async () => {
+    setSendingTestEmail(true);
+    try {
+      const res = await vonFetch(API.sendTestEmail, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (data?.success !== true) throw new Error(data?.error || 'Test email was not sent.');
+      toast.success(data.message, { duration: 8000 });
+    } catch (error) {
+      toast.error(getErrorMessage(error), { duration: 10000 });
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
   const headerIdentityMode = resolveHeaderIdentityMode(settings);
 
   const handleHeaderIdentityModeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -678,10 +694,27 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             </div>
           )}
           {canManageSecrets && (
-            <p className="text-xs text-slate-500 mt-3 dark:text-gray-400">
-              Configure SMTP for email verification and notifications. For Gmail, use App Password
-              instead of regular password.
-            </p>
+            <>
+              <p className="text-xs text-slate-500 mt-3 dark:text-gray-400">
+                Configure SMTP for email verification and notifications. For Gmail, use App Password
+                instead of regular password.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSendTestEmail}
+                  disabled={sendingTestEmail}
+                  aria-describedby="smtp-test-help"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-admin-border-strong dark:text-slate-200 dark:hover:bg-admin-hover"
+                >
+                  {sendingTestEmail && <Loader2 size={16} className="animate-spin" />}
+                  {sendingTestEmail ? 'Sending test email...' : 'Send test email'}
+                </button>
+                <p id="smtp-test-help" className="text-xs text-slate-500 dark:text-gray-400">
+                  Goes to your own account email and uses the saved settings. Save changes first.
+                </p>
+              </div>
+            </>
           )}
         </div>
         <div>

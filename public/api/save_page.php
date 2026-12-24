@@ -390,7 +390,7 @@ try {
 
     $pdo->commit();
     $contentSlugLock->release();
-    voncms_public_cache_clear();
+    voncms_public_cache_clear('page');
 
     if (ob_get_length()) {
       ob_clean();
@@ -482,7 +482,7 @@ try {
 
     $pdo->commit();
     $contentSlugLock->release();
-    voncms_public_cache_clear();
+    voncms_public_cache_clear('page');
 
     if (ob_get_length()) {
       ob_clean();

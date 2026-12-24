@@ -125,6 +125,8 @@ PHP entry points accept their documented file path plus query parameters only. A
 
 `save_post.php` accepts the normal post payload plus an explicit `workflowAction`. Supported actions are `save_draft`, `save_review`, `submit_review`, `withdraw_review`, `return_draft`, `publish`, `schedule`, and `archive`. Existing-post transitions also send `expectedStatus`; if another reviewer has already changed the stored state, the endpoint returns `409` and requires a reload instead of overwriting the newer decision.
 
+A scheduled publication must be in the future. If the `schedule` date and time has passed in the site timezone, the endpoint returns `400` with `Scheduled publication must be set to a future date and time.` and saves nothing.
+
 Post and Page slugs share a reservation across both content types. Saving a conflicting slug returns `409` with a request to choose another slug; review publication and scheduling enforce the same rule. WordPress import reports conflicting items without replacing the existing owner. Existing cross-type collisions are not renamed automatically, and public routing priority remains unchanged. Same-type editor collisions retain the existing suffix behavior.
 
 `get_posts.php?status=pending_review&scope=all` is reviewer-only. `countOnly=true` returns the pending total used by the admin navigation badge without transferring post bodies. Writers can read only their own protected posts, and `delete_post.php` permits a Writer to delete only an owned Draft. The server capability helper is the authority for every mutation; hiding a frontend button is not treated as permission.
@@ -285,9 +287,12 @@ Request, cookie-issue and new-session budgets each use 16 fixed shards, with at 
 - `system/indexnow_setup.php`
 - `system/indexnow_status.php`
 - `system/indexnow_ping.php`
+- `system/send_test_email.php`
 - `system/updater.php`
 
 `system/IndexNow.php` is an internal PHP utility used by the IndexNow endpoints, not a callable HTTP endpoint. Direct browser requests are denied; server-side includes remain available to the owning endpoints.
+
+`system/send_test_email.php` accepts a primary-admin POST with a CSRF token. It uses the saved mail settings and always sends to the signed-in administrator's account email; request fields cannot change the recipient. The reply has `success`, `method` (`smtp` or `php_mail`), and a `message` or `error`.
 
 ## Common response pattern
 

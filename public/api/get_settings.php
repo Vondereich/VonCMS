@@ -47,8 +47,8 @@ if ($canUsePublicSettingsCache) {
     exit();
   }
 
-  $publicSettingsCacheGate = voncms_public_cache_acquire_gate();
-  if (is_resource($publicSettingsCacheGate)) {
+  $publicSettingsCacheGate = voncms_public_cache_acquire_gate($publicSettingsCacheKey);
+  if ($publicSettingsCacheGate !== null) {
     $cachedPublicSettings = voncms_public_cache_get($publicSettingsCacheKey, 60);
     if (is_string($cachedPublicSettings)) {
       voncms_public_cache_release_gate($publicSettingsCacheGate);
@@ -89,7 +89,7 @@ try {
       ResponseHelper::sendError('Failed to encode settings response', 500);
     }
 
-    if ($canUsePublicSettingsCache && is_resource($publicSettingsCacheGate)) {
+    if ($publicSettingsCacheGate !== null) {
       voncms_public_cache_set($publicSettingsCacheKey, $settingsJson, $publicSettingsCacheGate);
     }
 
@@ -423,7 +423,7 @@ try {
     ResponseHelper::sendError('Failed to encode settings response', 500);
   }
 
-  if ($canUsePublicSettingsCache && is_resource($publicSettingsCacheGate)) {
+  if ($publicSettingsCacheGate !== null) {
     voncms_public_cache_set($publicSettingsCacheKey, $settingsJson, $publicSettingsCacheGate);
   }
 

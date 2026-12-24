@@ -4765,6 +4765,32 @@ try {
     }
   }
 
+  // The template of a new form, stored the way Contact Forms saves it.
+  $directory = actionFixture('contact-default-sender');
+  $pdo = actionDatabase($directory);
+  $pdo
+    ->prepare('UPDATE contact_forms SET template=?,mail_from=?')
+    ->execute([
+      '[text* your-name][email* your-email][textarea message]',
+      '[your-name] &lt;[your-email]&gt;',
+    ]);
+  actionRun($directory, [
+    [
+      'endpoint' => 'submit_contact.php',
+      'case' => 'mail-format',
+      'data' => [
+        'your-name' => 'Siti <QA> & Co',
+        'your-email' => 'siti@example.invalid',
+        'message' => 'Ordinary QA message',
+      ],
+    ],
+  ]);
+  $mail = json_decode($pdo->query('SELECT payload FROM mail_calls')->fetchColumn(), true);
+  actionCheck(
+    $mail['from'] === 'siti@example.invalid' && $mail['name'] === 'Siti <QA> & Co',
+    'The default From template did not resolve to the visitor: ' . json_encode($mail),
+  );
+
   $recipientCases = [
     'qa@example.invalid' => true,
     'a&b@example.invalid' => true,
