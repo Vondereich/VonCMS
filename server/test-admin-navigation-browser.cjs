@@ -95,7 +95,9 @@ async function main() {
   let publicSettingsFixture = null;
   let prismBootShells = null;
   const avatarRequests = [];
-  const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const app = ['App', 'routes/ContentManagerWrapper', 'routes/PostEditorWrapper']
+    .map((file) => fs.readFileSync(path.join(root, `src/${file}.tsx`), 'utf8'))
+    .join('\n');
   const authModalWrapperClass = useAuth
     ? fs
         .readFileSync(path.join(root, 'src/components/AuthModal.tsx'), 'utf8')
@@ -110,7 +112,7 @@ async function main() {
       'The App must delegate to the real auth modal without delaying its login callback.'
     );
   const start = app.indexOf('const PostEditorWrapper:');
-  const end = app.indexOf('export default App;');
+  const end = app.indexOf('export default PostEditorWrapper;');
   assert.ok(start > 0 && end > start, 'Actual editor wrapper must be available.');
   let wrapper = `
     import React, {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -990,7 +992,7 @@ async function main() {
       'Both actual App content route elements are required'
     );
     const contentStart = app.indexOf('const ContentManagerWrapper:');
-    const contentEnd = app.indexOf('interface PostEditorWrapperProps');
+    const contentEnd = app.indexOf('export default ContentManagerWrapper;');
     assert.ok(contentStart > 0 && contentEnd > contentStart);
     wrapper = `
       import React from 'react';

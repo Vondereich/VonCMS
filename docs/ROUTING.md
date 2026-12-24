@@ -85,7 +85,7 @@ In simple terms:
 
 ## 3. React Router in `src/App.tsx`
 
-Once the HTML is loaded and the app is running, React takes over routing in the browser.
+Once the HTML is loaded and the app is running, React takes over routing in the browser. `src/App.tsx` declares the routes. `src/routes/PublicContentRoutes.tsx` decides which post, page, profile, or 404 a public URL shows.
 
 Examples of routes it handles:
 
@@ -222,6 +222,7 @@ If the issue looks like page routing:
 - check `.htaccess`
 - check `public/index.php`
 - check `src/App.tsx`
+- check `src/routes/PublicContentRoutes.tsx`
 
 If the issue looks like an API request:
 

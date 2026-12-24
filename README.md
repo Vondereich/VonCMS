@@ -150,10 +150,11 @@ In the source checkout, the public entry point is `public/index.php`; in Deploy 
 
 ```text
 src/
-  App.tsx                         Public/admin routing
+  App.tsx                         Session, settings and route tree
   components/                     Editor, content renderer and UI
   hooks/                          Shared React data hooks
   plugins/von-core/features/      Admin features and built-in plugins
+  routes/                         Public route resolver and admin content wrappers
   themes/                         Six bundled themes and shared SDK
 
 public/

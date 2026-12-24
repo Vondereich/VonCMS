@@ -3240,8 +3240,8 @@ function checkDiscussionPostLinks() {
   const collectionReads = [];
   let route = '/admin/discussion';
   const appSource = ts.createSourceFile(
-    'src/App.tsx',
-    read('src/App.tsx'),
+    'src/routes/AdminContentRouteLoader.tsx',
+    read('src/routes/AdminContentRouteLoader.tsx'),
     ts.ScriptTarget.Latest,
     true,
     ts.ScriptKind.TSX
@@ -3258,7 +3258,7 @@ function checkDiscussionPostLinks() {
     "import React, {useRef,useEffect,useLayoutEffect} from 'react'; import {useLocation} from 'react-router';\n" +
     routeLoader.getText(appSource);
   const Loader = load(
-    'src/App.tsx',
+    'src/routes/AdminContentRouteLoader.tsx',
     {
       ...React,
       useRef: (value) => ({ current: value }),

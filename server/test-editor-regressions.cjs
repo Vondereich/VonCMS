@@ -1152,7 +1152,7 @@ async function checkWrapperRecovery() {
         handleSaveContent: noop,
         handleUpdateSettings: noop,
       };
-      const Wrapper = handler('src/App.tsx', 'PostEditorWrapper', {
+      const Wrapper = handler('src/routes/PostEditorWrapper.tsx', 'PostEditorWrapper', {
         ...hooks,
         useLayoutEffect: hooks.useEffect,
         React: {

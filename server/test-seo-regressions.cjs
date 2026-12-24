@@ -603,8 +603,8 @@ const pageAst = ts.createSourceFile(
   ts.ScriptKind.TS
 );
 const appAst = ts.createSourceFile(
-  'App.tsx',
-  read('src/App.tsx'),
+  'PublicContentRoutes.tsx',
+  read('src/routes/PublicContentRoutes.tsx'),
   ts.ScriptTarget.Latest,
   true,
   ts.ScriptKind.TSX

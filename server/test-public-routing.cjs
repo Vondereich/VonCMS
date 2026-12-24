@@ -12,7 +12,9 @@ const { matchRoutes } = require('react-router');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const baseline = process.env.VONCMS_ROUTING_BASELINE;
-const app = baseline ? fs.readFileSync(baseline, 'utf8') : read('src/App.tsx');
+const app = baseline
+  ? fs.readFileSync(baseline, 'utf8')
+  : read('src/App.tsx') + '\n' + read('src/routes/PublicContentRoutes.tsx');
 const slug = 'routing-public-article';
 const headline = 'Public routing fixture article';
 const articleVisible =

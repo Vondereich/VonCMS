@@ -206,25 +206,28 @@ Plugin owner files:
 
 Every theme or plugin must keep these owners intact:
 
-| Concern                     | Required owner and behavior                                                                                                                    |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public route resolution     | `App.tsx` resolves the route and passes state into `PublicSite.tsx`; themes render that state rather than creating a second router.            |
-| Theme selection             | `ThemeContext.tsx`, `themeRegistry.ts`, and `themeLayoutLoader.ts` own selection, fallback, and active-theme lazy loading.                     |
-| Posts and category search   | Shared public hooks own bounded server discovery, stale-request rejection, loading, error, pagination, and search limits.                      |
-| Public URLs                 | `siteUtils.ts` owns base-path-aware permalinks, category/profile links, configured menu targets, and safe URL normalization.                   |
-| Rich content                | `ContentRenderer` owns sanitized post/page body rendering, supported embeds, figures, tables, quotes, code, shortcodes, and public typography. |
-| SEO and crawler output      | PHP SSR owns raw crawler output; conditional `VonSEO` rendering owns the hydrated plugin layer. Themes do not invent separate canonical rules. |
-| Plugin activation           | `isSystemPluginActive` owns the combined `activePlugins` plus `pluginStatus` decision.                                                         |
-| Site and extension settings | General Settings owns site identity; theme namespaces and `pluginConfig[pluginId]` own extension-specific values.                              |
-| Public privacy              | PHP response shaping owns field removal. Extensions consume the safe payload and must not recreate stripped private identifiers.               |
-| Release proof               | Typecheck, formatting, build, integration tests, PHP lint where applicable, and route-level manual checks prove compatibility.                 |
+| Concern                     | Required owner and behavior                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public route resolution     | `src/routes/PublicContentRoutes.tsx` resolves the route and passes state into `PublicSite.tsx`; themes render that state rather than creating a second router. |
+| Theme selection             | `ThemeContext.tsx`, `themeRegistry.ts`, and `themeLayoutLoader.ts` own selection, fallback, and active-theme lazy loading.                                     |
+| Posts and category search   | Shared public hooks own bounded server discovery, stale-request rejection, loading, error, pagination, and search limits.                                      |
+| Public URLs                 | `siteUtils.ts` owns base-path-aware permalinks, category/profile links, configured menu targets, and safe URL normalization.                                   |
+| Rich content                | `ContentRenderer` owns sanitized post/page body rendering, supported embeds, figures, tables, quotes, code, shortcodes, and public typography.                 |
+| SEO and crawler output      | PHP SSR owns raw crawler output; conditional `VonSEO` rendering owns the hydrated plugin layer. Themes do not invent separate canonical rules.                 |
+| Plugin activation           | `isSystemPluginActive` owns the combined `activePlugins` plus `pluginStatus` decision.                                                                         |
+| Site and extension settings | General Settings owns site identity; theme namespaces and `pluginConfig[pluginId]` own extension-specific values.                                              |
+| Public privacy              | PHP response shaping owns field removal. Extensions consume the safe payload and must not recreate stripped private identifiers.                               |
+| Release proof               | Typecheck, formatting, build, integration tests, PHP lint where applicable, and route-level manual checks prove compatibility.                                 |
 
 An extension may add presentation or a bounded feature, but it must not take ownership away from these shared contracts without a deliberate core change that updates all consumers, SSR behavior, tests, and documentation together.
 
 ## Runtime Map
 
 ```text
-App.tsx
+src/App.tsx
+  -> owns session, settings, and the public/admin route tree
+
+src/routes/PublicContentRoutes.tsx
   -> resolves currentView and selected content
   -> renders PublicSite
 
@@ -287,7 +290,7 @@ Search is not a sixth `currentView`. Public search stays on the homepage discove
 | Page           | `selectedPage`                                                                 | Render the page title and body through `ContentRenderer`; do not assume page payloads have post-only fields.                                                    |
 | Profile        | `selectedProfile` and the shared profile hooks                                 | Resolve public identity safely and use `useProfileActivity` for totals, pagination, loading, errors, and complete article/comment activity.                     |
 
-`App.tsx` handles unresolved post/page/profile loading and public 404 decisions before the final theme view is mounted. A theme must not turn a missing selection into a fabricated post, redirect unknown content to Home, or run its own ambiguous slug resolver.
+`src/routes/PublicContentRoutes.tsx` handles unresolved post/page/profile loading and public 404 decisions before the final theme view is mounted. A theme must not turn a missing selection into a fabricated post, redirect unknown content to Home, or run its own ambiguous slug resolver.
 
 ### ThemeLayoutProps Ownership
 

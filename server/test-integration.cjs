@@ -1973,7 +1973,16 @@ const securityLogsContent = read('public/api/security/get_security_logs.php');
 const securityLoggerContent = read('public/api/security/SecurityLogger.php');
 const clearSecurityLogsContent = read('public/api/security/clear_all_logs.php');
 const securityRetentionSchedulerContent = read('public/scheduler_helper.php');
-const appShellContent = read('src/App.tsx');
+// The App shell and the route wrappers it renders form one source contract.
+const appSourceFiles = [
+  'src/App.tsx',
+  'src/routes/AdminContentRouteLoader.tsx',
+  'src/routes/ContentManagerWrapper.tsx',
+  'src/routes/PostEditorWrapper.tsx',
+  'src/routes/PublicContentRoutes.tsx',
+];
+const readAppSource = () => appSourceFiles.map(read).join('\n');
+const appShellContent = readAppSource();
 if (
   appShellContent.includes('await loadSettings();') &&
   !appShellContent.includes('Promise.all([loadSettings(), loadContent(), loadComments()])') &&
@@ -2368,7 +2377,7 @@ assertIncludes(
 
 assertIncludes(
   'Security Dashboard Primary Maintenance Boundary',
-  securityDashboardContent + '\n' + read('src/App.tsx'),
+  securityDashboardContent + '\n' + readAppSource(),
   [
     'interface SecurityDashboardProps',
     'isPrimaryAdmin &&',
@@ -5245,13 +5254,13 @@ try {
 } catch (error) {
   fail(`Admin Navigation Runtime: ${error.stack || error.message}`);
 }
-const widgetAdminAppContent = read('src/App.tsx');
+const widgetAdminAppContent = readAppSource();
 try {
   const assert = require('node:assert/strict');
   const jsx = require('react/jsx-runtime');
   const wrapperSource = widgetAdminAppContent.slice(
     widgetAdminAppContent.indexOf('const PostEditorWrapper:'),
-    widgetAdminAppContent.indexOf('export default App;')
+    widgetAdminAppContent.indexOf('export default PostEditorWrapper;')
   );
   const compiled = ts.transpileModule(wrapperSource + '\nexport { PostEditorWrapper };', {
     compilerOptions: {
@@ -5687,7 +5696,7 @@ assertIncludes(
 );
 
 const categoryNavigationBlock = sliceBetween(
-  read('src/App.tsx'),
+  readAppSource(),
   'const handleCategoryNavigation = (cat: string) => {',
   'const handleBackToHome = () => {'
 );
@@ -5758,7 +5767,7 @@ assertIncludes(
     read('src/hooks/useContent.ts') +
     savePostCategoryMutationContent +
     read('src/plugins/von-core/features/settings/components/CategorySettings.tsx') +
-    read('src/App.tsx'),
+    readAppSource(),
   [
     "'voncms:public-categories-invalidated'",
     'const handlePublicCategoriesInvalidated = () => {',
@@ -11692,8 +11701,8 @@ try {
 }
 
 if (
-  read('src/App.tsx').includes('publicDiscoveryResetKey: `category-from-${location.key}`') &&
-  read('src/App.tsx').includes(
+  readAppSource().includes('publicDiscoveryResetKey: `category-from-${location.key}`') &&
+  readAppSource().includes(
     'setSearchParams(cat ? { category: cat } : {}, { state: location.state })'
   ) &&
   read('src/hooks/usePublicPostsQuery.ts').includes(
@@ -13615,7 +13624,7 @@ assertIncludes(
   'Search API Boolean Payload Guard: post/page search can still pass raw Boolean payloads or treat multi-word terms as optional.'
 );
 
-const appContent = read('src/App.tsx');
+const appContent = readAppSource();
 const singlePageHookContent = read('src/hooks/useSinglePage.ts');
 const singlePostHookContent = read('src/hooks/useSinglePost.ts');
 assertIncludes(
@@ -13637,7 +13646,7 @@ if (
     'export const getCachedPublicPost = (postId: string): Post | null =>'
   ) &&
   publicPostsQueryContent.includes('rememberPublicPosts(fetchedPosts);') &&
-  appContent.includes("import { getCachedPublicPost } from './hooks/usePublicPostsQuery';") &&
+  appContent.includes("import { getCachedPublicPost } from '../hooks/usePublicPostsQuery';") &&
   appContent.includes('posts.find((x: Post) => x.id === pid) || getCachedPublicPost(pid)') &&
   appContent.includes('navigate(`/post/${encodeURIComponent(pid)}`);') &&
   !appContent.includes(
@@ -14203,7 +14212,7 @@ if (publicDiscoveryIssues.length === 0) {
 
 assertIncludes(
   'Category Navigation Single Transition Contract',
-  read('src/App.tsx'),
+  readAppSource(),
   [
     'const isCurrentHomePath = () =>',
     'const handleCategoryNavigation = (cat: string) => {',
@@ -14219,7 +14228,7 @@ assertIncludes(
 
 assertExcludes(
   'Category Navigation Double Transition Guard',
-  read('src/App.tsx'),
+  readAppSource(),
   ['onCategoryClick={(cat: string) => {', 'setSearchParams({ category: cat });'],
   'Category Navigation Double Transition Guard: category buttons no longer update the current route before navigating home.',
   'Category Navigation Double Transition Guard: the legacy two-step category transition is still present.'
@@ -14540,7 +14549,7 @@ const appointedAdminCloseoutContent =
   '\n' +
   read('src/plugins/von-core/features/settings/SettingsManager.tsx') +
   '\n' +
-  read('src/App.tsx') +
+  readAppSource() +
   '\n' +
   read('src/components/layouts/AdminLayout.tsx') +
   '\n' +
@@ -14655,7 +14664,7 @@ if (
 }
 
 const userManagementBoundaryContent =
-  read('src/App.tsx') +
+  readAppSource() +
   '\n' +
   read('src/components/layouts/AdminLayout.tsx') +
   '\n' +
@@ -14765,9 +14774,7 @@ if (
   !read('src/components/layouts/AdminLayout.tsx').includes(
     "label: 'Users',\n      path: '/admin/users',\n      color: '#22d3ee', // Cyan 400\n      allowedRoles: ['Admin'],\n      requiresPrimaryAdmin: true"
   ) &&
-  !read('src/App.tsx').includes(
-    '{isPrimaryAdmin ? (\n                                  <UserManager'
-  )
+  !readAppSource().includes('{isPrimaryAdmin ? (\n                                  <UserManager')
 ) {
   pass(
     'Appointed Admin User Manager Boundary: appointed admins can manage Member, Writer, and Moderator accounts while Super Admin, peer Admin, Root, and role assignment boundaries remain protected server-side.'
@@ -16595,7 +16602,7 @@ assertIncludes(
     '\n' +
     read('src/plugins/von-core/features/seo/VonSEO.tsx') +
     '\n' +
-    read('src/App.tsx'),
+    readAppSource(),
   [
     'voncms_is_private_spa_shell_route($path)',
     "$seoRobots = 'noindex, nofollow';",
@@ -17620,7 +17627,7 @@ assertIncludes(
 );
 
 const publicSiteProfileTitleContent = read('src/plugins/von-core/features/public/PublicSite.tsx');
-const appProfileTitleContent = read('src/App.tsx');
+const appProfileTitleContent = readAppSource();
 assertIncludes(
   'Shared Profile Display Name Title Fallback',
   `${publicSiteProfileTitleContent}\n${appProfileTitleContent}`,
@@ -17653,7 +17660,7 @@ const rememberInstallContent = read('public/api/install.php');
 const rememberRepairContent = read('public/api/repair_db.php');
 const rememberInstallSqlContent = read('public/install.sql');
 const rememberUseAuthContent = read('src/hooks/useAuth.ts');
-const rememberAppContent = read('src/App.tsx');
+const rememberAppContent = readAppSource();
 const rememberResetPasswordContent = read('public/api/reset_password.php');
 const rememberUpdateProfileContent = read('public/api/update_profile.php');
 const rememberSaveUserContent = read('public/api/save_user.php');
@@ -18446,7 +18453,7 @@ if (
 }
 
 const sharedAdminModalConsumerFiles = [
-  'src/App.tsx',
+  'src/routes/PublicContentRoutes.tsx',
   'src/components/Editor.tsx',
   'src/components/editor/FeaturedMediaLibraryModal.tsx',
   'src/components/editor/PostEditorAudit.tsx',
@@ -18548,7 +18555,7 @@ assertIncludes(
 const v1268SeoSchemaHelperContent = read('public/seo_schema_helper.php');
 const v1268VonSeoContent = read('src/plugins/von-core/features/seo/VonSEO.tsx');
 const v1268UseSettingsContent = read('src/hooks/useSettings.ts');
-const v1268AppContent = read('src/App.tsx');
+const v1268AppContent = readAppSource();
 const v1268SocialMetadataContent = read('src/utils/socialMetadata.ts');
 const featuredImageSaveBranch = sliceBetween(
   v1268SavePostContent,
@@ -18675,7 +18682,7 @@ if (
   v1268PublicSearchUrlContent.includes('queryRef.current = query') &&
   v1268PublicSearchUrlContent.includes('currentNormalizedQuery !== urlQuery') &&
   v1268PublicSiteContent.includes('publicSearchQuery?: string') &&
-  read('src/App.tsx').includes('publicSearchQuery={publicSearchQuery}') &&
+  readAppSource().includes('publicSearchQuery={publicSearchQuery}') &&
   v1268SearchThemeContents.every(
     (content) =>
       content.includes("publicSearchQuery = ''") && content.includes('onPublicSearchChange')
