@@ -159,6 +159,8 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     }
     if (name.endsWith('site.config')) return { API: {} };
     if (file === 'src/utils/siteUtils.ts' && name === './textUtils') return shared;
+    if (name.endsWith('/hooks/useProfileEditor'))
+      return load('src/hooks/useProfileEditor.ts', react);
     if (name.includes('/utils/') || name.includes('/hooks/')) return proxy;
     return new Proxy({ __esModule: true, default: Blank }, { get: (o, key) => o[key] ?? Blank });
   };
@@ -3746,27 +3748,23 @@ async function checkAvatarState() {
         };
       },
     };
-    const prefix = file.includes('src/themes/') ? '../../../' : '../';
-    const module = load(
-      file,
-      h.hooks,
-      {
-        [prefix + 'utils/api']: transport,
-        [prefix + 'utils/profileUtils']: {
-          ...profileUtils,
-          ...helpers,
-          redirectAfterProfilePasswordChange: load(
-            'src/utils/profileUtils.ts',
-            React,
-            { '../config/site.config': { BASE_PATH: '/zangetsu/' } },
-            { window: { location: { assign: (url) => redirects.push(url) } } }
-          ).redirectAfterProfilePasswordChange,
-        },
+    const editor = load('src/hooks/useProfileEditor.ts', h.hooks, {
+      '../utils/api': transport,
+      '../utils/profileUtils': {
+        ...profileUtils,
+        ...helpers,
+        redirectAfterProfilePasswordChange: load(
+          'src/utils/profileUtils.ts',
+          React,
+          { '../config/site.config': { BASE_PATH: '/zangetsu/' } },
+          { window: { location: { assign: (url) => redirects.push(url) } } }
+        ).redirectAfterProfilePasswordChange,
       },
-      {},
-      name ? `\nexport { ${name} as AvatarProfileFixture };` : ''
-    );
-    const component = name ? module.AvatarProfileFixture : module.useProfileEditor;
+    });
+    // Theme profiles run the real shared editor, so every theme meets the same save contract.
+    const component = name
+      ? load(file, h.hooks, { '../../../hooks/useProfileEditor': editor }).default
+      : editor.useProfileEditor;
     const props = {
       targetUser: target,
       profileUser: target,
@@ -3812,6 +3810,8 @@ async function checkAvatarState() {
     await save();
     draw();
     assert.equal(published.length, 1, file + ' failed save must not publish auth state');
+    if (name)
+      assert.equal(h.slots[0].value, true, file + ' failed save must keep the edit form open');
     // A response for submitted A must not replace B typed while that request waits.
     ok = true;
     hold = true;
@@ -3871,7 +3871,7 @@ async function checkAvatarState() {
     hold = false;
     props.targetUser = target;
     view = draw();
-    const passwordSlot = name ? 5 : 4;
+    const passwordSlot = 4;
     h.slots[passwordSlot].value = true;
     h.slots[passwordSlot + 1].value = 'Old1!fixture';
     h.slots[passwordSlot + 2].value = 'New1!fixture';

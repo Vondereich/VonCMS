@@ -1,9 +1,7 @@
-import { hasPasswordSpecialCharacter } from '../../../utils/security';
-import React, { useState } from 'react';
+import React from 'react';
 import Gravatar from '../../../components/Gravatar';
-import toast from 'react-hot-toast';
 import { Post, User, SiteSettings } from '../../../types';
-import type { ProfileUpdatePayload } from '../../../hooks/useProfileEditor';
+import { useProfileEditor } from '../../../hooks/useProfileEditor';
 import { X, Edit2 } from 'lucide-react';
 import { getPermalink } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
@@ -19,14 +17,7 @@ import {
   formatDate,
   getPostPublishTimestamp,
 } from '../../shared';
-import { API } from '../../../config/site.config';
-import { vonFetch } from '../../../utils/api';
-import {
-  getProfileDisplayRole,
-  isOwnUserProfile,
-  getSavedProfileUpdates,
-  redirectAfterProfilePasswordChange,
-} from '../../../utils/profileUtils';
+import { getProfileDisplayRole, isOwnUserProfile } from '../../../utils/profileUtils';
 
 // ===== CORPORATE PROFILE COMPONENT =====
 const CorporateProfile: React.FC<{
@@ -37,125 +28,33 @@ const CorporateProfile: React.FC<{
   onUpdateUser?: (user: Partial<User>) => void;
   onPostClick: (id: string) => void;
 }> = ({ targetUser, currentUser, posts: _posts, settings, onUpdateUser, onPostClick }) => {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editDisplayName, setEditDisplayName] = useState(targetUser.display_name || '');
-  const [editBio, setEditBio] = useState(targetUser.bio || '');
-  const [editAvatar, setEditAvatar] = useState(targetUser.avatar || '');
-  const [displayUser, setDisplayUser] = useState(targetUser);
-
-  // Password Change State
-  const [showPasswordFields, setShowPasswordFields] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const profileSavePending = React.useRef(false);
-  const latestProfileDraft = React.useRef({
-    display_name: editDisplayName,
-    bio: editBio,
-    avatar: editAvatar,
-  });
-  latestProfileDraft.current = { display_name: editDisplayName, bio: editBio, avatar: editAvatar };
-
   const isOwnProfile = isOwnUserProfile(currentUser, targetUser);
-
-  // Sync state
-  React.useEffect(() => {
-    setDisplayUser(targetUser);
-    setEditDisplayName(targetUser.display_name || '');
-    setEditBio(targetUser.bio || '');
-    setEditAvatar(targetUser.avatar || '');
-  }, [targetUser]);
-
-  const handleSaveProfile = async () => {
-    if (profileSavePending.current) return;
-    profileSavePending.current = true;
-    try {
-      // Validate Password
-      if (showPasswordFields) {
-        if (!currentPassword) {
-          toast.error('Current password is required');
-          return;
-        }
-        if (
-          newPassword &&
-          (newPassword.length < 8 ||
-            !/[A-Z]/.test(newPassword) ||
-            !/[0-9]/.test(newPassword) ||
-            !hasPasswordSpecialCharacter(newPassword))
-        ) {
-          toast.error('Password too weak (8+ chars, Upper, Number, Symbol)');
-          return;
-        }
-        if (newPassword !== confirmNewPassword) {
-          toast.error('Passwords do not match');
-          return;
-        }
-      }
-
-      const updatedUser = {
-        ...displayUser,
-        display_name: editDisplayName,
-        bio: editBio,
-        avatar: editAvatar,
-      };
-      const payload: ProfileUpdatePayload = {
-        id: currentUser?.id,
-        display_name: editDisplayName,
-        bio: editBio,
-        avatar: editAvatar,
-      };
-
-      if (showPasswordFields && newPassword) {
-        payload.current_password = currentPassword;
-        payload.new_password = newPassword;
-      }
-
-      const response = await vonFetch(API.updateProfile, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        if (redirectAfterProfilePasswordChange(payload.new_password)) return;
-        const savedUpdates = getSavedProfileUpdates(data.user, {
-          display_name: editDisplayName,
-          bio: editBio,
-          avatar: editAvatar,
-        });
-        setDisplayUser({ ...updatedUser, ...savedUpdates });
-        setEditDisplayName((current) =>
-          current === editDisplayName ? savedUpdates.display_name : current
-        );
-        setEditBio((current) => (current === editBio ? savedUpdates.bio : current));
-        setEditAvatar((current) => (current === editAvatar ? savedUpdates.avatar : current));
-        if (
-          latestProfileDraft.current.display_name === editDisplayName &&
-          latestProfileDraft.current.bio === editBio &&
-          latestProfileDraft.current.avatar === editAvatar
-        )
-          setIsEditing(false);
-        if (onUpdateUser && isOwnProfile && currentUser) {
-          onUpdateUser({ ...savedUpdates, id: currentUser.id });
-        }
-        toast.success('Profile saved successfully');
-
-        // Clear sensitive
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmNewPassword('');
-        setShowPasswordFields(false);
-      } else {
-        toast.error(data.error || 'Save failed');
-      }
-    } catch {
-      toast.error('Connection error');
-    } finally {
-      profileSavePending.current = false;
-    }
-  };
-
+  const {
+    isEditing,
+    setIsEditing,
+    editDisplayName,
+    setEditDisplayName,
+    editBio,
+    setEditBio,
+    editAvatar,
+    setEditAvatar,
+    showPasswordFields,
+    setShowPasswordFields,
+    currentPassword,
+    setCurrentPassword,
+    newPassword,
+    setNewPassword,
+    confirmNewPassword,
+    setConfirmNewPassword,
+    displayUser,
+    handleSaveProfile,
+  } = useProfileEditor({
+    targetUser,
+    currentUser,
+    isOwner: isOwnProfile,
+    onUpdateUser,
+    keepOpenUntilSaved: true,
+  });
   const {
     articlePosts,
     articleTotal,

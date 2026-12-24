@@ -1,9 +1,7 @@
-import { hasPasswordSpecialCharacter } from '../../../utils/security';
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Gravatar from '../../../components/Gravatar';
-import toast from 'react-hot-toast';
 import { Post, User, Comment, SiteSettings } from '../../../types';
-import type { ProfileUpdatePayload } from '../../../hooks/useProfileEditor';
+import { useProfileEditor } from '../../../hooks/useProfileEditor';
 import { Edit2, Save, X, Camera } from 'lucide-react';
 import { getPublicHomeHref } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
@@ -11,14 +9,7 @@ import { SafeImage } from '../../../components/SafeImage';
 
 // Theme SDK
 import { LoadMoreButton, useProfileActivity, formatDate } from '../../shared';
-import { API } from '../../../config/site.config';
-import { vonFetch } from '../../../utils/api';
-import {
-  getProfileDisplayRole,
-  isOwnUserProfile,
-  getSavedProfileUpdates,
-  redirectAfterProfilePasswordChange,
-} from '../../../utils/profileUtils';
+import { getProfileDisplayRole, isOwnUserProfile } from '../../../utils/profileUtils';
 import { PortfolioColors } from '../portfolioTheme';
 import ProjectCard from './ProjectCard';
 
@@ -44,122 +35,33 @@ const PortfolioProfile = ({
   onBack: () => void;
   onUpdateUser?: (user: Partial<User>) => void;
 }) => {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editDisplayName, setEditDisplayName] = useState<string>(profileUser.display_name || '');
-  const [editBio, setEditBio] = useState<string>(profileUser.bio || '');
-  const [editAvatar, setEditAvatar] = useState<string>(profileUser.avatar || '');
-  const [localUser, setLocalUser] = useState(profileUser);
-
-  // Password Change State
-  const [showPasswordFields, setShowPasswordFields] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const profileSavePending = React.useRef(false);
-  const latestProfileDraft = React.useRef({
-    display_name: editDisplayName,
-    bio: editBio,
-    avatar: editAvatar,
+  const isOwnProfile = isOwnUserProfile(currentUser, profileUser);
+  const {
+    isEditing,
+    setIsEditing,
+    editDisplayName,
+    setEditDisplayName,
+    editBio,
+    setEditBio,
+    editAvatar,
+    setEditAvatar,
+    showPasswordFields,
+    setShowPasswordFields,
+    currentPassword,
+    setCurrentPassword,
+    newPassword,
+    setNewPassword,
+    confirmNewPassword,
+    setConfirmNewPassword,
+    displayUser: localUser,
+    handleSaveProfile: handleSave,
+  } = useProfileEditor({
+    targetUser: profileUser,
+    currentUser,
+    isOwner: isOwnProfile,
+    onUpdateUser,
+    keepOpenUntilSaved: true,
   });
-  latestProfileDraft.current = { display_name: editDisplayName, bio: editBio, avatar: editAvatar };
-
-  useEffect(() => {
-    setLocalUser(profileUser);
-    setEditDisplayName(profileUser.display_name || '');
-    setEditBio(profileUser.bio || '');
-    setEditAvatar(profileUser.avatar || '');
-  }, [profileUser]);
-
-  const handleSave = async () => {
-    if (profileSavePending.current) return;
-    profileSavePending.current = true;
-    try {
-      // Validate Password Change
-      if (showPasswordFields) {
-        if (!currentPassword) {
-          toast.error('Current password is required');
-          return;
-        }
-        if (
-          newPassword &&
-          (newPassword.length < 8 ||
-            !/[A-Z]/.test(newPassword) ||
-            !/[0-9]/.test(newPassword) ||
-            !hasPasswordSpecialCharacter(newPassword))
-        ) {
-          toast.error('Password too weak (8+ chars, Upper, Number, Symbol)');
-          return;
-        }
-        if (newPassword !== confirmNewPassword) {
-          toast.error('Passwords do not match');
-          return;
-        }
-      }
-
-      const updated = {
-        ...localUser,
-        display_name: editDisplayName,
-        bio: editBio,
-        avatar: editAvatar,
-      };
-
-      const payload: ProfileUpdatePayload = {
-        id: currentUser?.id,
-        display_name: editDisplayName,
-        bio: editBio,
-        avatar: editAvatar,
-      };
-
-      if (showPasswordFields && newPassword) {
-        payload.current_password = currentPassword;
-        payload.new_password = newPassword;
-      }
-
-      const response = await vonFetch(API.updateProfile, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        if (redirectAfterProfilePasswordChange(payload.new_password)) return;
-        const savedUpdates = getSavedProfileUpdates(data.user, {
-          display_name: editDisplayName,
-          bio: editBio,
-          avatar: editAvatar,
-        });
-        setLocalUser({ ...updated, ...savedUpdates });
-        setEditDisplayName((current) =>
-          current === editDisplayName ? savedUpdates.display_name : current
-        );
-        setEditBio((current) => (current === editBio ? savedUpdates.bio : current));
-        setEditAvatar((current) => (current === editAvatar ? savedUpdates.avatar : current));
-        if (
-          latestProfileDraft.current.display_name === editDisplayName &&
-          latestProfileDraft.current.bio === editBio &&
-          latestProfileDraft.current.avatar === editAvatar
-        )
-          setIsEditing(false);
-        if (onUpdateUser && currentUser) onUpdateUser({ ...savedUpdates, id: currentUser.id });
-        toast.success(data.message || 'Profile updated');
-
-        // Clear passwords
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmNewPassword('');
-        setShowPasswordFields(false);
-      } else {
-        toast.error(data.error || 'Failed to save');
-      }
-    } catch {
-      toast.error('Failed to save');
-    } finally {
-      profileSavePending.current = false;
-    }
-  };
-
   // Pagination State
   const postsPerPage = settings.postsPerPage || 6;
   const [activeTab, setActiveTab] = useState<'projects' | 'comments'>('projects');
@@ -402,7 +304,7 @@ const PortfolioProfile = ({
               />
             </div>
 
-            {isOwnUserProfile(currentUser, localUser) && (
+            {isOwnProfile && (
               <button
                 onClick={() => setIsEditing(true)}
                 className="absolute bottom-6 right-0 bg-white dark:bg-zinc-800 p-2 rounded-full shadow-lg border border-gray-100 dark:border-zinc-700 hover:scale-110 transition-transform text-purple-600 z-10"
