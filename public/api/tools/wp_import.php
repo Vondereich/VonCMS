@@ -340,6 +340,13 @@ try {
 
     // Unsupported types and attachments returned above; only Post/Page reach this block.
     $title = mb_substr(trim((string) $sxe->title), 0, 255);
+    if ($postStatus === 'trash') {
+      $warnings[] = 'Skipped an item from the WordPress Trash: ' . $title;
+      $skipped++;
+      $processed++;
+      $count++;
+      continue;
+    }
     if ($slug === '') {
       $slug = sanitize_title($title);
     }
@@ -362,6 +369,8 @@ try {
     $parsedDate = strtotime($date);
     $date = $parsedDate === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $parsedDate);
 
+    $sourceSlug = $slug;
+    $slug = voncms_wp_available_slug($conn, $postType, $slug, $title, $date, $filePath);
     $table = $postType === 'post' ? 'posts' : 'pages';
     $existingCategory = $postType === 'post' ? ', category' : '';
     $stmt = $conn->prepare(
@@ -397,6 +406,12 @@ try {
         }
       }
     } else {
+      if ($slug !== $sourceSlug) {
+        $warnings[] =
+          "The address '$sourceSlug' is already used by a " .
+          ($postType === 'post' ? 'Page' : 'Post') .
+          ". '$title' was imported as '$slug'.";
+      }
       $createdMedia = $GLOBALS['voncms_wp_import_created_media'] ?? [];
       $mediaCheckpoint = is_array($createdMedia) ? count($createdMedia) : 0;
       // Try INSERT. If it fails with duplicate, handle it.

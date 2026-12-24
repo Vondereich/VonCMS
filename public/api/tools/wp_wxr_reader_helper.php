@@ -70,6 +70,37 @@ function voncms_wp_item_is_protected(SimpleXMLElement $item): bool
   return false;
 }
 
+/**
+ * Every Post/Page address in the export, read only when an address has to change.
+ * @return array<array-key, true>
+ */
+function voncms_wp_source_slugs(string $path): array
+{
+  $slugs = [];
+  $reader = new XMLReader();
+  if (!$reader->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
+    throw new RuntimeException('Unable to open the import XML.');
+  }
+  try {
+    while (($node = voncms_wp_read_next_item($reader)) !== null) {
+      $document = new DOMDocument();
+      $item = simplexml_import_dom($document->appendChild($document->importNode($node, true)));
+      if (!($item instanceof SimpleXMLElement)) {
+        continue;
+      }
+      $wp = voncms_wp_fields($item);
+      $slug = trim(sanitize_title((string) ($wp->post_name ?? '')), '-');
+      if ($slug === '') {
+        $slug = trim(sanitize_title((string) $item->title), '-');
+      }
+      $slugs[$slug] = true;
+    }
+  } finally {
+    $reader->close();
+  }
+  return $slugs;
+}
+
 /** Validate the complete file before the first database write, retaining generic flat XML.
  * @return array{stats: array{posts: int, pages: int, media: int, authors: array{}}, source_site_url: string, source_blog_url: string, attachments: array<array-key,string>}
  */

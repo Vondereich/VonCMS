@@ -5863,6 +5863,7 @@ try {
     [
       'sanitize_import_media_name',
       'get_import_image_extension',
+      'find_copied_import_image',
       'rehost_import_image_url',
       'rollback_imported_media_since',
     ]

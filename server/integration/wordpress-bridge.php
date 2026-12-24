@@ -19,7 +19,13 @@ file_put_contents(
   '<?php require_once ' . var_export($root . '/public/core/DataBoundary.php', true) . ';',
 );
 register_shutdown_function(static function () use ($fixture, &$mysqlServer, &$mysqlSchema) {
-  $GLOBALS['setting'] = null;
+  // An open statement keeps the SQLite file locked on Windows.
+  foreach ($GLOBALS as $name => $value) {
+    if ($value instanceof PDOStatement) {
+      $GLOBALS[$name] = null;
+    }
+  }
+  $value = null;
   $GLOBALS['pdo'] = null;
   gc_collect_cycles();
   if ($mysqlServer instanceof PDO && $mysqlSchema !== null) {
@@ -523,6 +529,136 @@ bridgeCheck(
 bridgeCheck(
   (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn() === 4,
   'Retry inserted duplicate content',
+);
+
+// Images copied from the old server by hand are used even when the old site is offline.
+$uploadedImages = $fixture . '/wp-content/uploads/2025/03';
+mkdir($uploadedImages, 0700, true);
+$png = base64_decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=',
+);
+foreach (['photo one.png', 'cover.png'] as $name) {
+  file_put_contents($uploadedImages . '/' . $name, $png);
+}
+file_put_contents($uploadedImages . '/fake.png', '<?php echo 1;');
+file_put_contents($fixture . '/outside.png', $png);
+$imageBase = 'https://source.invalid/wp-content/uploads/';
+$imageSources = [
+  'copied' => $imageBase . '2025/03/photo%20one.png',
+  'other-scheme' => 'http://www.source.invalid/wp-content/uploads/2025/03/cover.png',
+  'same-domain' => 'https://target.invalid/blog/wp-content/uploads/2025/03/cover.png',
+  'missing' => $imageBase . '2025/03/missing.png',
+  'not-an-image' => $imageBase . '2025/03/fake.png',
+  'traversal' => $imageBase . '../../outside.png',
+  'encoded-traversal' => $imageBase . '%2e%2e/%2e%2e/outside.png',
+  'other-site' => 'https://other.invalid/wp-content/uploads/2025/03/cover.png',
+];
+$imageItem = str_replace(
+  ['<p>R&amp;D café ', '<wp:postmeta>'],
+  [
+    '<p>' .
+    implode(
+      '',
+      array_map(
+        static fn($name, $src) => '<img alt="' . $name . '" src="' . $src . '">',
+        array_keys($imageSources),
+        $imageSources,
+      ),
+    ),
+    '<wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>77</wp:meta_value></wp:postmeta><wp:postmeta>',
+  ],
+  bridgeItem('uploaded-images'),
+);
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml(
+    $imageItem .
+      '<item><title>Cover</title><wp:post_id>77</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
+      $imageBase .
+      '2025/03/cover.png</wp:attachment_url></item>',
+  ),
+);
+$response = bridgeRequest($file);
+bridgeCheck(
+  ($response['success'] ?? false) && !($response['paused'] ?? false),
+  'Import with copied images failed: ' . json_encode($response),
+);
+$imageRow = $pdo
+  ->query("SELECT content, image_url FROM posts WHERE slug = 'uploaded-images'")
+  ->fetch(PDO::FETCH_ASSOC);
+foreach ($imageSources as $name => $src) {
+  preg_match('/<img[^>]*alt="' . $name . '"[^>]*>/', (string) $imageRow['content'], $tag);
+  $isLocal =
+    preg_match('~src="(/blog/uploads/\d{4}/\d{2}/[^"]+\.png)"~', $tag[0] ?? '', $local) === 1;
+  bridgeCheck(
+    $isLocal === in_array($name, ['copied', 'other-scheme', 'same-domain'], true),
+    "Copied image rule is wrong for $name: " . ($tag[0] ?? 'image lost'),
+  );
+  bridgeCheck(
+    !$isLocal || file_get_contents($fixture . substr($local[1], 5)) === $png,
+    "Copied image bytes are wrong for $name",
+  );
+}
+bridgeCheck(
+  str_starts_with((string) $imageRow['image_url'], '/blog/uploads/'),
+  'The featured image was not taken from the copied folder: ' . $imageRow['image_url'],
+);
+bridgeCheck(
+  file_get_contents($uploadedImages . '/cover.png') === $png,
+  'The copied folder must stay as the owner left it',
+);
+
+// WordPress lets a Page and a Post share one address and keeps trashed items in its export.
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+$sharedXml = bridgeXml(
+  bridgeItem('shared', 'page') .
+    bridgeItem('shared') .
+    bridgeItem('shared-2') .
+    bridgeItem('gone__trashed', 'post', '', 'trash') .
+    bridgeItem('gone-page__trashed', 'page', '', 'trash') .
+    bridgeItem('kept-draft', 'post', '', 'draft'),
+);
+$sharedRuns = [];
+for ($run = 0; $run < 2; $run++) {
+  file_put_contents($fixture . '/uploads/temp/' . $file, $sharedXml);
+  $warnings = [];
+  for ($attempt = 0; $attempt < 12; $attempt++) {
+    $response = bridgeRequest($file, 2);
+    bridgeCheck(
+      ($response['success'] ?? false) && !($response['paused'] ?? false),
+      'A shared address or a trashed item stopped the import: ' . json_encode($response),
+    );
+    $warnings = array_merge($warnings, $response['warnings']);
+    if (!$response['has_more']) {
+      break;
+    }
+  }
+  $sharedRuns[] = [$response['imported_total'], $response['skipped_total'], $warnings];
+}
+$slugs = $pdo
+  ->query("SELECT slug FROM posts WHERE slug LIKE 'shared%' OR slug LIKE 'gone%' ORDER BY id")
+  ->fetchAll(PDO::FETCH_COLUMN);
+bridgeCheck(
+  $slugs === ['shared-3', 'shared-2'],
+  'A shared address lost an article or reused the address of another one: ' . json_encode($slugs),
+);
+bridgeCheck(
+  $sharedRuns[0][0] === 4 &&
+    $sharedRuns[0][1] === 2 &&
+    $sharedRuns[1][0] === 0 &&
+    $sharedRuns[1][1] === 6,
+  'A repeated import must not copy the renamed article: ' . json_encode($sharedRuns),
+);
+bridgeCheck(
+  count(preg_grep('/shared-3/', $sharedRuns[0][2]) ?: []) >= 1 &&
+    count(preg_grep('/Trash/', $sharedRuns[0][2]) ?: []) === 2,
+  'The new address and the skipped Trash items must be reported',
+);
+bridgeCheck(
+  (int) $pdo->query("SELECT COUNT(*) FROM pages WHERE slug LIKE 'gone%'")->fetchColumn() === 0 &&
+    $pdo->query("SELECT status FROM posts WHERE slug = 'kept-draft'")->fetchColumn() === 'draft',
+  'Trashed Pages must stay out while drafts are kept',
 );
 
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();

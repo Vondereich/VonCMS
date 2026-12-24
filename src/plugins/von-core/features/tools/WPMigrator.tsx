@@ -484,6 +484,10 @@ export const WPMigrator: React.FC = () => {
                 schedules and dynamic WordPress blocks are not migrated in full. Keep the source
                 export and media until verification is complete. Resume files expire after 24 hours.
               </p>
+              <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
+                If the old site is offline or its domain has changed, copy its wp-content/uploads
+                folder into this site's folder before you start, so the images are included.
+              </p>
             </div>
           )}
 

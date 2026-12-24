@@ -600,6 +600,46 @@ function voncms_wp_redirect_path_reserved(
   return false;
 }
 
+/**
+ * WordPress lets a Post and a Page share one address; VonCMS does not. The second item gets a
+ * numbered address that no other item in the export uses. The same item imported earlier keeps
+ * the address it received then.
+ */
+function voncms_wp_available_slug(
+  PDO $conn,
+  string $postType,
+  string $slug,
+  string $title,
+  string $date,
+  string $filePath,
+): string {
+  $table = $postType === 'post' ? 'posts' : 'pages';
+  $own = $conn->prepare("SELECT title, created_at FROM $table WHERE slug = ?");
+  $own->execute([$slug]);
+  if (
+    $own->fetch(PDO::FETCH_ASSOC) !== false ||
+    !voncms_content_slug_conflicts($conn, $postType, $slug)
+  ) {
+    return $slug;
+  }
+  $sourceSlugs = voncms_wp_source_slugs($filePath);
+  for ($number = 2; ; $number++) {
+    $suffix = '-' . $number;
+    $candidate = mb_substr($slug, 0, 255 - strlen($suffix)) . $suffix;
+    if (
+      isset($sourceSlugs[$candidate]) ||
+      voncms_content_slug_conflicts($conn, $postType, $candidate)
+    ) {
+      continue;
+    }
+    $own->execute([$candidate]);
+    $row = DataBoundary::row($own->fetch(PDO::FETCH_ASSOC));
+    if (!$row || $row['title'] === $title || (string) $row['created_at'] === $date) {
+      return $candidate;
+    }
+  }
+}
+
 /** Resolve forward links only after all destinations (including numeric IDs) are known.
  * @param array{records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, links_offset: int, permalinks: string, offset: int, imported: int, skipped: int, warning_count: int, ...} $state
  * @param array<int,string> $bases

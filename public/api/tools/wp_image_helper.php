@@ -712,6 +712,43 @@ function fetch_remote_import_image_to_temp($url)
 }
 
 /**
+ * Find an image in a wp-content/uploads folder that the owner copied into this installation, so
+ * images survive after the old site goes offline. Only addresses of the exported site count:
+ * another WordPress site can use the same folder and file name for a different picture.
+ *
+ * @param array<int, string> $siteUrls
+ */
+function find_copied_import_image(string $absoluteUrl, array $siteUrls): ?string
+{
+  $hostName = static fn(string $url): string => (string) preg_replace(
+    '/^www\./',
+    '',
+    strtolower((string) parse_url($url, PHP_URL_HOST)),
+  );
+  $host = $hostName($absoluteUrl);
+  if ($host === '' || !in_array($host, array_map($hostName, $siteUrls), true)) {
+    return null;
+  }
+  $path = rawurldecode((string) parse_url($absoluteUrl, PHP_URL_PATH));
+  $marker = '/wp-content/uploads/';
+  $position = stripos($path, $marker);
+  $folder = realpath(__DIR__ . '/../../wp-content/uploads');
+  if ($position === false || $folder === false || str_contains($path, "\0")) {
+    return null;
+  }
+  $file = realpath($folder . '/' . substr($path, $position + strlen($marker)));
+  if (
+    $file === false ||
+    !str_starts_with($file, $folder . DIRECTORY_SEPARATOR) ||
+    !is_file($file) ||
+    filesize($file) > VONCMS_WP_IMPORT_MAX_IMAGE_BYTES
+  ) {
+    return null;
+  }
+  return $file;
+}
+
+/**
  * @param string $url
  * @param array<int, string> $sourceBaseUrls
  * @param string $targetSiteUrl
@@ -725,7 +762,11 @@ function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $
   static $cache = [];
 
   $absoluteUrl = absolutize_import_media_url($url, $sourceBaseUrls);
-  if (!should_rehost_import_image($absoluteUrl, $sourceBaseUrls, $targetSiteUrl)) {
+  $copiedImage = find_copied_import_image($absoluteUrl, [...$sourceBaseUrls, $targetSiteUrl]);
+  if (
+    $copiedImage === null &&
+    !should_rehost_import_image($absoluteUrl, $sourceBaseUrls, $targetSiteUrl)
+  ) {
     return null;
   }
 
@@ -742,7 +783,15 @@ function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $
     return null;
   }
 
-  $tempPath = fetch_remote_import_image_to_temp($absoluteUrl);
+  $tempPath = null;
+  if ($copiedImage !== null) {
+    $tempPath = tempnam(sys_get_temp_dir(), 'vonwp_') ?: null;
+    if ($tempPath !== null && !@copy($copiedImage, $tempPath)) {
+      @unlink($tempPath);
+      $tempPath = null;
+    }
+  }
+  $tempPath ??= fetch_remote_import_image_to_temp($absoluteUrl);
   if ($tempPath === null) {
     return null;
   }
