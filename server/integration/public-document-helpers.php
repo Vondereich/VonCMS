@@ -39,12 +39,19 @@ foreach (
     ['ca-pub-1234567890123456', 'ca-pub-1234567890123456'],
     ['google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0', 'ca-pub-1234567890123456'],
     ['<meta content="ca-pub-1234567890123456">', 'ca-pub-1234567890123456'],
-    ['PUB-12', 'ca-PUB-12'],
+    ['PUB-12', 'ca-pub-12'],
     ['other', 'other'],
   ]
   as [$input, $expected]
 ) {
   $same($expected, voncms_normalize_adsense_publisher($input), 'publisher ' . $input);
+}
+$googleCodes = json_decode((string) file_get_contents(__DIR__ . '/google-code-cases.json'), true);
+foreach ($googleCodes['searchConsole'] as $input => $expected) {
+  $same($expected, voncms_extract_verification_content((string) $input), 'pasted ' . $input);
+}
+foreach ($googleCodes['adsense'] as $input => $expected) {
+  $same($expected, voncms_normalize_adsense_publisher((string) $input), 'pasted ' . $input);
 }
 
 $post = ResponseHelper::normalizeContentAuthor([

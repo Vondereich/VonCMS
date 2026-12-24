@@ -917,6 +917,23 @@ if (
   fail(`Content Slug: unexpected addresses ${JSON.stringify(contentSlugMismatches)}.`);
 }
 
+const googleCodesModule = loadTsModuleForSmoke('src/utils/googleCodes.ts');
+const googleCodeCases = JSON.parse(read('server/integration/google-code-cases.json'));
+const googleCodeMismatches = [
+  ['searchConsole', googleCodesModule.searchConsoleToken],
+  ['adsense', googleCodesModule.adsensePublisher],
+  ['analytics', googleCodesModule.googleAnalyticsId],
+].flatMap(([field, normalize]) =>
+  Object.entries(googleCodeCases[field])
+    .map(([input, expected]) => [field, input, expected, normalize(input)])
+    .filter(([, , expected, actual]) => actual !== expected)
+);
+if (googleCodeMismatches.length === 0) {
+  pass('Google Codes: Settings reads pasted tags, DNS records and bare IDs like the public page.');
+} else {
+  fail(`Google Codes: unexpected values ${JSON.stringify(googleCodeMismatches)}.`);
+}
+
 const headerIdentityModule = loadTsModuleForSmoke('src/utils/headerIdentity.ts');
 const headerIdentityCases = [
   {
@@ -7756,7 +7773,8 @@ assertIncludes(
     'cookieConsentRequired={',
     'const consentRequired = Boolean(props.settings.analytics?.cookieConsent);',
     'Boolean(LayoutComponent) && analyticsPluginActive && consentRequired',
-    'analyticsTrackingAllowed(Boolean(analytics.cookieConsent))',
+    'const cookieConsent = Boolean(analytics?.cookieConsent);',
+    'analyticsTrackingAllowed(cookieConsent)',
   ],
   'VonAnalytics Runtime Toggle Contract: visitor analytics and the banner respect plugin state and consent while aggregate content views remain independent.',
   'VonAnalytics Runtime Toggle Contract: analytics can run after the plugin is disabled or external tracking can bypass consent.'
@@ -15778,7 +15796,7 @@ assertIncludes(
   'Public SSR Schema Image Contract: JSON-LD descriptions or image URLs can drift, double-prefix subfolders, or publish empty/malformed placeholders.'
 );
 if (
-  analyticsInjectorContent.includes('analytics.enableTracking === false') &&
+  analyticsInjectorContent.includes('analytics?.enableTracking !== false') &&
   analyticsInjectorContent.includes('const scriptId = `von-ga-script-${gaId}`;') &&
   analyticsInjectorContent.includes('send_page_view: false') &&
   analyticsInjectorContent.includes('resolveAnalyticsPageLocation(') &&
@@ -19409,13 +19427,32 @@ if (phpBinary) {
     { enabled: false, publisher: 'ca-pub-1234567890123456', meta: true, loader: false },
     { enabled: true, publisher: 'ca-pub-1234567890123456', meta: true, loader: true },
     { enabled: true, publisher: '', meta: false, loader: false },
+    { enabled: true, publisher: '1234567890123456', meta: true, loader: true },
+    { enabled: true, publisher: 'not-an-id', meta: true, loader: false },
+    ...['login', 'admin', 'admin/settings', 'install'].map((path) => ({
+      enabled: true,
+      publisher: 'ca-pub-1234567890123456',
+      path,
+      meta: true,
+      loader: false,
+    })),
+    {
+      enabled: true,
+      publisher: 'ca-pub-1234567890123456',
+      path: 'missing-article',
+      status: 404,
+      meta: true,
+      loader: false,
+    },
   ];
   const adHeadResults = adHeadCases.map((testCase) => {
     const probe = spawnSync(phpBinary, ['-n'], {
       input:
         `<?php $adsenseVerification='${testCase.publisher}';` +
         `$publicSettingsSnapshot=['ads'=>['adsEnabled'=>${testCase.enabled ? 'true' : 'false'}]];` +
-        `define('VONCMS_CORE_LOADED', true);` +
+        `define('VONCMS_CORE_LOADED', true);$path='${testCase.path || 'an-article'}';` +
+        `http_response_code(${testCase.status || 200});` +
+        `require ${JSON.stringify(resolveFromRoot('public/seo_route_helper.php'))};` +
         `require ${JSON.stringify(resolveFromRoot('public/document_seo_helper.php'))}; ?>` +
         adHeadTemplate,
       encoding: 'utf8',
@@ -19430,7 +19467,7 @@ if (phpBinary) {
   });
   if (adHeadResults.every(Boolean)) {
     pass(
-      'Ads Manager PHP Head Runtime: master-off keeps verification but omits the AdSense loader; enabled and empty-ID controls pass.'
+      'Ads Manager PHP Head Runtime: the AdSense loader needs the master switch and a valid ID, and stays off login, admin, install and 404 pages.'
     );
   } else {
     fail('Ads Manager PHP Head Runtime: AdSense discovery and master-switch gating regressed.');

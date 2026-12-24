@@ -828,7 +828,14 @@ $cssFile = $publicAssets['cssFile'];
   ?>
     <!-- Google AdSense Verification -->
     <meta name="google-adsense-account" content="<?php echo htmlspecialchars($adv, ENT_COMPAT, 'UTF-8', false); ?>">
-    <?php if (!empty($publicSettingsSnapshot['ads']['adsEnabled'])): ?>
+    <?php
+    // Ads belong beside published content, never on login, admin, install or 404 pages.
+    if (
+      !empty($publicSettingsSnapshot['ads']['adsEnabled']) &&
+      preg_match('/^ca-pub-\d{16}$/', $adv) &&
+      http_response_code() !== 404 &&
+      !voncms_is_private_spa_shell_route($path)
+    ): ?>
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=<?php echo htmlspecialchars($adv, ENT_COMPAT, 'UTF-8', false); ?>" crossorigin="anonymous"></script>
     <?php endif; ?>
   <?php

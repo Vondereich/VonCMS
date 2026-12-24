@@ -376,6 +376,7 @@ try {
   // Readiness hint only: appointed admins also receive complete, secret-masked settings.
   $settings['_settingsScope'] = 'admin';
   $adminProfileEmail = null;
+  $spamKeywords = $settings['spamKeywords'] ?? null;
   if (
     isset($settings['adminProfile']) &&
     is_array($settings['adminProfile']) &&
@@ -414,6 +415,11 @@ try {
       is_array($settings['adminProfile'])
     ) {
       $settings['adminProfile']['email'] = $adminProfileEmail;
+    }
+    // The mask matches "key" inside "Keywords". Admins edit this list, so a masked copy
+    // would replace the saved words on the next save.
+    if ($spamKeywords !== null) {
+      $settings['spamKeywords'] = $spamKeywords;
     }
     $settings['_canManageSecrets'] = false;
   }

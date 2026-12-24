@@ -25,6 +25,10 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 - **Auto Fill in more languages.** Excerpt and Meta Description suggestions now recognise Arabic question marks and Hindi full stops, and cut long Chinese, Japanese and Thai text between words.
 - **WordPress image text.** The WordPress importer copies each Media Library image's alt text and caption. A repeated import fills only empty fields, so text edited in VonCMS stays.
 - **Prism headings.** The Prism homepage and category pages keep one H1 after the page loads. The design is unchanged.
+- **Google Analytics counts.** Each page sends one `page_view` with its own title. Before, the first page counted twice and in-site clicks sent the previous page's title.
+- **Google codes in Settings.** Search Console accepts the DNS form `google-site-verification=…`, Analytics accepts the full Google tag script, and AdSense accepts the 16 digits alone. Settings shows the value the site uses and marks unusable codes, including retired `UA-` IDs, as CHECK CODE.
+- **AdSense pages.** The AdSense script loads only with a valid publisher ID and stays off login, admin, install and 404 pages.
+- **Spam Keywords for appointed Admins.** Appointed Admins see the real keyword list. Before, it appeared as a protected value, and saving an edit replaced the stored words.
 - **Hidden folders on Apache.** New installs and Integrity Fix block folders such as `.git`, for sites deployed with Git. The Deploy ZIP contains no such folder.
 - **VPS guide.** The Nginx rules and the server audit script now cover the new helper files and every internal page helper at the website root.
 - **Documentation.** Clarifies what the Security Dashboard displays, how Related Posts Relevance matches articles, and which internal PHP helper requests return `403`.

@@ -640,8 +640,10 @@ async function main() {
         const route=useLocation(),navigate=useNavigate();
         window.__qaNativeNavigate=path=>navigate(path+route.search);
         const view=route.pathname.endsWith('/article')?'single-post':route.pathname.endsWith('/page')?'page':'home';
+        const [,refresh]=React.useState(0);
+        window.__qaRefreshSettings=()=>refresh(value=>value+1);
         React.useEffect(()=>{window.__qaNativeReady=true},[]);
-        return React.createElement(React.Fragment,null,React.createElement(AnalyticsInjector,{analytics:settings.analytics}),React.createElement(PublicSite,{posts:[article],pages:[page],settings,user:null,comments:[],allUsers:[],currentView:view,selectedPost:view==='single-post'?article:null,selectedPage:view==='page'?page:null,selectedProfile:null,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:noop,onViewProfile:noop,onBackToHome:noop}));
+        return React.createElement(React.Fragment,null,React.createElement(AnalyticsInjector,{analytics:{...settings.analytics}}),React.createElement(PublicSite,{posts:[article],pages:[page],settings,user:null,comments:[],allUsers:[],currentView:view,selectedPost:view==='single-post'?article:null,selectedPage:view==='page'?page:null,selectedProfile:null,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:noop,onViewProfile:noop,onBackToHome:noop}));
       }
       createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,{basename:base||undefined},React.createElement(ThemeProvider,{initialThemeId:theme},React.createElement(Fixture))));
     `;
@@ -5480,6 +5482,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           true
         );
         assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        const googleViews = () =>
+          evaluate(
+            'window.dataLayer.map(a=>Array.from(a)).filter(a=>a[1]==="page_view").map(a=>a[2].page_path.split("/").pop()+"|"+a[2].page_title).join()'
+          );
+        await evaluate('window.__qaRefreshSettings();true');
+        await pause(100);
+        assert.equal((await googleViews()).split(',').length, 1, 'GA4 counts the first page once');
+        await evaluate('window.__qaNativeNavigate("/admin/article");true');
+        await wait('window.dataLayer.filter(a=>a[1]==="page_view").length===2');
+        assert.match(await googleViews(), /,article\|Public QA article[^,]*$/);
+        await evaluate('window.__qaNativeNavigate("/admin/native-tracking");true');
+        await wait('window.dataLayer.filter(a=>a[1]==="page_view").length===3');
+        await wait('window.__qaNativeCalls.length>=1');
         // A second same-origin document publishes the scoped storage signal.
         await evaluateFunction(
           `function(cookiePath) {

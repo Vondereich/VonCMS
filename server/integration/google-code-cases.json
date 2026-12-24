@@ -1,0 +1,39 @@
+{
+  "searchConsole": {
+    "": "",
+    "Jm4Wpi-T25Q4_kL": "Jm4Wpi-T25Q4_kL",
+    "  Jm4Wpi-T25Q4_kL \n": "Jm4Wpi-T25Q4_kL",
+    "google-site-verification=Jm4Wpi-T25Q4_kL": "Jm4Wpi-T25Q4_kL",
+    "\"google-site-verification=Jm4Wpi-T25Q4_kL\"": "Jm4Wpi-T25Q4_kL",
+    "Google-Site-Verification = Jm4Wpi-T25Q4_kL": "Jm4Wpi-T25Q4_kL",
+    "<meta name=\"google-site-verification\" content=\"Jm4Wpi-T25Q4_kL\" />": "Jm4Wpi-T25Q4_kL",
+    "<meta name='google-site-verification' content=' google-site-verification=Jm4Wpi-T25Q4_kL '>": "Jm4Wpi-T25Q4_kL",
+    "google-site-verification: google1234567890abcdef.html": "google-site-verification: google1234567890abcdef.html"
+  },
+  "adsense": {
+    "": "",
+    "pub-1234567890123456": "ca-pub-1234567890123456",
+    " ca-pub-1234567890123456 ": "ca-pub-1234567890123456",
+    "CA-PUB-1234567890123456": "ca-pub-1234567890123456",
+    "1234567890123456": "ca-pub-1234567890123456",
+    " 1234567890123456\n": "ca-pub-1234567890123456",
+    "12345": "12345",
+    "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0": "ca-pub-1234567890123456",
+    "<meta name=\"google-adsense-account\" content=\"ca-pub-1234567890123456\">": "ca-pub-1234567890123456",
+    "<script async src=\"https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456\" crossorigin=\"anonymous\"></script>": "ca-pub-1234567890123456",
+    "other": "other"
+  },
+  "analytics": {
+    "": "",
+    "G-QATEST1234": "G-QATEST1234",
+    " g-qatest1234 ": "G-QATEST1234",
+    "GT-ABC123": "GT-ABC123",
+    "AW-123456789": "AW-123456789",
+    "UA-12345-1": "",
+    "QATEST1234": "",
+    "G-\"><script>alert(1)</script>": "",
+    "https://www.googletagmanager.com/gtag/js?id=G-QATEST1234": "G-QATEST1234",
+    "<!-- Google tag (gtag.js) -->\n<script async src=\"https://www.googletagmanager.com/gtag/js?id=G-QATEST1234\"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}\n  gtag('js', new Date());\n\n  gtag('config', 'G-QATEST1234');\n</script>": "G-QATEST1234",
+    "<script>gtag('js', new Date());</script>": ""
+  }
+}

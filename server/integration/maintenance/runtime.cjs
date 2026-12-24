@@ -391,6 +391,7 @@ module.exports = async function checkMaintenance({
     React,
     {
       '../../../../../utils/pluginRuntime': load('src/utils/pluginRuntime.ts'),
+      '../../../../../utils/googleCodes': load('src/utils/googleCodes.ts'),
     }
   ).GoogleSettings;
   const googleMarkup = (active, enableTracking = true) =>

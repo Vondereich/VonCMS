@@ -28,6 +28,7 @@ import AdminModal from '../components/admin/AdminModal';
 import NotFoundPage from '../components/NotFoundPage';
 import PrivateEntryLoader from '../components/PrivateEntryLoader';
 import PublicSite from '../plugins/von-core/features/public/PublicSite';
+import { openAdminFromSite } from '../utils/openAdmin';
 
 const PostEditor = lazy(() => import('../components/PostEditor'));
 
@@ -336,16 +337,18 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     closeQuickEditor();
   };
 
+  const openAdmin = (path: string) => openAdminFromSite(navigate, path);
+
   const openDashboardEditor = () => {
     if (!props.handleEditContent || !props.user) return;
 
     if (currentView === 'page' && selectedPage?.id) {
-      props.handleEditContent(selectedPage.id, true, navigate, props.user);
+      props.handleEditContent(selectedPage.id, true, openAdmin, props.user);
       return;
     }
 
     if (currentView === 'single-post' && selectedPost?.id) {
-      props.handleEditContent(selectedPost.id, false, navigate, props.user);
+      props.handleEditContent(selectedPost.id, false, openAdmin, props.user);
     }
   };
 
@@ -520,7 +523,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
         onViewProfile={(u) => navigate(`/profile/${u}`)}
         onCategoryClick={handleCategoryNavigation}
         onBackToHome={handleBackToHome}
-        onNavigateAdmin={() => navigate('/admin/dashboard')}
+        onNavigateAdmin={() => openAdmin('/admin/dashboard')}
         onUpdateUser={props.onUpdateUser}
       />
 

@@ -53,6 +53,10 @@ During a deletion request, the dialog cannot be dismissed as if the request were
 
 Settings > Google configures Search Console verification, Google Analytics 4 and AdSense. A saved code means configured, not verified ownership, working collection or advertising approval. Google tracking follows the analytics master plugin, its own Enable Tracking switch and the configured consent requirement. Native VonAnalytics is a separate local reporting flow.
 
+Paste either the code or the full tag Google gives you. When they differ, Settings shows the value the site uses. CHECK CODE means the text holds no usable code: Search Console needs the HTML tag method, Analytics needs an ID that starts with `G-`, and AdSense needs `pub-` followed by 16 digits.
+
+VonCMS sends one page view for each page, including clicks inside the site. In Google Analytics, open the web stream's Enhanced measurement settings and turn off "Page changes based on browser history events" under Page views. Otherwise Google counts those clicks a second time.
+
 GA4 privacy and IP handling are managed through Google's service and property controls. The retired IP-masking checkbox was not a GDPR compliance switch; existing stored settings are retained without rewriting them. Review [Google's privacy controls](https://support.google.com/analytics/answer/9019185?hl=en) and the site's actual consent requirements.
 
 Settings > API uses Google Gemini for AI writing and editing. New selections offer Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite and the automatic Flash Latest alias. The default remains 3.6 Flash. Older saved models remain visible only as the current legacy configuration and are not silently replaced when unrelated settings are saved; select a current model explicitly to migrate. Account access, provider retirements and pricing still apply.
@@ -378,7 +382,7 @@ Treat these as presentation tools. Keep them tidy so they support content instea
 Ads Settings provides Header, In-feed, and Popup snippets. The in-feed interval applies to
 listed posts, not the body of an individual article. Master Ad Switch controls these slots
 and the built-in AdSense loader; a saved AdSense verification tag remains available when
-ads are disabled. Script, iframe, and stylesheet snippets run in an isolated sandbox.
+ads are disabled. The loader does not run on login, admin, install or 404 pages. Script, iframe, and stylesheet snippets run in an isolated sandbox.
 Configure any advertising consent required by your provider separately: the analytics
 consent banner does not gate ad snippets, and a configured Publisher ID does not prove
 Google approval or ad delivery. Custom sidebar widgets remain independently controlled.

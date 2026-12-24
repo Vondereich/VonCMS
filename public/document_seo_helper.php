@@ -99,23 +99,27 @@ if (!function_exists('voncms_build_profile_document_seo')) {
 }
 
 if (!function_exists('voncms_extract_verification_content')) {
-  /** Accept a bare verification token or the full pasted meta tag. */
+  /** Accept a bare verification token, the DNS record text or the full pasted meta tag. */
   function voncms_extract_verification_content(string $value): string
   {
-    return preg_match('/content=["\']([^"\']+)["\']/', $value, $matches) ? $matches[1] : $value;
+    $token = trim(
+      preg_match('/content=["\']([^"\']+)["\']/', $value, $matches) ? $matches[1] : $value,
+    );
+    return preg_match('/^["\']?google-site-verification\s*=\s*([\w-]+)["\']?$/i', $token, $matches)
+      ? $matches[1]
+      : $token;
   }
 }
 
 if (!function_exists('voncms_normalize_adsense_publisher')) {
-  /** Accept a publisher ID, the full pasted meta tag or a complete ads.txt line. */
+  /** Accept a publisher ID, its digits, the full pasted meta tag or a complete ads.txt line. */
   function voncms_normalize_adsense_publisher(string $value): string
   {
     $publisher = voncms_extract_verification_content($value);
-    if (preg_match('/pub-\d+/', $publisher, $matches)) {
-      $publisher = $matches[0];
+    if (preg_match('/pub-\d+/i', $publisher, $matches)) {
+      return 'ca-' . strtolower($matches[0]);
     }
-    // Prepend 'ca-' if it's missing but pub- is present.
-    return stripos($publisher, 'pub-') === 0 ? 'ca-' . $publisher : $publisher;
+    return preg_match('/^\d{16}$/', $publisher) ? 'ca-pub-' . $publisher : $publisher;
   }
 }
 

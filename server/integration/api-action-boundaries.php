@@ -2208,6 +2208,7 @@ function actionSettingsChecks(): void
         'json',
       ],
       ['general', 'admin_palette', 'harbour-amber', 'string'],
+      ['general', 'spam_keywords', 'casino, judi', 'string'],
       ['general', 'discussion_enabled', 'false', 'boolean'],
       ['sidebar', 'layout', '[{"type":"profile","isVisible":true}]', 'json'],
       ['theme', 'active_theme_id', 'theme-digest', 'string'],
@@ -2331,6 +2332,12 @@ function actionSettingsChecks(): void
         'Settings masking failed.',
       );
     }
+    actionCheck(
+      $admin
+        ? ($settings['spamKeywords'] ?? null) === 'casino, judi'
+        : !str_contains($response['output'], 'judi'),
+      'Spam Keywords are hidden from ' . $role . ', who can edit them, or shown to visitors.',
+    );
     if ($admin) {
       actionCheck(
         $settings['theme']['corporatePro']['contactEmail'] === 'public@example.invalid',

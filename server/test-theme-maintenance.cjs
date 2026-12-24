@@ -1008,13 +1008,14 @@ function checkSettingsPresentation() {
   }
   const Google = load(`${directory}GoogleSettings.tsx`, React, {
     '../../../../../utils/pluginRuntime': load('src/utils/pluginRuntime.ts'),
+    '../../../../../utils/googleCodes': load('src/utils/googleCodes.ts'),
   }).GoogleSettings;
   const googleSettings = (value, enableTracking = true) => ({
     ...settings,
     activePlugins: ['vp_analytics'],
     seo: { googleSearchConsole: value },
-    analytics: { googleAnalyticsId: value, enableTracking },
-    ads: { ...settings.ads, adsenseVerification: value },
+    analytics: { googleAnalyticsId: value.trim() ? 'G-QA' : value, enableTracking },
+    ads: { ...settings.ads, adsenseVerification: value.trim() ? 'pub-1234567890123456' : value },
   });
   for (const value of ['', '   ']) {
     const html = render(Google, { ...props, settings: googleSettings(value) });
@@ -1024,6 +1025,31 @@ function checkSettingsPresentation() {
   const configured = render(Google, { ...props, settings: googleSettings('QA-ID') });
   assert.equal((configured.match(/CONFIGURED/g) || []).length, 3);
   assert.doesNotMatch(configured, /NOT CONFIGURED|\bVERIFIED\b|\bACTIVE\b/);
+  const unreadable = render(Google, {
+    ...props,
+    settings: {
+      ...googleSettings('google-site-verification: google12.html'),
+      analytics: { googleAnalyticsId: 'UA-12345-1', enableTracking: true },
+      ads: { ...settings.ads, adsenseVerification: '12345' },
+    },
+  });
+  assert.equal((unreadable.match(/CHECK CODE/g) || []).length, 3, 'unusable codes are flagged');
+  assert.doesNotMatch(unreadable, /CONFIGURED/);
+  const pasted = render(Google, {
+    ...props,
+    settings: {
+      ...googleSettings('google-site-verification=QA-token'),
+      analytics: {
+        googleAnalyticsId:
+          '<script src="https://www.googletagmanager.com/gtag/js?id=G-QA1"></script>',
+        enableTracking: true,
+      },
+      ads: { ...settings.ads, adsenseVerification: '1234567890123456' },
+    },
+  });
+  for (const used of ['QA-token', 'G-QA1', 'ca-pub-1234567890123456'])
+    assert.ok(pasted.includes('Used on the site as <code>' + used + '</code>'), used);
+  assert.ok(!configured.includes('Used on the site as <code>QA-ID'), 'a bare code needs no note');
   const disabled = render(Google, { ...props, settings: googleSettings('QA-ID', false) });
   assert.match(disabled, /TRACKING DISABLED/);
   assert.equal((disabled.match(/CONFIGURED/g) || []).length, 2);
@@ -2673,7 +2699,9 @@ async function checkAnalyticsReadOnly() {
   const googleFile = 'src/plugins/von-core/features/settings/components/GoogleSettings.tsx';
   const analyticsFile =
     'src/plugins/von-core/features/extensions/components/VonAnalyticsSettings.tsx';
-  const Google = load(googleFile).GoogleSettings;
+  const Google = load(googleFile, React, {
+    '../../../../../utils/googleCodes': load('src/utils/googleCodes.ts'),
+  }).GoogleSettings;
   let cases = 0;
   for (const permission of [false, undefined, 'true', true]) {
     for (const analytics of [
@@ -4512,11 +4540,19 @@ function checkGoogleTrackingRuntime() {
     let consentAllowed = true;
     let consentListener;
     let cleanup;
-    const browserWindow = {
-      location: { href: 'https://qa.test/zangetsu/news/item', pathname: '/zangetsu/news/item' },
+    let dependencies;
+    let titleListener;
+    let route;
+    const refs = [];
+    let ref = 0;
+    const browserWindow = { location: {}, setTimeout: () => 1, clearTimeout: () => {} };
+    const visit = (pathname, search = '') => {
+      route = { pathname, search };
+      browserWindow.location = { href: 'https://qa.test' + pathname + search, pathname };
     };
     const browserDocument = {
       title: 'QA article',
+      querySelector: () => ({}),
       getElementById: (id) => scripts.get(id),
       createElement: () => ({}),
       head: { appendChild: (script) => scripts.set(script.id, script) },
@@ -4525,16 +4561,18 @@ function checkGoogleTrackingRuntime() {
       file,
       {
         ...React,
-        useEffect: (effect) => {
+        useRef: (value) => (refs[ref] ??= { current: value }) && refs[ref++],
+        useEffect: (effect, next) => {
+          if (dependencies?.every((value, index) => Object.is(value, next[index]))) return;
+          dependencies = next;
           cleanup?.();
           cleanup = effect();
         },
       },
       {
-        'react-router': { useLocation: () => ({ pathname: '/zangetsu/news/item' }) },
-        '../utils/analyticsPrivacy': {
-          resolveAnalyticsPageLocation: () => browserWindow.location.href,
-        },
+        'react-router': { useLocation: () => route },
+        '../utils/analyticsPrivacy': load('src/utils/analyticsPrivacy.ts', React, {}, { URL }),
+        '../utils/googleCodes': load('src/utils/googleCodes.ts'),
         '../utils/analyticsConsent': {
           analyticsTrackingAllowed: () => consentAllowed,
           observeAnalyticsConsent: (listener) => {
@@ -4545,11 +4583,50 @@ function checkGoogleTrackingRuntime() {
           },
         },
       },
-      { window: browserWindow, document: browserDocument }
+      {
+        window: browserWindow,
+        document: browserDocument,
+        MutationObserver: class {
+          constructor(listener) {
+            this.listener = listener;
+          }
+          observe() {
+            titleListener = this.listener;
+          }
+          disconnect() {
+            titleListener = undefined;
+          }
+        },
+      }
     );
     const analytics = { googleAnalyticsId: 'G-QA', enableTracking: true, anonymizeIP: legacyFlag };
-    AnalyticsInjector({ analytics });
-    AnalyticsInjector({ analytics });
+    const render = (value) => {
+      ref = 0;
+      AnalyticsInjector({ analytics: value });
+    };
+    const views = () =>
+      browserWindow.dataLayer
+        .map((args) => Array.from(args))
+        .filter((args) => args[0] === 'event' && args[1] === 'page_view')
+        .map((args) => [args[2].page_path, args[2].page_title]);
+    visit('/zangetsu/news/item');
+    render(analytics);
+    render({ ...analytics });
+    assert.deepEqual(
+      structuredClone(views()),
+      [['/zangetsu/news/item', 'QA article']],
+      'refreshed settings must not count the first page again'
+    );
+    visit('/zangetsu/news/next');
+    render(analytics);
+    assert.equal(views().length, 1, 'the next page waits for its own title');
+    browserDocument.title = 'Next article';
+    titleListener();
+    assert.equal(titleListener, undefined, 'one title change sends one view');
+    assert.deepEqual(structuredClone(views()[1]), ['/zangetsu/news/next', 'Next article']);
+    visit('/zangetsu/news/next');
+    render(analytics);
+    assert.equal(titleListener, undefined, 'the same address is not a new view');
     assert.equal(scripts.size, 1, 'SPA navigation must not duplicate the Google loader');
     const calls = browserWindow.dataLayer.map((args) => Array.from(args));
     const configs = calls.filter((args) => args[0] === 'config');
@@ -4564,7 +4641,9 @@ function checkGoogleTrackingRuntime() {
     consentAllowed = false;
     consentListener();
     assert.equal(browserWindow['ga-disable-G-QA'], true);
-    AnalyticsInjector({ analytics });
+    visit('/zangetsu/news/declined');
+    render(analytics);
+    assert.equal(titleListener, undefined);
     assert.equal(
       browserWindow.dataLayer.length,
       calls.length,
@@ -4573,7 +4652,7 @@ function checkGoogleTrackingRuntime() {
     consentAllowed = true;
     consentListener();
     assert.equal(browserWindow['ga-disable-G-QA'], false);
-    AnalyticsInjector({ analytics: { ...analytics, enableTracking: false } });
+    render({ ...analytics, enableTracking: false });
     assert.equal(
       browserWindow.dataLayer.length,
       calls.length,
@@ -4582,8 +4661,33 @@ function checkGoogleTrackingRuntime() {
     assert.equal(consentListener, undefined, 'disabled tracking releases the consent observer');
   }
   console.log(
-    'PASS Google Tracking Runtime: single loader, manual SPA views, tracking OFF and retired privacy flag behavior; Google delivery was not contacted.'
+    'PASS Google Tracking Runtime: single loader, one view per page with its own title, tracking OFF and retired privacy flag behavior; Google delivery was not contacted.'
   );
+}
+
+function checkAdminExitRuntime() {
+  for (const adsLoaded of [false, true]) {
+    const moves = [];
+    const { openAdminFromSite } = load(
+      'src/utils/openAdmin.ts',
+      React,
+      { '../config/site.config': { BASE_PATH: '/zangetsu/' } },
+      {
+        window: { location: { assign: (path) => moves.push(['load', path]) } },
+        document: {
+          querySelector: (selector) =>
+            adsLoaded && selector.includes('adsbygoogle.js') ? {} : null,
+        },
+      }
+    );
+    openAdminFromSite((path) => moves.push(['route', path]), '/admin/editor?type=post&id=7');
+    assert.deepEqual(structuredClone(moves), [
+      adsLoaded
+        ? ['load', '/zangetsu/admin/editor?type=post&id=7']
+        : ['route', '/admin/editor?type=post&id=7'],
+    ]);
+  }
+  console.log('PASS Admin exit: a page running AdSense opens the dashboard as a fresh document.');
 }
 
 async function checkMediaSettingsRuntime() {
@@ -5597,6 +5701,7 @@ if (process.argv.includes('--authors')) {
   checkPortfolioNavigationResolver();
   checkHomeMenuTargets();
   checkGoogleTrackingRuntime();
+  checkAdminExitRuntime();
   checkThemeStartupMetadata();
   checkContentManagerActions();
   checkContentManagerExcerpts();
