@@ -728,6 +728,15 @@ body:has(.voncms-noscript) {
   line-height: 1.75;
 }
 
+/* The whole article shares one centered column. */
+.voncms-noscript-article {
+  max-width: 78ch;
+}
+
+.voncms-noscript-article :is(h1, .voncms-noscript-header p) {
+  max-width: none;
+}
+
 .voncms-noscript-article .voncms-noscript-content {
   padding-top: clamp(1.5rem, 4vw, 2.25rem);
   color: #293548;
@@ -793,6 +802,7 @@ body:has(.voncms-noscript) {
   display: block;
   max-width: 100%;
   height: auto;
+  margin: 0 auto;
   border-radius: 0.5rem;
 }
 
@@ -802,6 +812,7 @@ body:has(.voncms-noscript) {
 
 .voncms-noscript-content figcaption {
   margin-top: 0.5rem;
+  text-align: center;
   font-size: 0.875rem;
 }
 

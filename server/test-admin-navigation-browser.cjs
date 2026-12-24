@@ -186,6 +186,7 @@ async function main() {
         : ''
     }
     const oldPost={id:'42',title:'Existing article',content:'Original',status:'draft',category:'News'};
+    ${useRealEditor ? "if(params.has('stored'))Object.assign(oldPost,{content:'<figure style=\"margin:1rem 0px;text-align:center\"><img src=\"'+avatar+'\" alt=\"\"></figure><p>Stored&nbsp;text</p>',contentRevision:'stored-revision'});" : ''}
     const noWrite=()=>{${useDashboard ? 'window.__qaDashboardWrites += 1;' : ''}throw new Error('No fixture writes allowed')};
     ${
       useDashboard
@@ -9858,6 +9859,33 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         );
       };
       for (const base of ['', '/zangetsu']) {
+        // Stored HTML differs from the editor's own spelling. Opening it is not an edit.
+        await open(base, 'post&id=42&stored=1');
+        await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored")');
+        await pause(700);
+        await evaluate('window.__qaJumpClock()');
+        await pause(1500);
+        assert.equal(
+          await evaluate('window.__qaWrites.length'),
+          0,
+          'an untouched draft must not autosave'
+        );
+        const dialogsBeforeLeaving = dialogs;
+        acceptDialog = false;
+        await evaluate('document.querySelector("nav a[title=Dashboard]").click()');
+        await pause(100);
+        assert.equal(
+          dialogs,
+          dialogsBeforeLeaving,
+          'an untouched article must close without a discard question'
+        );
+        await wait('document.querySelector("#qa-route").textContent==="/admin/dashboard"');
+        await open(base, 'post&id=42&stored=1');
+        await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored")');
+        await evaluate(
+          'document.querySelector(".ProseMirror").editor.commands.insertContentAt(1,"Typed ")'
+        );
+        await assertProtected('Existing article', '/admin/editor?type=post&id=42&stored=1');
         for (const [autoSave, nextType, reject, leaveEditor] of [
           [false, 'post', false, false],
           [false, 'page', false, false],
@@ -9953,7 +9981,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       assert.deepEqual(errors, []);
       console.log(
-        'PASS Real-editor browser: root/subfolder deferred manual/autosave success, rejection, post-to-page, unmount, collection ownership and dirty draft protection; same-entry post/page saves; phone/tablet same-URL Create cancel/accept with focus and scroll-lock release. HTTP is fixture-only, not installed-site persistence.'
+        'PASS Real-editor browser: untouched stored article neither autosaves nor asks to discard, typed text still does; root/subfolder deferred manual/autosave success, rejection, post-to-page, unmount, collection ownership and dirty draft protection; same-entry post/page saves; phone/tablet same-URL Create cancel/accept with focus and scroll-lock release. HTTP is fixture-only, not installed-site persistence.'
       );
       return;
     }
