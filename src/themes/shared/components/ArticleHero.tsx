@@ -22,7 +22,7 @@ export default function ArticleHero({
   children,
 }: ArticleHeroProps) {
   if (!presentation.showHero) return null;
-  const { link, alt, caption } = presentation;
+  const { link, alt, caption, captionAlign } = presentation;
   const image = (
     <img
       id={presentation.imageId}
@@ -57,6 +57,7 @@ export default function ArticleHero({
         <figcaption
           id={presentation.captionId}
           className="mt-2 text-xs italic opacity-75"
+          style={{ textAlign: (captionAlign || 'center') as React.CSSProperties['textAlign'] }}
           // nosemgrep: react-dangerouslysetinnerhtml -- caption HTML uses the public content sanitizer.
           dangerouslySetInnerHTML={{ __html: sanitizeHtml(caption) }}
         />

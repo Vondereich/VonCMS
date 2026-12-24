@@ -6,6 +6,7 @@ export interface ArticlePresentation {
   bodyHtml: string;
   alt?: string;
   caption?: string;
+  captionAlign?: string;
   figureId?: string;
   imageId?: string;
   captionId?: string;
@@ -50,7 +51,8 @@ function resolveArticlePresentation(image: string, content: string): ArticlePres
   if (anchor && !containsOnly(anchor, [matching])) return { ...original, showHero: false };
   const media = anchor || matching;
   const parent = media.parentElement;
-  const caption = parent?.tagName === 'FIGURE' ? parent.querySelector(':scope > figcaption') : null;
+  const caption =
+    parent?.tagName === 'FIGURE' ? parent.querySelector<HTMLElement>(':scope > figcaption') : null;
   const standalone =
     parent &&
     ['FIGURE', 'P', 'DIV'].includes(parent.tagName) &&
@@ -69,6 +71,8 @@ function resolveArticlePresentation(image: string, content: string): ArticlePres
     bodyHtml: '',
     alt: matching.getAttribute('alt') ?? undefined,
     caption: caption?.innerHTML,
+    // The editor aligns the image source on the figure, which stays behind when the image moves.
+    captionAlign: caption?.style.textAlign || parent?.style.textAlign || undefined,
     figureId: standalone ? parent.id || undefined : undefined,
     imageId: matching.id || undefined,
     captionId: caption?.id || undefined,

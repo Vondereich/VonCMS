@@ -1093,10 +1093,10 @@ async function main() {
       Object.assign(posts[0],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg',imageSrcSet:base+'qa-portrait.svg 400w'});
       posts[0].content='<p>Article fixture.</p><p><img src="'+base+'qa-inline.svg" alt="QA inline portrait"></p>'+posts[0].content;
       Object.assign(posts[1],{image:base+'qa-landscape.svg',image_url:base+'qa-landscape.svg'});
-      posts[1].content='<figure><img src="'+posts[1].image+'" alt="QA automatic featured"><figcaption>QA automatic caption</figcaption></figure>'+posts[1].content;
+      posts[1].content='<figure style="margin: 1rem 0; text-align: center;"><img src="'+posts[1].image+'" alt="QA automatic featured"><figcaption>QA automatic caption</figcaption></figure>'+posts[1].content;
       posts[2].image=posts[2].image_url='';
       Object.assign(posts[3],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
-      posts[3].content='<p><img src="'+base+'qa-inline.svg" alt="QA earlier image"></p><p>Article fixture.</p><figure id="selected-figure"><a href="'+base+'qa-page"><img src="'+posts[3].image+'" alt="QA manual featured"></a><figcaption>QA <em>manual caption</em></figcaption></figure>'+posts[3].content;
+      posts[3].content='<p><img src="'+base+'qa-inline.svg" alt="QA earlier image"></p><p>Article fixture.</p><figure id="selected-figure" style="text-align: right;"><a href="'+base+'qa-page"><img src="'+posts[3].image+'" alt="QA manual featured"></a><figcaption>QA <em>manual caption</em></figcaption></figure>'+posts[3].content;
       posts[4].content+='<video controls></video>';
       posts[5].content+='<iframe src="https://www.youtube-nocookie.com/embed/QAExample01" title="QA video"></iframe>';
       Object.assign(posts[6],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
@@ -4450,6 +4450,13 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 ),
                 'QA automatic caption'
               );
+              assert.equal(
+                await evaluate(
+                  'getComputedStyle(document.querySelector("[data-voncms-article-hero]").closest("figure").querySelector("figcaption")).textAlign'
+                ),
+                'center',
+                label + ': image source keeps the centered alignment set by the editor'
+              );
               await evaluate('document.querySelector("[data-voncms-hero-trigger]").click()');
               await wait(
                 '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-landscape.svg"]\')'
@@ -4506,7 +4513,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             if (index === 3) {
               await verifyHero(label, hasSidebar, width);
               const result = await evaluate(
-                `(() => {const hero=document.querySelector('[data-voncms-article-hero]');return {count:document.querySelectorAll('img[alt="QA manual featured"]').length,alt:hero.alt,figure:hero.closest('figure')?.id,caption:hero.closest('figure')?.querySelector('figcaption em')?.textContent,link:hero.closest('a')?.getAttribute('href'),earlier:!!document.querySelector('.voncms-content img[alt="QA earlier image"]')};})()`
+                `(() => {const hero=document.querySelector('[data-voncms-article-hero]');return {count:document.querySelectorAll('img[alt="QA manual featured"]').length,alt:hero.alt,figure:hero.closest('figure')?.id,caption:hero.closest('figure')?.querySelector('figcaption em')?.textContent,align:getComputedStyle(hero.closest('figure').querySelector('figcaption')).textAlign,link:hero.closest('a')?.getAttribute('href'),earlier:!!document.querySelector('.voncms-content img[alt="QA earlier image"]')};})()`
               );
               assert.deepEqual(
                 result,
@@ -4515,6 +4522,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   alt: 'QA manual featured',
                   figure: 'selected-figure',
                   caption: 'manual caption',
+                  align: 'right',
                   link: base + '/qa-page',
                   earlier: true,
                 },
