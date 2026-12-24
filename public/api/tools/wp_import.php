@@ -320,6 +320,7 @@ try {
         );
         if ($localized) {
           $localizedMedia++;
+          save_imported_media_text($conn, $localized, voncms_wp_attachment_text($sxe, $wp));
           debug_log("Localized attachment: $attachmentUrl -> $localized");
         } else {
           debug_log("Skipped attachment: $attachmentUrl");

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { readSplitSource } = require('../split-sources.cjs');
 const root = path.resolve(__dirname, '../../..');
 const logoSources = Object.fromEntries(
   ['wide', 'tall'].map((ratio) => {
@@ -107,7 +108,10 @@ async function verify({ send, evaluate, wait, metrics, port, errors }) {
     'Only Site Logo picker may allow SVG'
   );
   for (const theme of ['default', 'prism', 'techpress', 'digest', 'portfolio', 'corporate-pro']) {
-    const source = fs.readFileSync(path.join(root, `src/themes/${theme}/Layout.tsx`), 'utf8');
+    const source = readSplitSource(
+      (file) => fs.readFileSync(path.join(root, file), 'utf8'),
+      `src/themes/${theme}/Layout.tsx`
+    );
     assert(
       source.includes('<ThemeLogo') && source.includes('src={settings.logoUrl'),
       'All six themes must retain shared logo sizing'

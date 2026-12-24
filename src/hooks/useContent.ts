@@ -9,6 +9,7 @@ import { API } from '../config/site.config';
 import { vonFetch } from '../utils/api';
 import { getAuthHeader } from '../config/auth.config';
 import { extractVideoThumbnail } from '../utils/siteUtils';
+import { slugify } from '../utils/slugify';
 
 // Data imports
 import contentSeed from '../data/content.json';
@@ -292,18 +293,10 @@ export function useContent() {
       // Let the server compare existing Page slugs against the saved value before cleaning.
       if (newItem.slug) {
         if (!effectiveIsPage || wasNewItem) {
-          newItem.slug = newItem.slug
-            .toLowerCase()
-            .replace(/[^a-z0-9-]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-+|-+$/g, '');
+          newItem.slug = slugify(newItem.slug);
         }
       } else {
-        newItem.slug = newItem.title
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, '-')
-          .replace(/-+/g, '-')
-          .replace(/^-+|-+$/g, '');
+        newItem.slug = slugify(newItem.title);
       }
 
       // Auto-generate video thumbnail for posts

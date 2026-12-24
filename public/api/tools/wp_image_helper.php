@@ -174,6 +174,66 @@ function register_imported_media($conn, $relativePath, $mimeType, $size, $upload
 }
 
 /**
+ * Read a WordPress attachment's alt text and caption as Media Library plain text.
+ *
+ * @return array{alt_text: string, caption: string}
+ */
+function voncms_wp_attachment_text(SimpleXMLElement $item, ?SimpleXMLElement $wp): array
+{
+  $alt = '';
+  if ($wp !== null) {
+    foreach ($wp->postmeta as $meta) {
+      if ((string) $meta->meta_key === '_wp_attachment_image_alt') {
+        $alt = (string) $meta->meta_value;
+        break;
+      }
+    }
+  }
+  $caption = '';
+  foreach ($item->getNamespaces(true) as $namespace) {
+    if (preg_match('~^https?://wordpress\.org/export/1\.[012]/excerpt/$~', $namespace)) {
+      $caption = (string) $item->children($namespace)->encoded;
+      break;
+    }
+  }
+  // The same limits as an edit in the Media Library.
+  $plain = static fn(string $value, int $limit): string => mb_substr(
+    trim(strip_tags(html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
+    0,
+    $limit,
+  );
+  return ['alt_text' => $plain($alt, 255), 'caption' => $plain($caption, 5000)];
+}
+
+/**
+ * Fill only empty fields, so a repeated import never replaces text edited in VonCMS.
+ *
+ * @param array{alt_text: string, caption: string} $text
+ */
+function save_imported_media_text(PDO $conn, string $localUrl, array $text): void
+{
+  $position = strrpos($localUrl, '/uploads/');
+  if ($position === false) {
+    return;
+  }
+  $storedPath = substr($localUrl, $position + 1);
+  foreach ($text as $field => $value) {
+    if ($value === '') {
+      continue;
+    }
+    try {
+      // Column names come only from the fixed keys above.
+      $stmt = $conn->prepare(
+        "UPDATE media SET $field = ? WHERE filepath = ? AND ($field IS NULL OR $field = '')",
+      );
+      $stmt->execute([$value, $storedPath]);
+    } catch (Throwable $e) {
+      debug_log('Media text skipped: ' . $e->getMessage());
+    }
+  }
+}
+
+/**
  * @param string $sourceUrl
  * @param string $fallback
  * @return string

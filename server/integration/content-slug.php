@@ -516,4 +516,13 @@ foreach (['posts', 'pages'] as $table) {
   }
   $checks++;
 }
+// The browser and the server must build the same address from a title.
+$slugCases = json_decode((string) file_get_contents(__DIR__ . '/slug-cases.json'), true);
+foreach ($slugCases as $title => $expected) {
+  $actual = voncms_normalize_ascii_content_slug((string) $title);
+  if ($actual !== $expected || voncms_normalize_ascii_content_slug($actual) !== $actual) {
+    throw new RuntimeException("Slug for {$title} is '{$actual}', expected '{$expected}'");
+  }
+  $checks++;
+}
 echo "PASS {$checks} cross-content slug/lock checks (isolated SQLite and controlled lock SQL)\n";

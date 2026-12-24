@@ -195,6 +195,17 @@ echo 'ok';`;
     check(source.includes(rule));
     check(source.indexOf(rule) < source.indexOf('PRIORITY 1 - VVIP'));
   }
+  const hiddenRule = 'RewriteRule (?:^|/)\\.(?!well-known(?:/|$)) - [F,L]';
+  for (const file of [
+    '.htaccess',
+    'public/.htaccess',
+    'public/api/install.php',
+    'public/api/system/repair_htaccess.php',
+  ]) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    check(source.includes(hiddenRule));
+    check(source.indexOf(hiddenRule) < source.indexOf('PRIORITY 1 - VVIP'));
+  }
   const repairFunction = repairSource.match(/^function getHtaccessContent[\s\S]*?^\}/m)?.[0];
   assert(repairFunction);
   for (const prefix of ['', 'public/']) {

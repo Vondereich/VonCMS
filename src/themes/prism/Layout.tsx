@@ -713,16 +713,17 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   )}
                 </div>
               </div>
+              {!selectedCategory && <h1 className="sr-only">{settings.siteName}</h1>}
               {selectedCategory && (
                 <div className="mb-12 text-center relative z-10">
                   <div className="inline-block relative">
                     <div className="absolute inset-0 bg-(--color-primary) blur-3xl opacity-20 rounded-full"></div>
-                    <h2 className="relative text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-2 tracking-tight">
+                    <h1 className="relative text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-2 tracking-tight">
                       <span className="text-(--color-primary) text-lg block mb-2 font-mono uppercase tracking-widest">
                         CATEGORY_VIEW
                       </span>
                       {selectedCategory}
-                    </h2>
+                    </h1>
                   </div>
                   <PublicDiscoveryRefreshStatus
                     active={isCategoryRefreshing}

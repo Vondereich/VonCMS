@@ -83,6 +83,9 @@ function getHtaccessContent($prefix)
     RewriteRule ^.+\.php/ - [R=404,L,NC]
     RewriteRule ^(?:public/)?core(/.*)?$ - [F,L,NC]
 
+    # Hidden folders such as .git stay private when a site is deployed with Git.
+    RewriteRule (?:^|/)\.(?!well-known(?:/|$)) - [F,L]
+
     # =====================================================
     # PRIORITY 1 - VVIP LANE FOR SOCIAL CRAWLERS
     # =====================================================

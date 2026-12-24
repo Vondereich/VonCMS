@@ -708,6 +708,66 @@ foreach (['post', 'page'] as $zeroType) {
   $zeroDelete = null;
 }
 
+// Media Library alt text and captions follow the copied image without replacing local edits.
+require_once $root . '/public/api/tools/wp_image_helper.php';
+$pdo->exec(
+  "CREATE TABLE media (id $identityColumn, filename TEXT, filepath VARCHAR(255), alt_text VARCHAR(255), caption TEXT, description TEXT)",
+);
+$mediaItem = simplexml_load_string(
+  '<item xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:wp="http://wordpress.org/export/1.2/">' .
+    '<title>photo</title><excerpt:encoded><![CDATA[ Tasik <a href="https://x.test">Kenyir</a> &amp; bukit ]]></excerpt:encoded>' .
+    '<wp:postmeta><wp:meta_key>_wp_attached_file</wp:meta_key><wp:meta_value>a.jpg</wp:meta_value></wp:postmeta>' .
+    '<wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value><![CDATA[Bot <b>merah</b> &amp; "biru" — 中文]]></wp:meta_value></wp:postmeta></item>',
+);
+$mediaText = voncms_wp_attachment_text($mediaItem, voncms_wp_fields($mediaItem));
+bridgeCheck(
+  $mediaText === ['alt_text' => 'Bot merah & "biru" — 中文', 'caption' => 'Tasik Kenyir & bukit'],
+  'WordPress attachment alt text or caption was not read as plain text',
+);
+$emptyItem = simplexml_load_string('<item><title>photo</title></item>');
+bridgeCheck(
+  voncms_wp_attachment_text($emptyItem, null) === ['alt_text' => '', 'caption' => ''],
+  'An attachment without text must stay empty',
+);
+$mediaInsert = $pdo->prepare(
+  'INSERT INTO media (filename, filepath, alt_text, caption) VALUES (?, ?, ?, ?)',
+);
+$mediaInsert->execute(['new.jpg', 'uploads/2026/12/new.jpg', null, '']);
+$mediaInsert->execute(['edited.jpg', 'uploads/2026/12/edited.jpg', 'Edited here', null]);
+$mediaInsert->execute(['other.jpg', 'uploads/2026/12/other.jpg', null, null]);
+foreach (['', '/blog', '/uploads'] as $mediaBase) {
+  save_imported_media_text($pdo, $mediaBase . '/uploads/2026/12/new.jpg', $mediaText);
+}
+save_imported_media_text($pdo, '/uploads/2026/12/edited.jpg', $mediaText);
+save_imported_media_text($pdo, '/uploads/2026/12/other.jpg', ['alt_text' => '', 'caption' => '']);
+save_imported_media_text($pdo, '/uploads/2026/12/missing.jpg', $mediaText);
+$mediaRows = $pdo
+  ->query('SELECT alt_text, caption FROM media ORDER BY id')
+  ->fetchAll(PDO::FETCH_NUM);
+bridgeCheck(
+  $mediaRows === [
+    [$mediaText['alt_text'], $mediaText['caption']],
+    ['Edited here', $mediaText['caption']],
+    [null, null],
+  ],
+  'Imported media text was lost, replaced a local edit or reached another image',
+);
+$longItem = simplexml_load_string(
+  '<item xmlns:wp="http://wordpress.org/export/1.2/"><wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value>' .
+    str_repeat('é', 300) .
+    '</wp:meta_value></wp:postmeta></item>',
+);
+bridgeCheck(
+  voncms_wp_attachment_text($longItem, voncms_wp_fields($longItem))['alt_text'] ===
+    str_repeat('é', 255),
+  'Imported alt text exceeded the Media Library limit',
+);
+$importSource = (string) file_get_contents($root . '/public/api/tools/wp_import.php');
+bridgeCheck(
+  str_contains($importSource, 'save_imported_media_text('),
+  'The attachment import no longer saves its alt text and caption',
+);
+
 echo 'WordPress Bridge runtime: ' .
   $checks .
   ' assertions passed.' .

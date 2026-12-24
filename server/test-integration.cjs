@@ -894,6 +894,19 @@ if (
   );
 }
 
+const contentSlugModule = loadTsModuleForSmoke('src/utils/slugify.ts');
+const contentSlugMismatches = Object.entries(JSON.parse(read('server/integration/slug-cases.json')))
+  .map(([title, expected]) => [title, expected, contentSlugModule.slugify(title)])
+  .filter(([, expected, actual]) => actual !== expected);
+if (
+  contentSlugMismatches.length === 0 &&
+  (read('src/hooks/useContent.ts').match(/slugify\(newItem\.(?:slug|title)\)/g) || []).length === 2
+) {
+  pass('Content Slug: titles in Turkish, Greek and Cyrillic letters become Latin addresses.');
+} else {
+  fail(`Content Slug: unexpected addresses ${JSON.stringify(contentSlugMismatches)}.`);
+}
+
 const headerIdentityModule = loadTsModuleForSmoke('src/utils/headerIdentity.ts');
 const headerIdentityCases = [
   {
@@ -6805,9 +6818,15 @@ assertIncludes(
 );
 assertIncludes(
   'Post Slug Separator Normalization',
-  useContentContent + '\n' + savePostApiContent + '\n' + read('public/api/content_slug_helper.php'),
   [
-    ".replace(/-+/g, '-')",
+    useContentContent,
+    read('src/utils/slugify.ts'),
+    savePostApiContent,
+    read('public/api/content_slug_helper.php'),
+  ].join('\n'),
+  [
+    'newItem.slug = slugify(newItem.title);',
+    ".replace(/[^a-z0-9]+/g, '-')",
     "$input['slug'] = voncms_normalize_ascii_content_slug($rawSlug === '' ? $rawTitle : $rawSlug);",
     "trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($value)), '-')",
   ],

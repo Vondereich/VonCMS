@@ -891,6 +891,7 @@ async function checkEditorRevisions() {
       API: { savePost: '/save-post', savePage: '/save-page' },
       getAuthHeader: () => '',
       extractVideoThumbnail: () => '',
+      slugify: load('src/utils/slugify.ts').slugify,
       vonFetch: async (url, options) => {
         request = { url, body: JSON.parse(options.body) };
         return {
