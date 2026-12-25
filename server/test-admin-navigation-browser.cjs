@@ -1889,7 +1889,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     const wait = async (expression) => {
       const endTime = Date.now() + 20000;
       while (Date.now() < endTime) {
-        if (await evaluate(expression)) return;
+        // A page that has just started loading has no body yet.
+        if ((await evaluate('!!document.body')) && (await evaluate(expression))) return;
         await pause(100);
       }
       throw new Error(`Browser wait failed: ${expression}`);
