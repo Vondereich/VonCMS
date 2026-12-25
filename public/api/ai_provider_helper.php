@@ -886,8 +886,32 @@ function voncms_ai_generate_with_fallback(
     ]);
     $response = curl_exec($ch);
     $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlFailed = $response === false || curl_errno($ch) !== 0;
+    $curlError = curl_errno($ch);
+    $curlFailed = $response === false || $curlError !== 0;
     curl_close($ch);
+
+    $data = $curlFailed ? [] : json_decode((string) $response, true);
+    $providerError = is_array($data) && is_array($data['error'] ?? null) ? $data['error'] : [];
+    $providerStatus = is_string($providerError['status'] ?? null)
+      ? strtoupper($providerError['status'])
+      : '';
+    $canFallback =
+      $index === 0 && count($models) > 1 && $httpCode === 404 && $providerStatus === 'NOT_FOUND';
+    if ($canFallback) {
+      continue;
+    }
+    if ($curlFailed || $httpCode !== 200 || !is_array($data)) {
+      // The cause only: never the key, the prompt or the provider's own text.
+      error_log(
+        sprintf(
+          'VonCMS AI provider failure: %s HTTP %d cURL %d %s',
+          $candidateModel,
+          $httpCode,
+          $curlError,
+          preg_replace('/[^A-Z_]/', '', $providerStatus),
+        ),
+      );
+    }
 
     if ($curlFailed) {
       return [
@@ -896,12 +920,12 @@ function voncms_ai_generate_with_fallback(
         'data' => [],
         'model' => $candidateModel,
         'fallback_used' => $index > 0,
-        'error_code' => 'AI_NETWORK_ERROR',
+        // 28 is CURLE_OPERATION_TIMEDOUT.
+        'error_code' => $curlError === 28 ? 'AI_TIMEOUT' : 'AI_NETWORK_ERROR',
       ];
     }
 
-    $data = json_decode((string) $response, true);
-    if (!is_array($data)) {
+    if ($httpCode === 200 && !is_array($data)) {
       return [
         'ok' => false,
         'http_code' => 502,
@@ -923,10 +947,6 @@ function voncms_ai_generate_with_fallback(
       ];
     }
 
-    $providerError = is_array($data['error'] ?? null) ? $data['error'] : [];
-    $providerStatus = is_string($providerError['status'] ?? null)
-      ? strtoupper($providerError['status'])
-      : '';
     $invalidApiKey = false;
     foreach (
       is_array($providerError['details'] ?? null) ? $providerError['details'] : []
@@ -936,11 +956,6 @@ function voncms_ai_generate_with_fallback(
         $invalidApiKey = true;
         break;
       }
-    }
-    $canFallback =
-      $index === 0 && count($models) > 1 && $httpCode === 404 && $providerStatus === 'NOT_FOUND';
-    if ($canFallback) {
-      continue;
     }
 
     return [
@@ -954,6 +969,8 @@ function voncms_ai_generate_with_fallback(
           => 'AI_AUTH_FAILED',
         $httpCode === 429 => 'AI_QUOTA_EXCEEDED',
         $httpCode === 404 => 'AI_MODEL_UNAVAILABLE',
+        $httpCode === 503 => 'AI_PROVIDER_BUSY',
+        $httpCode === 504 => 'AI_TIMEOUT',
         default => 'AI_PROVIDER_ERROR',
       },
     ];
@@ -972,7 +989,8 @@ function voncms_ai_generate_with_fallback(
 /**
  * Allowance for an answer that repeats the whole article, such as a grammar check.
  * A token is at least two bytes of text; the first 32,768 leave room for model reasoning,
- * which Gemini counts as output.
+ * which Gemini counts as output. The time is the same for every article, because the model
+ * reasons for about as long on a short one.
  *
  * @return array{tokens: int, seconds: int}
  */
@@ -980,8 +998,24 @@ function voncms_ai_rewrite_limits(int $bytes): array
 {
   return [
     'tokens' => min(65536, 32768 + intdiv($bytes, 2)),
-    'seconds' => min(120, 60 + intdiv($bytes, 1000)),
+    'seconds' => 120,
   ];
+}
+
+function voncms_ai_failure_message(string $code): string
+{
+  return match ($code) {
+    'AI_AUTH_FAILED' => 'The Gemini API key was rejected.',
+    'AI_QUOTA_EXCEEDED' => 'The Gemini provider quota has been reached.',
+    'AI_MODEL_UNAVAILABLE' => 'The selected Gemini model is unavailable.',
+    'AI_NETWORK_ERROR' => 'The AI service could not be reached.',
+    'AI_INVALID_RESPONSE' => 'The AI service returned an invalid response.',
+    'AI_TIMEOUT'
+      => 'Gemini took too long to answer. Please try again, or choose a faster model in Settings.',
+    'AI_PROVIDER_BUSY'
+      => 'Gemini is busy right now. Please try again in a few minutes, or choose another model in Settings.',
+    default => 'The AI provider could not complete the request.',
+  };
 }
 
 /**
@@ -1054,15 +1088,8 @@ function voncms_ai_generate_text(
     $timeoutSeconds,
   );
   if (!$aiResponse['ok']) {
-    $messages = [
-      'AI_AUTH_FAILED' => 'The Gemini API key was rejected.',
-      'AI_QUOTA_EXCEEDED' => 'The Gemini provider quota has been reached.',
-      'AI_MODEL_UNAVAILABLE' => 'The selected Gemini model is unavailable.',
-      'AI_NETWORK_ERROR' => 'The AI service could not be reached.',
-      'AI_INVALID_RESPONSE' => 'The AI service returned an invalid response.',
-    ];
     voncms_ai_send_error(
-      $messages[$aiResponse['error_code']] ?? 'The AI provider could not complete the request.',
+      voncms_ai_failure_message($aiResponse['error_code']),
       $aiResponse['http_code'],
       $aiResponse['error_code'],
     );

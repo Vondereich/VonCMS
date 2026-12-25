@@ -319,16 +319,26 @@ $same(
   'Guest settings allowlist',
 );
 
-// AI Check returns the whole article, so its allowance follows the article size.
+// AI Check returns the whole article, so its token allowance follows the article size. The model
+// reasons for about as long on a short article, so the waiting time does not.
 require_once $public . '/api/ai_provider_helper.php';
 foreach (
-  [[0, 32768, 60], [20000, 42768, 80], [60000, 62768, 120], [500000, 65536, 120]]
+  [[0, 32768, 120], [20000, 42768, 120], [60000, 62768, 120], [500000, 65536, 120]]
   as [$bytes, $tokens, $seconds]
 ) {
   $same(
     ['tokens' => $tokens, 'seconds' => $seconds],
     $call('voncms_ai_rewrite_limits', $bytes),
     "AI Check allowance for $bytes bytes",
+  );
+}
+// A slow or busy provider is not an unreachable one, and the writer can simply try again.
+foreach (['AI_TIMEOUT' => 'took too long', 'AI_PROVIDER_BUSY' => 'busy'] as $code => $words) {
+  $message = $call('voncms_ai_failure_message', $code);
+  $same(
+    [true, true],
+    [str_contains($message, $words), str_contains($message, 'try again')],
+    "AI failure message for $code",
   );
 }
 

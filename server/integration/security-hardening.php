@@ -639,6 +639,7 @@ try {
     function curl_getinfo($ch, $option) { return $GLOBALS["gemini_responses"][$ch]["status"]; }
     function curl_errno($ch) { return $GLOBALS["gemini_responses"][$ch]["error"] ?? 0; }
     function curl_close($ch) {}
+    function error_log($message) { $GLOBALS["gemini_logs"][] = $message; return true; }
   ' .
       declaration(
         $root . '/public/api/ai_provider_helper.php',
@@ -664,18 +665,47 @@ try {
       [401, [], 'AI_AUTH_FAILED'],
       [403, [], 'AI_AUTH_FAILED'],
       [429, [], 'AI_QUOTA_EXCEEDED'],
+      [500, ['status' => 'INTERNAL'], 'AI_PROVIDER_ERROR'],
+      [503, ['status' => 'UNAVAILABLE'], 'AI_PROVIDER_BUSY'],
+      [503, null, 'AI_PROVIDER_BUSY'],
+      [503, '<html>Service Unavailable</html>', 'AI_PROVIDER_BUSY'],
+      [504, ['status' => 'DEADLINE_EXCEEDED'], 'AI_TIMEOUT'],
+      [200, '<html>Not JSON</html>', 'AI_INVALID_RESPONSE'],
+      // cURL 28 is our own time limit, 7 is a refused connection.
+      [0, null, 'AI_TIMEOUT', 28],
+      [0, null, 'AI_NETWORK_ERROR', 7],
     ]
-    as [$status, $error, $expected]
+    as $case
   ) {
+    [$status, $error, $expected] = $case;
+    $curlError = $case[3] ?? 0;
+    $GLOBALS['gemini_logs'] = [];
     $GLOBALS['gemini_calls'] = [];
     $GLOBALS['gemini_responses'] = [
-      ['status' => $status, 'body' => json_encode(['error' => $error])],
+      [
+        'status' => $status,
+        'body' => match (true) {
+          $curlError !== 0 => false,
+          is_string($error) => $error,
+          default => json_encode(['error' => $error]),
+        },
+        'error' => $curlError,
+      ],
       $success,
     ];
     $result = $generateProbe('qa-fake-personal-key', 'gemini-3.8-flash', ['contents' => []], 12);
     check(
       !$result['ok'] && $result['error_code'] === $expected,
-      'Gemini error classification: ' . $expected,
+      'Gemini error classification: ' . $status . ' ' . $expected,
+    );
+    $log = implode("\n", $GLOBALS['gemini_logs']);
+    check(
+      count($GLOBALS['gemini_logs']) === 1 &&
+        str_contains($log, 'HTTP ' . $status) &&
+        str_contains($log, 'cURL ' . $curlError) &&
+        str_contains($log, 'gemini-3.8-flash') &&
+        !str_contains($log, 'qa-fake-personal-key'),
+      'Gemini failures must log their cause without the key: ' . $log,
     );
     check(
       count($GLOBALS['gemini_calls']) === 1 && !$result['fallback_used'],
