@@ -27,9 +27,28 @@ function debug_log($msg)
  */
 function sanitize_title($str)
 {
+  // WordPress exports non-Latin addresses percent-encoded. Read them like the editor does.
+  $decoded = rawurldecode((string) $str);
+  if (preg_match('/[^\x00-\x7F]/', $decoded) === 1 && mb_check_encoding($decoded, 'UTF-8')) {
+    return voncms_normalize_ascii_content_slug($decoded);
+  }
+
   $str = strtolower(trim($str));
   $str = preg_replace('/[^a-z0-9-]/', '-', $str) ?? '';
   return preg_replace('/-+/', '-', $str) ?? '';
+}
+
+/** A WordPress draft can carry the date 0000-00-00, which no database column accepts. */
+function voncms_wp_import_date(string $value): string
+{
+  $timestamp = str_starts_with(trim($value), '0000') ? false : strtotime($value);
+  return $timestamp === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $timestamp);
+}
+
+/** The first image of an article, used when the export names no featured image. */
+function voncms_wp_first_content_image(string $html): string
+{
+  return preg_match('/<img\b[^>]*?\ssrc=(["\'])(.+?)\1/is', $html, $match) === 1 ? $match[2] : '';
 }
 
 /**

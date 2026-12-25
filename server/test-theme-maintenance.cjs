@@ -4025,6 +4025,9 @@ async function checkAvatarState() {
     {
       './usePublicProfile': { updatePublicProfileCache: (...args) => cached.push(args) },
       '../utils/api': { vonFetch: async () => ({ ok: false }) },
+      '../utils/inactivityTimer': {
+        createInactivityTimer: () => ({ touch: noop, stop: noop }),
+      },
     },
     {
       setTimeout: () => 1,

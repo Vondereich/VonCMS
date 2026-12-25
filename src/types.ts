@@ -15,6 +15,8 @@ export type PostWorkflowAction =
   | 'archive';
 
 export interface PostSaveOptions {
+  /** Title when the editor opened, so a renamed page can rename its own menu link. */
+  previousTitle?: string;
   workflowAction?: PostWorkflowAction;
   expectedStatus?: PostStatus;
 }
@@ -51,6 +53,7 @@ export interface Comment {
   content: string;
   createdAt: string;
   likes: number; // Added likes count
+  liked?: boolean; // The signed-in reader's own like, from the server
   replies?: Comment[]; // Added nested replies
   status?: 'approved' | 'pending' | 'spam';
   emailHash?: string;

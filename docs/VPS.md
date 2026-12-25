@@ -697,10 +697,9 @@ server/CDN layer. It is not required for a normal VonCMS install.
 ## Server Tuning
 
 VonCMS already has a lightweight guest JSON cache for public post lists and
-public settings. Public HTML also reuses that settings projection and caches
-bounded article data while checking publication state and identity live before
-rendering. If you want more performance on a VPS, dedicated server, CDN,
-or LiteSpeed host, tune static delivery first instead of adding full-page cache
+public settings. Public HTML also reuses that settings projection, and reads
+the article itself from the database on every view. If you want more performance
+on a VPS, dedicated server, CDN, or LiteSpeed host, tune static delivery first instead of adding full-page cache
 logic to the CMS core.
 
 ### Safe Cache Targets
@@ -799,7 +798,7 @@ On VPS or dedicated servers, adjust these in `/etc/mysql/my.cnf` or via aaPanel:
 
 - `innodb_buffer_pool_size` - set to 50-70% of available RAM. This keeps indexes in memory and eliminates disk reads for most queries.
 - `innodb_log_file_size` - 256M or higher for write-heavy workloads (frequent publishing, imports).
-- `ft_min_word_len` - default is 4. Lower to 3 if you need shorter keyword matching in FULLTEXT search (requires rebuild: `REPAIR TABLE posts QUICK`).
+- `innodb_ft_min_token_size` - default is 3. Lower to 2 if you need two-letter keywords in FULLTEXT search. Restart the database server, then rebuild the indexes with `ALTER TABLE posts ENGINE=InnoDB` and `ALTER TABLE pages ENGINE=InnoDB`. (`ft_min_word_len` and `REPAIR TABLE` apply only to MyISAM tables, which VonCMS does not use.)
 - `max_connections` - default 151. Increase if you expect high concurrent traffic, but monitor RAM usage per connection.
 
 ### Why Indexes Matter Most

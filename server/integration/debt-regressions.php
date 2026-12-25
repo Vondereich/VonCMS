@@ -1,0 +1,237 @@
+<?php
+/** Older defects found by the 1.28.12 full-file audit. No database server or site files are used. */
+define('VONCMS_CORE_LOADED', true);
+define('VONCMS_WP_IMPORT_CONTEXT', true);
+[, $public] = $argv;
+$_SERVER['SCRIPT_FILENAME'] = $public . '/index.php';
+$_SERVER['PHP_SELF'] = '/qa.php';
+require $public . '/core/DataBoundary.php';
+require $public . '/core/ResponseHelper.php';
+require $public . '/api/content_slug_helper.php';
+require $public . '/api/contact_honeypot_helper.php';
+require $public . '/api/tools/wp_content_helper.php';
+require $public . '/media_variants.php';
+require $public . '/seo_response_helper.php';
+
+$checks = 0;
+$failures = [];
+$same = static function (mixed $expected, mixed $actual, string $label) use (
+  &$checks,
+  &$failures,
+): void {
+  $checks++;
+  if ($expected !== $actual) {
+    $failures[] =
+      $label .
+      ': ' .
+      json_encode([$expected, $actual], JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+  }
+};
+$call = static fn(string $function, mixed ...$arguments): mixed => function_exists($function)
+  ? $function(...$arguments)
+  : "missing $function()";
+
+// Database restore: a value that ends with an escaped quote must not swallow the next statement.
+$importSource = (string) file_get_contents($public . '/api/import_db.php');
+foreach (['isSqlQuoteEscaped', 'iterateSqlStatementsFromFile'] as $name) {
+  if (!preg_match('/^function ' . $name . '\(.*?^}/ms', $importSource, $match)) {
+    fwrite(STDERR, "Could not read $name()");
+    exit(1);
+  }
+  eval($match[0]);
+}
+$dump = tempnam(sys_get_temp_dir(), 'voncms-debt-');
+foreach (
+  [
+    "'Dia kata \\'tak tahu\\''",
+    "'\\''",
+    "'\\'\\''",
+    "'it''s'",
+    "''''",
+    "''",
+    "'path\\\\'",
+    "'C:\\\\''s'",
+    "\"say \\\"hi\\\"\"",
+    "\"a\"\"b\"",
+    "'semi; colon\\''",
+    "'baris\\'\nkedua\\''",
+  ]
+  as $value
+) {
+  $statements = ["INSERT INTO `t` VALUES ($value, 'x')", "INSERT INTO `t` VALUES ('next')"];
+  file_put_contents($dump, implode(";\n", $statements) . ";\n");
+  $same(
+    $statements,
+    array_map(
+      static fn(string $sql): string => rtrim(trim($sql), ';'),
+      iterator_to_array(iterateSqlStatementsFromFile($dump), false),
+    ),
+    'Restore splits ' . $value,
+  );
+}
+unlink($dump);
+
+// WordPress addresses: percent-encoded and non-Latin names follow the editor's slug rules.
+foreach (
+  [
+    ['t%c3%bcrk%c3%a7e-ba%c5%9fl%c4%b1k', 'turkce-baslik'],
+    ['Türkçe Başlık', 'turkce-baslik'],
+    ['%ce%b5%ce%bb%ce%bb%ce%b7%ce%bd%ce%b9%ce%ba%ce%ac', 'ellinika'],
+    ['Hello World_2', 'hello-world-2'],
+    ['hello-world', 'hello-world'],
+    ['100% sah', '100-sah'],
+    ['bad-%ff-bytes', 'bad-ff-bytes'],
+  ]
+  as [$input, $expected]
+) {
+  $same($expected, trim(sanitize_title($input), '-'), 'WordPress slug ' . $input);
+}
+$same('2024-05-01 10:00:00', $call('voncms_wp_import_date', '2024-05-01 10:00:00'), 'WP date');
+foreach (['0000-00-00 00:00:00', '', 'not a date'] as $input) {
+  $date = $call('voncms_wp_import_date', $input);
+  $same(true, is_string($date) && str_starts_with($date, date('Y-m-d')), 'WP undated ' . $input);
+}
+$same(
+  '/uploads/a.jpg',
+  $call(
+    'voncms_wp_first_content_image',
+    '<p><img class="x" data-src="lazy.jpg" src="/uploads/a.jpg"><img src="/uploads/b.jpg"></p><iframe src="https://v.test/1"></iframe>',
+  ),
+  'First WordPress image',
+);
+
+// Untracked-file cleanup: every linked upload counts, whatever its type or URL encoding.
+$same(
+  ['2026/a b.jpg', '2026/a%20b.jpg', '2026/clip.webm', '2026/doc.pdf', '2026/p.avif', '2026/x.JPG'],
+  (static function (mixed $paths): mixed {
+    if (is_array($paths)) {
+      sort($paths);
+    }
+    return $paths;
+  })(
+    $call(
+      'voncms_collect_upload_references',
+      '<a href="/uploads/2026/doc.pdf">d</a> <video src="https://s.test/uploads/2026/clip.webm?v=1.2"></video><img src="/uploads/2026/a%20b.jpg"><img srcset="/uploads/2026/p.avif 480w, /uploads/2026/x.JPG 768w"> /uploads/../secret.txt',
+    ),
+  ),
+  'Upload references',
+);
+
+$adjacent = $call(
+  'voncms_collect_upload_references',
+  'background:url(/uploads/a.png),url(/uploads/b.png) /uploads/2026/uploads/c.png',
+);
+$same(
+  [],
+  array_diff(['a.png', 'b.png', '2026/uploads/c.png'], is_array($adjacent) ? $adjacent : []),
+  'Adjacent upload references',
+);
+
+// RSS: control characters are not legal XML, and category names may hold any printable text.
+$same("Tom & 'J'", $call('voncms_xml_clean_text', "Tom\x07 & 'J'\x0B"), 'XML control characters');
+$same("a\tb\nc", $call('voncms_xml_clean_text', "a\tb\nc"), 'XML whitespace stays');
+$same(
+  'ok?',
+  str_replace("\u{FFFD}", '?', (string) $call('voncms_xml_clean_text', "ok\xFF")),
+  'XML bytes',
+);
+foreach (
+  [
+    ['Food & Drink', 'Food & Drink'],
+    ["Kid's / Family", "Kid's / Family"],
+    [' Sukan ', 'Sukan'],
+    ['', null],
+    [['x'], null],
+    ["a\x00b", null],
+    [str_repeat('x', 101), null],
+  ]
+  as [$input, $expected]
+) {
+  $same($expected, $call('voncms_rss_category', $input), 'RSS category ' . json_encode($input));
+}
+
+// Contact form text is stored encoded, so every reader decodes it exactly once.
+$typed = "Tom's & Co <3 \"hi\"";
+$same(
+  $typed,
+  $call('voncms_contact_stored_text', htmlspecialchars($typed, ENT_QUOTES, 'UTF-8')),
+  'Contact text round trip',
+);
+foreach (
+  ['get_forms.php' => 4, 'get_form.php' => 4, '../submit_contact.php' => 3]
+  as $file => $count
+) {
+  $source = (string) file_get_contents($public . '/api/contact/' . $file);
+  $same(
+    true,
+    substr_count($source, 'voncms_contact_stored_text(') >= $count,
+    basename($file) . ' decodes stored contact text',
+  );
+}
+$pick = static fn(array $rows): mixed => $call('voncms_contact_site_email', $rows);
+$same(
+  'news@s.test',
+  $pick(['smtpUser' => 'apikey', 'smtpFromEmail' => 'news@s.test']),
+  'From first',
+);
+$same('me@s.test', $pick(['smtpUser' => 'me@s.test', 'smtpFromEmail' => '']), 'SMTP login email');
+$same('', $pick(['smtpUser' => 'apikey']), 'API-key login is not an address');
+
+// Renaming or merging a category is not an edit of every article inside it.
+$categories = (string) file_get_contents($public . '/api/manage_categories.php');
+$same(
+  2,
+  preg_match_all('/SET category = :\w+,\s+updated_at = updated_at/', $categories),
+  'Category changes keep article dates',
+);
+$redirects = (string) file_get_contents($public . '/api/save_redirect.php');
+$same(
+  true,
+  str_contains($redirects, 'mb_strlen($targetUrl) > 500'),
+  'Redirect limit matches storage',
+);
+
+// Scheduled articles reach IndexNow when they go live, not only when an editor presses Publish.
+final class IndexNow
+{
+  public static array $pinged = [];
+  public function __construct(private PDO $pdo) {}
+  public function isEnabled(): bool
+  {
+    return true;
+  }
+  public function buildPostUrlForPost(int $id): string
+  {
+    return 'https://s.test/' . $id;
+  }
+  public function pingBatch(array $urls): array
+  {
+    self::$pinged = [...self::$pinged, ...$urls];
+    return ['success' => true, 'message' => ''];
+  }
+}
+require $public . '/scheduler_helper.php';
+if (extension_loaded('pdo_sqlite')) {
+  $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+  $pdo->exec(
+    "CREATE TABLE posts (id INTEGER PRIMARY KEY, status TEXT, scheduled_at TEXT, updated_at TEXT, published_at TEXT);
+     INSERT INTO posts VALUES (1,'scheduled','2020-01-01 00:00:00',NULL,NULL),(2,'scheduled','2999-01-01 00:00:00',NULL,NULL),(3,'draft',NULL,NULL,NULL)",
+  );
+  $same(1, voncms_publish_scheduled_posts($pdo), 'One due article');
+  $same([], IndexNow::$pinged, 'The visitor is not kept waiting for IndexNow');
+  $same(0, voncms_publish_scheduled_posts($pdo), 'Nothing left to publish');
+  register_shutdown_function(static function () use (&$checks, &$failures): void {
+    $checks++;
+    if (IndexNow::$pinged !== ['https://s.test/1']) {
+      $failures[] = 'IndexNow after scheduled publishing: ' . json_encode(IndexNow::$pinged);
+    }
+  });
+}
+
+register_shutdown_function(static function () use (&$checks, &$failures): void {
+  if ($failures !== []) {
+    fwrite(STDERR, implode("\n", $failures) . "\n");
+    exit(1);
+  }
+  echo "PASS Older defects: $checks restore, WordPress, media, RSS, contact, category, redirect and scheduler checks.\n";
+});

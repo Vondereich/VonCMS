@@ -122,6 +122,29 @@ function voncms_resolve_upload_relative_path(?string $imagePath): ?string
   return voncms_is_safe_upload_relative_path($relativePath) ? $relativePath : null;
 }
 
+/**
+ * Uploads that stored text links to, in any file type, as written and as URL-decoded names.
+ * @return list<string>
+ */
+function voncms_collect_upload_references(string $text): array
+{
+  $text = html_entity_decode(str_replace('\/', '/', $text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+  $name = "[^\\s\"'<>\\\\]";
+  $extension = '\.[a-z0-9]{2,5}';
+  // The second pass separates links written side by side, such as url(...),url(...) in CSS.
+  preg_match_all("/uploads\/$name+$extension/i", $text, $matches);
+  preg_match_all("/uploads\/(?:(?!uploads\/)$name)+$extension/i", $text, $adjacentMatches);
+  $paths = [];
+  foreach (array_merge($matches[0], $adjacentMatches[0]) as $match) {
+    $relativePath = voncms_resolve_upload_relative_path('/' . $match);
+    if ($relativePath !== null) {
+      $paths[$relativePath] = true;
+      $paths[rawurldecode($relativePath)] = true;
+    }
+  }
+  return array_map('strval', array_keys($paths));
+}
+
 function voncms_is_safe_upload_relative_path(string $relativePath): bool
 {
   $decodedPath = str_replace('\\', '/', rawurldecode(trim($relativePath)));

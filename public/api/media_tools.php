@@ -307,17 +307,7 @@ function getReferencedUploadRelativePaths(): array
     if ($relativePath !== null) {
       $paths[] = $relativePath;
     }
-    preg_match_all(
-      "/uploads\/[^\\s\"'<>\\\\]+\.(jpg|jpeg|png|gif|webp|svg|ico)/i",
-      html_entity_decode($settingText, ENT_QUOTES | ENT_HTML5),
-      $matches,
-    );
-    foreach ($matches[0] as $match) {
-      $relativePath = voncms_resolve_upload_relative_path($match);
-      if ($relativePath !== null) {
-        $paths[] = $relativePath;
-      }
-    }
+    array_push($paths, ...voncms_collect_upload_references($settingText));
   }
 
   $usersStmt = $pdo->query('SELECT avatar FROM users WHERE avatar IS NOT NULL AND avatar <> ""');
@@ -350,17 +340,7 @@ function getReferencedUploadRelativePaths(): array
           $paths[] = $relativePath;
         }
       }
-      preg_match_all(
-        "/uploads\/[^\\s\"'<>]+\.(jpg|jpeg|png|gif|webp|svg|ico)/i",
-        html_entity_decode((string) ($post['content'] ?? ''), ENT_QUOTES | ENT_HTML5),
-        $matches,
-      );
-      foreach ($matches[0] as $match) {
-        $relativePath = voncms_resolve_upload_relative_path($match);
-        if ($relativePath !== null) {
-          $paths[] = $relativePath;
-        }
-      }
+      array_push($paths, ...voncms_collect_upload_references((string) ($post['content'] ?? '')));
     }
     $offset += $chunkSize;
   } while (count($rows) === $chunkSize);
@@ -376,17 +356,7 @@ function getReferencedUploadRelativePaths(): array
     }
     $rows = DataBoundary::rows($pagesStmt->fetchAll(PDO::FETCH_ASSOC));
     foreach ($rows as $page) {
-      preg_match_all(
-        "/uploads\/[^\\s\"'<>]+\.(jpg|jpeg|png|gif|webp|svg|ico)/i",
-        html_entity_decode((string) ($page['content'] ?? ''), ENT_QUOTES | ENT_HTML5),
-        $matches,
-      );
-      foreach ($matches[0] as $match) {
-        $relativePath = voncms_resolve_upload_relative_path($match);
-        if ($relativePath !== null) {
-          $paths[] = $relativePath;
-        }
-      }
+      array_push($paths, ...voncms_collect_upload_references((string) ($page['content'] ?? '')));
     }
     $offset += $chunkSize;
   } while (count($rows) === $chunkSize);

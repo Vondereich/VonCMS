@@ -132,10 +132,10 @@ setCsrfToken('isolated-comment-fixture');
 window.__requests=[];window.__history=[];window.__clearToast=()=>toast.remove();
 window.fetch=async(input,options={})=>{
  window.__requests.push({url:String(input),body:JSON.parse(options.body)});
- return new Promise(resolve=>{window.__finish=(success)=>resolve(new Response(JSON.stringify(success?{success:true,id:'99'}:{success:false,error:'Controlled server rejection'}),{status:success?200:400,headers:{'Content-Type':'application/json'}}));});
+ return new Promise(resolve=>{window.__finish=(success)=>resolve(new Response(JSON.stringify(success?{success:true,id:'99',...window.__reply}:{success:false,error:'Controlled server rejection'}),{status:success?200:400,headers:{'Content-Type':'application/json'}}));});
 };
 const user={id:'7',username:'QA Reader',email:'qa@example.invalid',avatar:'/qa-avatar.svg'};
-const seed=Array.from({length:3},(_,i)=>({id:String(i+1),postId:'42',username:'QA Reader',content:'Existing fixture comment '+i,createdAt:'2026-11-30T00:00:00Z',likes:0,replies:[],userAvatar:user.avatar}));
+const seed=Array.from({length:3},(_,i)=>({id:String(i+1),postId:'42',username:'QA Reader',content:'Existing fixture comment '+i,createdAt:'2026-11-30T00:00:00Z',likes:i?0:4,liked:i===0,replies:[],userAvatar:user.avatar}));
 const settings={discussionEnabled:true,timeZone:'UTC',theme:{borderRadius:'12px',primaryColor:'#155dfc'}};
 function Fixture(){
  const {comments,handleAddComment,handleReplyComment,handleLikeComment}=useComments(seed);
@@ -263,10 +263,56 @@ async function verify({ send, evaluate, evaluateFunction, wait, port, errors }) 
         await click(button);
         await wait('window.__requests.length===' + (before.requests + 2));
         await evaluate('window.__finish(true)');
-        if (kind === 'comment') await wait('document.querySelector("textarea").value===""');
-        else await wait('!document.querySelector("input[aria-label=Reply]")');
+        if (kind === 'comment') {
+          await wait('document.querySelector("textarea").value===""');
+          await frame();
+          assert.equal(
+            await evaluate(
+              'document.querySelector("#qa-comments").innerText.includes("1234567890")'
+            ),
+            true,
+            'The author sees a new comment even when it starts another page'
+          );
+        } else await wait('!document.querySelector("input[aria-label=Reply]")');
         cases += 2;
       }
+      // The heart belongs to the signed-in account and follows the server's answer.
+      const likes = () =>
+        evaluate(
+          `[...document.querySelectorAll('#qa-comments button')].filter(b=>/Like/.test(b.textContent)&&b.querySelector('svg')).map(b=>b.textContent.trim()+(b.querySelector('svg').classList.contains('fill-current')?'*':''))`
+        );
+      const like = async (reply) => {
+        const sent = (await geometry()).requests;
+        await evaluate('window.__reply=' + JSON.stringify(reply));
+        await evaluate(
+          `[...document.querySelectorAll('#qa-comments button')].find(b=>/Like/.test(b.textContent)&&b.querySelector('svg')).click()`
+        );
+        await wait('window.__requests.length===' + (sent + 1));
+        const delta = await evaluate('window.__requests.at(-1).body.delta');
+        await evaluate('window.__finish(true)');
+        await frame();
+        return delta;
+      };
+      await evaluate(
+        "localStorage.setItem('voncms_liked_comments',JSON.stringify(['1','2','3','99']));[...document.querySelectorAll('#qa-comments button')].find(b=>b.textContent.trim()==='1').click()"
+      );
+      await frame();
+      assert.deepEqual(await likes(), ['4 Likes*', 'Like', 'Like']);
+      assert.equal(await like({ likes: 3, liked: false }), -1);
+      assert.deepEqual(await likes(), ['3 Likes', 'Like', 'Like']);
+      assert.equal(await like({ likes: 9, liked: true }), 1);
+      assert.deepEqual(await likes(), ['9 Likes*', 'Like', 'Like'], 'The server count wins');
+      await evaluate('window.__clearToast()');
+      await fill('textarea', 'A comment held for review');
+      await evaluate(
+        "window.__reply={id:'100',status:'pending',message:'Comment submitted for review'}"
+      );
+      const held = (await geometry()).requests;
+      await click('button[type=submit]');
+      await wait('window.__requests.length===' + (held + 1));
+      await evaluate('window.__finish(true)');
+      await wait('document.body.textContent.includes("Comment submitted for review")');
+      cases += 4;
     }
   assert.deepEqual(errors, []);
   console.log(

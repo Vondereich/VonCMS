@@ -527,7 +527,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
 
           void resolveAndNavigatePage();
         }}
-        onViewProfile={(u) => navigate(`/profile/${u}`)}
+        onViewProfile={(u) => navigate(`/profile/${encodeURIComponent(u)}`)}
         onCategoryClick={handleCategoryNavigation}
         onBackToHome={handleBackToHome}
         onNavigateAdmin={() => openAdmin('/admin/dashboard')}

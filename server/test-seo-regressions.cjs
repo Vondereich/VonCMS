@@ -29,9 +29,11 @@ const expectedEncodingOperations = {
   'public/api/get_posts.php': { html_entity_decode: 1 },
   'public/api/install.php': { 'template:htmlspecialchars': 1 },
   'public/api/mail_helper.php': { htmlspecialchars: 4 },
-  'public/api/media_tools.php': { html_entity_decode: 3 },
+  // Contact titles and messages are stored encoded; both readers decode them once.
+  'public/api/contact_honeypot_helper.php': { html_entity_decode: 1 },
   'public/api/reset_password.php': { htmlspecialchars: 2 },
-  'public/api/save_comments.php': { htmlspecialchars: 6 },
+  // The spam check reads the typed text; the stored comment stays encoded.
+  'public/api/save_comments.php': { html_entity_decode: 1, htmlspecialchars: 6 },
   'public/api/submit_contact.php': { html_entity_decode: 1, htmlspecialchars: 2 },
   'public/api/tools/wp_content_helper.php': { html_entity_decode: 4, htmlspecialchars: 7 },
   'public/api/tools/wp_image_helper.php': { html_entity_decode: 4 },
@@ -42,7 +44,7 @@ const expectedEncodingOperations = {
   'public/document_shell_helper.php': { html_entity_decode: 2, htmlspecialchars: 12 },
   'public/index.php': { htmlspecialchars: 41 },
   // Turns a saved src attribute into the file path and the lookup key; never printed as HTML.
-  'public/media_variants.php': { html_entity_decode: 1 },
+  'public/media_variants.php': { html_entity_decode: 2 },
   'public/news_sitemap_helper.php': { htmlspecialchars: 1 },
   'public/rss.php': { html_entity_decode: 1, htmlspecialchars: 15 },
   'public/search_query_helper.php': { html_entity_decode: 1 },

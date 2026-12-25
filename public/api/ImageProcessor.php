@@ -206,6 +206,13 @@ class ImageProcessor
       $quality = (int) $this->settings['quality'];
       $webpSuccess = imagewebp($sourceImage, $webpPath, $quality);
 
+      clearstatcache(true, $webpPath);
+      if ($webpSuccess && (int) @filesize($webpPath) === 0) {
+        // Never replace the original with an empty conversion.
+        @unlink($webpPath);
+        $webpSuccess = false;
+      }
+
       if ($webpSuccess) {
         $result['convertedToWebP'] = true;
         $result['webpPath'] = $webpPath;
@@ -291,6 +298,10 @@ class ImageProcessor
 
     if ($image === false) {
       return null;
+    }
+    // GD writes an empty WebP file from an indexed-colour image, such as a TinyPNG export.
+    if (!imageistruecolor($image)) {
+      imagepalettetotruecolor($image);
     }
     if ($mimeType === 'image/jpeg' && function_exists('exif_read_data')) {
       $exif = @exif_read_data($filePath, 'IFD0');

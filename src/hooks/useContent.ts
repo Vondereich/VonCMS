@@ -96,6 +96,7 @@ export function useContent() {
   const [pages, setPages] = useState<Page[]>(INITIAL_PAGES);
   const [editingItem, setEditingItem] = useState<Post | Page | null>(null);
   const [isEditingPage, setIsEditingPage] = useState(false);
+  const savedPageTitles = useRef(new Map<string, string>());
   const [contentRefreshKeys, setContentRefreshKeys] = useState({ post: 0, page: 0 });
   const postLoadCoverageRef = useRef(0);
   const pageLoadCoverageRef = useRef(0);
@@ -270,6 +271,8 @@ export function useContent() {
       saveOptions?: PostSaveOptions
     ) => {
       const effectiveIsPage = typeof isPageOverride === 'boolean' ? isPageOverride : isEditingPage;
+      // Writers and Moderators save content only; the menu and category list are Admin settings.
+      const canSaveSettings = settings._settingsScope === 'admin';
       const now = new Date().toISOString();
       const wasNewItem = !item.id;
       const baseUpdatedAt = item.updated_at || item.updatedAt || '';
@@ -389,6 +392,9 @@ export function useContent() {
             const navUrl = `page:${realId}`;
             const existingNav = currentNavigation.find((navItem) => navItem.url === navUrl);
             let newNavigation = currentNavigation;
+            const previousTitle =
+              savedPageTitles.current.get(String(realId)) ?? saveOptions?.previousTitle;
+            savedPageTitles.current.set(String(realId), newItem.title);
 
             if (addToMenu) {
               if (!existingNav) {
@@ -396,18 +402,20 @@ export function useContent() {
                   ...currentNavigation,
                   { id: `nav-${Date.now()}`, label: newItem.title, url: navUrl, type: 'internal' },
                 ];
-              } else {
+              } else if (
+                existingNav.label !== newItem.title &&
+                existingNav.label === previousTitle
+              ) {
+                // Follow a renamed page, but keep a label the administrator typed in the menu.
                 newNavigation = currentNavigation.map((navItem) =>
-                  navItem.id === existingNav.id
-                    ? { ...navItem, label: newItem.title, url: navUrl }
-                    : navItem
+                  navItem.id === existingNav.id ? { ...navItem, label: newItem.title } : navItem
                 );
               }
             } else if (existingNav) {
               newNavigation = currentNavigation.filter((navItem) => navItem.url !== navUrl);
             }
 
-            if (newNavigation !== currentNavigation) {
+            if (canSaveSettings && newNavigation !== currentNavigation) {
               await onUpdateSettings({ ...settings, navigation: newNavigation });
             }
           } else {
@@ -424,7 +432,7 @@ export function useContent() {
               return [...prev, { ...newItem, ...data, id: realId } as Post];
             });
 
-            if (normalizedCategory) {
+            if (canSaveSettings && normalizedCategory) {
               const knownCategories = (settings.categories || []).map((category) =>
                 String(category).trim().toLowerCase()
               );

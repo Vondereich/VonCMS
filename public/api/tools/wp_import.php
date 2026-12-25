@@ -366,8 +366,7 @@ try {
         'Password-protected item imported as Draft; WordPress passwords are not transferred: ' .
         $title;
     }
-    $parsedDate = strtotime($date);
-    $date = $parsedDate === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $parsedDate);
+    $date = voncms_wp_import_date($date);
 
     $sourceSlug = $slug;
     $slug = voncms_wp_available_slug($conn, $postType, $slug, $title, $date, $filePath);
@@ -516,11 +515,8 @@ try {
           }
 
           // Strategy 3: First <img> in content fallback
-          if (
-            empty($imageUrl) &&
-            preg_match('/<img.+src=[\'"](?P<src>.+?)[\'"].*>/i', $encodedContent, $imageMatch)
-          ) {
-            $imageUrl = $imageMatch['src'];
+          if (empty($imageUrl)) {
+            $imageUrl = voncms_wp_first_content_image($encodedContent);
           }
 
           // Insert with author_id AND image_url

@@ -6,7 +6,7 @@ It is not a database switcher, database creator, or phpMyAdmin replacement for a
 
 ## The mental model
 
-- The active database comes from `public/von_config.php`.
+- The active database comes from `von_config.php` in the website root (`public/von_config.php` in the source repository).
 - Backup exports SQL from that active database.
 - Import runs the uploaded SQL against that active database.
 - Repair Database checks and repairs VonCMS schema gaps in that active database.
@@ -29,7 +29,7 @@ Use Import when you want to restore a VonCMS SQL backup into the current install
 
 Expected flow:
 
-1. Confirm which database this install uses in `public/von_config.php`.
+1. Confirm which database this install uses in `von_config.php`.
 2. Take a fresh backup of the current database if it has data you might need.
 3. Open `Admin > Database Manager`.
 4. Choose the `.sql` file exported by VonCMS Backup.
@@ -38,7 +38,7 @@ Expected flow:
 
 Import is destructive when the SQL backup contains `DROP TABLE IF EXISTS`. A normal VonCMS backup uses that pattern so the restore can recreate tables cleanly. This means importing into the wrong database can overwrite that site's current data.
 
-If the uploaded SQL contains the table-level `DROP TABLE IF EXISTS` or `CREATE TABLE` statements used by a VonCMS backup, VonCMS asks for explicit confirmation before running it. After confirmation, the backend creates a server-side pre-import safety backup in the protected `public/data/backups/` folder before it starts the destructive restore.
+If the uploaded SQL contains the table-level `DROP TABLE IF EXISTS` or `CREATE TABLE` statements used by a VonCMS backup, VonCMS asks for explicit confirmation before running it. After confirmation, the backend creates a server-side pre-import safety backup in the protected `data/backups/` folder before it starts the destructive restore.
 
 That safety backup is a fallback for admin mistakes, not a replacement for checking the target database first. VonCMS keeps at most five recent safety backups and removes files older than 30 days. Release packaging excludes the runtime backup directory.
 
@@ -53,7 +53,7 @@ Import errors are shown from the backend. Use the message to decide whether the 
 | `This SQL contains DROP/CREATE statements...`            | The upload looks like a destructive restore. VonCMS has paused before running it.                                                                                                          | Continue only if the current install points to the database you intend to overwrite. VonCMS will create a server-side pre-import safety backup before continuing.                                                       |
 | `Only unqualified DROP TABLE IF EXISTS, CREATE TABLE...` | The SQL contains a statement or qualified table outside the exact VonCMS table-restore format.                                                                                             | Use a SQL file exported by VonCMS Backup. Use phpMyAdmin/MySQL CLI for full server-level dumps, database-qualified tables, custom DDL, or account/server operations.                                                    |
 | `There is no active transaction`                         | On older builds, MySQL/MariaDB auto-committed a `DROP` or `CREATE` statement, then a later statement failed and masked the original SQL error. The database may now be partially restored. | Update to the current build if possible. Do not keep retrying on a live database. Check that the SQL file is a VonCMS backup, restore into a fresh/empty database if possible, then run `Repair Database` after import. |
-| `Database not configured`                                | This VonCMS install is not connected to a database yet, or `public/von_config.php` is missing/unreadable.                                                                                  | Finish installation or confirm `public/von_config.php` points to the intended database.                                                                                                                                 |
+| `Database not configured`                                | This VonCMS install is not connected to a database yet, or `von_config.php` is missing/unreadable.                                                                                         | Finish installation or confirm `von_config.php` points to the intended database.                                                                                                                                        |
 | `No SQL file uploaded`                                   | The browser did not send a file, or the upload failed before VonCMS received it.                                                                                                           | Choose the `.sql` file again and retry. Check PHP upload limits if the file is large.                                                                                                                                   |
 | `Only .sql files allowed`                                | The selected file extension is not `.sql`.                                                                                                                                                 | Export or rename the backup as a `.sql` file. Do not upload ZIP files directly here.                                                                                                                                    |
 | `File too large (max 50MB)`                              | The SQL file is larger than the Database Manager import limit.                                                                                                                             | Import through phpMyAdmin/MySQL CLI, or split the SQL file carefully.                                                                                                                                                   |
@@ -69,7 +69,7 @@ To restore a backup into another database, connect VonCMS to that database first
 Example local workflow with Laragon:
 
 1. Create a new database in Laragon/phpMyAdmin, for example `voncms_test`.
-2. Install VonCMS fresh using `voncms_test`, or update `public/von_config.php` so this install points to `voncms_test`.
+2. Install VonCMS fresh using `voncms_test`, or update `von_config.php` so this install points to `voncms_test`.
 3. Sign in to the admin panel for that install.
 4. Open `Admin > Database Manager`.
 5. Import the VonCMS `.sql` backup.

@@ -308,3 +308,30 @@ if (!function_exists('voncms_apply_discovery_overflow_response')) {
     $schemaData = null;
   }
 }
+
+if (!function_exists('voncms_xml_clean_text')) {
+  /** One control character pasted into an article makes a whole XML feed unreadable. */
+  function voncms_xml_clean_text(mixed $value): string
+  {
+    $text = mb_scrub(is_scalar($value) ? (string) $value : '', 'UTF-8');
+    return (string) preg_replace(
+      '/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u',
+      '',
+      $text,
+    );
+  }
+}
+
+if (!function_exists('voncms_rss_category')) {
+  /** The requested feed category, or null when the value cannot be a stored category name. */
+  function voncms_rss_category(mixed $value): ?string
+  {
+    $category = is_string($value) ? trim($value) : '';
+    return $category !== '' &&
+      mb_check_encoding($category, 'UTF-8') &&
+      mb_strlen($category, 'UTF-8') <= 100 &&
+      preg_match('/[\x00-\x1F\x7F]/', $category) !== 1
+      ? $category
+      : null;
+  }
+}

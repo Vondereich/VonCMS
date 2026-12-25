@@ -1914,6 +1914,35 @@ try {
     $processor->generateResponsiveVariants($temp . '/animated.gif', [1]) === [],
     'GIF variants flattened.',
   );
+  // TinyPNG-style indexed PNG: GD once wrote a 0-byte WebP and the original was deleted.
+  $indexedImage = imagecreate(40, 20);
+  imagecolortransparent($indexedImage, imagecolorallocate($indexedImage, 0, 0, 0));
+  imagefilledrectangle(
+    $indexedImage,
+    20,
+    0,
+    39,
+    19,
+    imagecolorallocate($indexedImage, 200, 30, 30),
+  );
+  imagepng($indexedImage, $temp . '/indexed.png');
+  unset($indexedImage);
+  $indexed = $processor->processUpload($temp . '/indexed.png');
+  $indexedInfo = is_file($indexed['processed']) ? @getimagesize($indexed['processed']) : false;
+  check(
+    $indexed['success'] &&
+      is_array($indexedInfo) &&
+      $indexedInfo[0] === 40 &&
+      $indexedInfo['mime'] === 'image/webp',
+    'Indexed PNG was replaced by an unusable WebP: ' . json_encode($indexed),
+  );
+  $indexedImage = imagecreatefromwebp($indexed['processed']);
+  check(
+    imagecolorsforindex($indexedImage, imagecolorat($indexedImage, 2, 2))['alpha'] === 127 &&
+      imagecolorsforindex($indexedImage, imagecolorat($indexedImage, 30, 10))['red'] > 180,
+    'Indexed PNG lost its transparency or colour.',
+  );
+  unset($indexedImage);
   $transparentImage = imagecreatetruecolor(120, 60);
   imagealphablending($transparentImage, false);
   imagesavealpha($transparentImage, true);

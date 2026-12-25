@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { User } from '../types';
 import { API, BASE_PATH } from '../config/site.config';
 import { vonFetch } from '../utils/api';
+import { createInactivityTimer } from '../utils/inactivityTimer';
 import { setCsrfToken } from '../utils/security';
 import toast from 'react-hot-toast';
 import { updatePublicProfileCache } from './usePublicProfile';
@@ -71,24 +72,17 @@ export function useAuth() {
   useEffect(() => {
     if (!user) return;
 
-    let timeoutId: ReturnType<typeof setTimeout>;
-
-    const resetTimer = () => {
-      if (timeoutId) clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        toast.error('Session expired due to inactivity.', { duration: 4000 });
-        handleLogout();
-      }, SESSION_TIMEOUT);
-    };
+    const timer = createInactivityTimer(SESSION_TIMEOUT, () => {
+      toast.error('Session expired due to inactivity.', { duration: 4000 });
+      handleLogout();
+    });
 
     const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
-    events.forEach((event) => window.addEventListener(event, resetTimer));
-
-    resetTimer();
+    events.forEach((event) => window.addEventListener(event, timer.touch));
 
     return () => {
-      if (timeoutId) clearTimeout(timeoutId);
-      events.forEach((event) => window.removeEventListener(event, resetTimer));
+      timer.stop();
+      events.forEach((event) => window.removeEventListener(event, timer.touch));
     };
   }, [user, handleLogout]);
 

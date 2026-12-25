@@ -10094,15 +10094,16 @@ if (
   saveCommentsContent.includes('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?') &&
   saveCommentsContent.includes('CSRFProtection::requireToken();') &&
   saveCommentsContent.includes('RateLimiter::requireAttempt($commentRateIdentifier);') &&
-  useCommentsContent.includes('const delta = wasJustLiked ? -1 : 1;') &&
+  useCommentsContent.includes('const delta = wasLiked ? -1 : 1;') &&
+  useCommentsContent.includes('liked: result.liked ?? comment.liked,') &&
   useCommentsContent.includes('setComments(originalComments);') &&
   useCommentsContent.includes(
     "await saveCommentToDb('like', { commentId: commentIdNum, delta });"
   ) &&
   useCommentsContent.includes('return false;') &&
-  publicCommentsContent.includes('const rollbackLikedState = () =>') &&
-  publicCommentsContent.includes('rollbackLikedState();') &&
-  publicCommentsContent.includes('const likeSaved = await onLikeComment(commentId);')
+  !(useCommentsContent + publicCommentsContent).includes('localStorage') &&
+  publicCommentsContent.includes('Boolean(user && comment.liked)') &&
+  publicCommentsContent.includes('await onLikeComment(commentId);')
 ) {
   pass(
     'Comments Like Persistence: comment likes are installed or explicitly repaired, authenticated, deduplicated server-side, and optimistic UI rolls back on save failure.'
@@ -10169,7 +10170,7 @@ assertIncludes(
   'Comment Reply Parent Post Boundary',
   saveCommentsContent,
   [
-    'SELECT post_id, status FROM comments WHERE id = ?',
+    'SELECT post_id, status, parent_id FROM comments WHERE id = ?',
     "(string) ($parentComment['post_id'] ?? '') !== (string) $postId",
     'Parent comment does not belong to this post',
     'Parent comment is not available for replies',
@@ -19318,6 +19319,13 @@ if (phpBinary) {
   );
   if (credentialProbe.status === 0) pass(credentialProbe.stdout.trim().replace(/^PASS /, ''));
   else fail('Credential Storage: ' + (credentialProbe.stderr || credentialProbe.stdout).trim());
+  const debtProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/debt-regressions.php'), resolveFromRoot('public')],
+    { encoding: 'utf8' }
+  );
+  if (debtProbe.status === 0) pass(debtProbe.stdout.trim().replace(/^PASS /, ''));
+  else fail('Older Defects: ' + (debtProbe.stderr || debtProbe.stdout).trim());
 }
 if (phpBinary) {
   const maintenanceProbe = spawnSync(

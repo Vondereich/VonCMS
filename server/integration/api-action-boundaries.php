@@ -869,6 +869,7 @@ if (($argv[1] ?? '') === '--worker') {
     $_SESSION['user'] = ['id' => '1', 'role' => 'Root'];
     $input = $options['input'] ?? [];
     if ($endpoint === 'contact/get_forms.php') {
+      require_once $root . '/public/api/contact_honeypot_helper.php';
       $_SERVER['REQUEST_METHOD'] = 'GET';
     }
   } elseif ($endpoint === 'newsletter_subscribe.php') {
@@ -3910,6 +3911,54 @@ function actionMaintenanceChecks(): void
         'Rejected reply changed comments.',
       );
     }
+    // A reply to a reply joins its thread, so hiding the thread cannot leave it behind.
+    $actor = ['id' => $role === 'Root' ? '1' : '2', 'role' => $role];
+    $replyId = (int) $db->query('SELECT MAX(id) FROM comments')->fetchColumn();
+    $result = actionRun($directory, [
+      [
+        'endpoint' => 'save_comments.php',
+        'case' => 'add',
+        'actor' => $actor,
+        'input' => ['parentId' => $replyId, 'requireAuth' => true],
+      ],
+    ])[0];
+    actionCheck(
+      $result['status'] === 200 &&
+        (int) $db
+          ->query('SELECT parent_id FROM comments ORDER BY id DESC LIMIT 1')
+          ->fetchColumn() === 100,
+      'Reply to a reply left its thread: ' . $result['output'],
+    );
+    // Like state belongs to the account, never to the browser that shows it.
+    $readLikes = static function (?array $reader) use ($directory): array {
+      $result = actionRun($directory, [
+        [
+          'endpoint' => 'get_comments.php',
+          'case' => $reader === null ? 'guest' : 'normal',
+          'actor' => $reader,
+          'query' => ['post_id' => '42', 'flat' => 'true'],
+        ],
+      ])[0];
+      return array_map(
+        static fn(array $comment): mixed => $comment['liked'] ?? null,
+        $result['body']['comments'] ?? [],
+      );
+    };
+    actionCheck(
+      !in_array(true, $readLikes($actor), true),
+      'Missing like storage broke comment reads: ' . $role,
+    );
+    $db->exec('CREATE TABLE comment_likes(comment_id INT,user_id INT,UNIQUE(comment_id,user_id))');
+    $db->exec('INSERT INTO comment_likes VALUES(100,' . $actor['id'] . '),(' . $replyId . ',99)');
+    $liked = $readLikes($actor);
+    actionCheck(
+      $liked[0] === true && array_filter(array_slice($liked, 1)) === [],
+      'Account like state: ' . $role . json_encode($liked),
+    );
+    actionCheck(
+      array_filter($readLikes(null), static fn(mixed $value): bool => $value !== null) === [],
+      'Guest received like state.',
+    );
     // A parent can be moderated after the reply was created. The public reader must hide that reply.
     $db->exec("UPDATE comments SET status='pending' WHERE id=100");
     $result = actionRun($directory, [

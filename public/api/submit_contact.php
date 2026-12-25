@@ -153,9 +153,9 @@ try {
       'body' => $f['mail_body'],
     ];
     $messages = [
-      'success' => $f['msg_success'],
-      'error' => $f['msg_error'],
-      'validationError' => $f['msg_validation'],
+      'success' => voncms_contact_stored_text($f['msg_success']),
+      'error' => voncms_contact_stored_text($f['msg_error']),
+      'validationError' => voncms_contact_stored_text($f['msg_validation']),
     ];
   }
 } catch (PDOException $e) {
@@ -282,14 +282,14 @@ function replaceTags($template, $data, $pdo = null, bool $escapeHtml = true)
       $siteName = (string) ($stName->fetchColumn() ?: 'VonCMS Site');
       $tags['[_site_name]'] = $siteName;
 
-      // Fetch site email (SMTP User or Admin Email fallback)
+      // Fetch site email (sender, then SMTP login, then Admin email)
       $stSmtp = $pdo->prepare(
-        "SELECT setting_value FROM settings WHERE setting_key IN ('smtpUser', 'email_smtp') AND setting_value != '' LIMIT 1",
+        "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('smtpFromEmail', 'smtpUser', 'email_smtp')",
       );
       $stSmtp->execute();
-      $siteEmail = $stSmtp->fetchColumn();
+      $siteEmail = voncms_contact_site_email($stSmtp->fetchAll(PDO::FETCH_KEY_PAIR));
 
-      if (!$siteEmail) {
+      if ($siteEmail === '') {
         $stAdmin = $pdo->prepare(
           "SELECT setting_value FROM settings WHERE setting_key = 'admin_profile' LIMIT 1",
         );

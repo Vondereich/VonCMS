@@ -49,9 +49,9 @@ try {
   $where = '';
   $searchBindings = [];
   if ($search !== '') {
-    $displayNameSearch = $hasDisplayNameColumn ? ' OR display_name LIKE :search' : '';
-    $where = " WHERE (username LIKE :search$displayNameSearch OR email LIKE :search OR role LIKE :search)";
-    $searchBindings[':search'] = '%' . $search . '%';
+    $displayNameSearch = $hasDisplayNameColumn ? " OR display_name LIKE :search ESCAPE '\\\\'" : '';
+    $where = " WHERE (username LIKE :search ESCAPE '\\\\'$displayNameSearch OR email LIKE :search ESCAPE '\\\\' OR role LIKE :search ESCAPE '\\\\')";
+    $searchBindings[':search'] = '%' . addcslashes($search, '\\%_') . '%';
   }
 
   $countStmt = $pdo->prepare('SELECT COUNT(*) FROM users' . $where);

@@ -9,6 +9,8 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const useEditorSpacing = process.argv.includes('--editor-spacing');
 const useRealEditor = process.argv.includes('--real-editor') || useEditorSpacing;
+// WordPress gallery markup: linked pictures, a linked caption, an unsafe link and a table figure.
+const galleryFixture = `if(params.has('gallery'))Object.assign(oldPost,{content:'<figure class="wp-block-gallery"><figure><a href="https://example.test/one.jpg" target="_blank" rel="noopener"><img src="'+avatar+'#one" alt="One"></a><figcaption>Photo by <a href="https://example.test/by">Ali</a></figcaption></figure><figure><img src="'+avatar+'#two" alt="Two"></figure><figcaption>Gallery title</figcaption></figure><figure><a href="javascript:alert(1)"><img src="'+avatar+'#three" alt="Three"></a></figure><figure><img src="'+avatar+'#four" alt="Four"><table><tbody><tr><td>Cell</td></tr></tbody></table></figure><p>Stored text</p>',contentRevision:'stored-revision'});`;
 const usePluginSelection = process.argv.includes('--plugin-selection');
 const useExtensionLifecycle = process.argv.includes('--extensions-lifecycle') || usePluginSelection;
 const useAdsWorkspace = process.argv.includes('--ads-workspace');
@@ -187,6 +189,7 @@ async function main() {
     }
     const oldPost={id:'42',title:'Existing article',content:'Original',status:'draft',category:'News'};
     ${useRealEditor ? "if(params.has('stored'))Object.assign(oldPost,{content:'<figure style=\"margin:1rem 0px;text-align:center\"><img src=\"'+avatar+'\" alt=\"\"></figure><p>Stored&nbsp;text</p>',contentRevision:'stored-revision'});" : ''}
+    ${useRealEditor ? galleryFixture : ''}
     const noWrite=()=>{${useDashboard ? 'window.__qaDashboardWrites += 1;' : ''}throw new Error('No fixture writes allowed')};
     ${
       useDashboard
@@ -6368,6 +6371,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   assert.equal(layout.overflow, false, `${label}: page overflow`);
                   assert.equal(layout.href, `${base}/`, `${label}: home link remains base-aware`);
                   const burger = layout.controls.find((item) => /Mobile Menu$/.test(item.label));
+                  if (theme === 'corporate-pro' && burger && !dark && width === 390) {
+                    // Press and click the button itself; the pressed icon is replaced while the menu moves.
+                    const toggle = () =>
+                      evaluate(`(async()=>{
+                        const find=()=>[...document.querySelectorAll('button')].find(b=>/Mobile Menu$/.test(b.getAttribute('aria-label')||''));
+                        const settle=()=>new Promise(resolve=>setTimeout(resolve,50));
+                        find().dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));await settle();
+                        find().click();await settle();
+                        return find().getAttribute('aria-expanded');
+                      })()`);
+                    assert.equal(await toggle(), 'true', `${label}: menu opens`);
+                    assert.equal(await toggle(), 'false', `${label}: the X closes the menu`);
+                  }
                   if (theme === 'prism' && burger)
                     for (const control of layout.controls)
                       assert(
@@ -10065,6 +10081,30 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         );
       };
       for (const base of ['', '/zangetsu']) {
+        // A WordPress gallery keeps every picture, picture link and caption link.
+        await open(base, 'post&id=42&gallery=1');
+        await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored text")');
+        const gallery = await evaluate(`(()=>{
+          const editor=document.querySelector('.ProseMirror').editor;
+          const read=()=>{const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');return {alts:[...page.images].map(i=>i.alt),links:[...page.querySelectorAll('a')].map(a=>[a.getAttribute('href'),!!a.querySelector('img'),a.textContent]),text:page.body.textContent}};
+          const first=read();editor.commands.setContent(editor.getHTML());
+          const link=document.querySelector('.ProseMirror a img')?.closest('a');
+          const click=new MouseEvent('click',{bubbles:true,cancelable:true});link?.querySelector('img').dispatchEvent(click);
+          return {first,again:read(),stays:click.defaultPrevented};
+        })()`);
+        assert.deepEqual(gallery.first.alts, ['One', 'Two', 'Three', 'Four'], 'all gallery images');
+        assert.deepEqual(
+          gallery.first.links,
+          [
+            ['https://example.test/one.jpg', true, ''],
+            ['https://example.test/by', false, 'Ali'],
+          ],
+          'safe image and caption links only'
+        );
+        for (const text of ['Photo by Ali', 'Gallery title', 'Cell', 'Stored text'])
+          assert.ok(gallery.first.text.includes(text), 'gallery text: ' + text);
+        assert.deepEqual(gallery.again, gallery.first, 'a second open changes nothing');
+        assert.equal(gallery.stays, true, 'clicking a linked picture edits it');
         // Stored HTML differs from the editor's own spelling. Opening it is not an edit.
         await open(base, 'post&id=42&stored=1');
         await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored")');

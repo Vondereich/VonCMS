@@ -333,7 +333,7 @@ const PostEditorWrapper: React.FC<PostEditorWrapperProps> = ({
           handleUpdateSettings,
           isAutoSave,
           effectiveIsPage,
-          saveOptions
+          { ...saveOptions, previousTitle: effectiveEditingItem.title }
         )
       }
       onBack={() => {

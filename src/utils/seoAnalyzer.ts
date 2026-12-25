@@ -72,6 +72,9 @@ const containsSeoKeyword = (text: string, keyword: string) => {
   );
 };
 
+// Keywords may be written in any script, so letters are Unicode letters.
+const NON_WORD_CHARACTERS = /[^\p{L}\p{M}\p{N}_\s]/gu;
+
 export const extractKeywords = (content: string, title: string = ''): string[] => {
   const safeContent = (content || '').slice(0, MAX_KEYWORD_CONTENT_CHARS);
   const safeTitle = (title || '').slice(0, MAX_KEYWORD_TITLE_CHARS);
@@ -163,7 +166,7 @@ export const extractKeywords = (content: string, title: string = ''): string[] =
       const paraWords = new Set(
         para
           .toLowerCase()
-          .replace(/[^\w\s]/g, '')
+          .replace(NON_WORD_CHARACTERS, '')
           .split(/\s+/)
           .filter((w) => w.length >= 4)
       );
@@ -193,8 +196,8 @@ export const extractKeywords = (content: string, title: string = ''): string[] =
   // Scan original casing — capitalized/uppercase words = important
   // =====================
   const properNouns = new Set<string>();
-  const properNounRegex = /\b([A-Z][a-zA-Z]{2,})\b/g;
-  const allCapsRegex = /\b([A-Z]{2,})\b/g;
+  const properNounRegex = /^\p{Lu}[\p{L}\p{M}]{2,}$/u;
+  const allCapsRegex = /(?<![\p{L}\p{M}\p{N}_])(\p{Lu}{2,})(?![\p{L}\p{M}\p{N}_])/gu;
 
   // Detect ALL-CAPS terms (OPEC, WTI, USD, etc.)
   let match;
@@ -211,11 +214,10 @@ export const extractKeywords = (content: string, title: string = ''): string[] =
     const words = sentence.split(/\s+/);
     // Skip first word (sentence start is always capitalized)
     for (let i = 1; i < words.length; i++) {
-      const word = words[i].replace(/[^a-zA-Z]/g, '');
+      const word = words[i].replace(/[^\p{L}\p{M}]/gu, '');
       if (word.length >= 3 && properNounRegex.test(word)) {
         properNouns.add(word);
       }
-      properNounRegex.lastIndex = 0; // Reset regex state
     }
   }
 
@@ -225,7 +227,7 @@ export const extractKeywords = (content: string, title: string = ''): string[] =
   // =====================
   const bigramFreq: Record<string, number> = {};
   const cleanWords = rawText
-    .replace(/[^\w\s]/g, ' ')
+    .replace(NON_WORD_CHARACTERS, ' ')
     .split(/\s+/)
     .filter((w) => w.length >= 3);
 
@@ -249,8 +251,8 @@ export const extractKeywords = (content: string, title: string = ''): string[] =
   // =====================
   // 3. SINGLE WORD FREQUENCY (with threshold ≥ 2)
   // =====================
-  const cleanTitle = safeTitle.toLowerCase().replace(/[^\w\s]/g, '');
-  const cleanContent = rawText.toLowerCase().replace(/[^\w\s]/g, '');
+  const cleanTitle = safeTitle.toLowerCase().replace(NON_WORD_CHARACTERS, '');
+  const cleanContent = rawText.toLowerCase().replace(NON_WORD_CHARACTERS, '');
 
   const titleWords = cleanTitle.split(/\s+/).filter((w) => w.length >= 4 && !stopWords.has(w));
   const contentWords = cleanContent.split(/\s+/).filter((w) => w.length >= 4 && !stopWords.has(w));

@@ -50,7 +50,7 @@ $sourceUrl = trim($data['source_url'] ?? '');
 $targetUrl = trim($data['target_url'] ?? '');
 $redirectType = (int) ($data['redirect_type'] ?? 301);
 
-if (strlen($sourceUrl) > 500 || strlen($targetUrl) > 2000) {
+if (mb_strlen($sourceUrl) > 500 || mb_strlen($targetUrl) > 500) {
   ResponseHelper::sendError('Redirect URL is too long.', 400);
 }
 

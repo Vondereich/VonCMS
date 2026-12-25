@@ -148,16 +148,14 @@ const LatestPostsSection = ({
                         onClick={() => onPostClick(post.id)}
                       >
                         <div className="aspect-16/10 overflow-hidden rounded-xl mb-6 bg-slate-100 dark:bg-neutral-800 relative">
-                          <ThemeImage
-                            {...getResponsiveImageAttributes(
-                              post,
-                              'gridThreeFromMd',
-                              'https://via.placeholder.com/800x600'
-                            )}
-                            alt={decodeEntities(post.title)}
-                            loading="lazy"
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          />
+                          {post.image && (
+                            <ThemeImage
+                              {...getResponsiveImageAttributes(post, 'gridThreeFromMd')}
+                              alt={decodeEntities(post.title)}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            />
+                          )}
                           <a
                             href={getPublicCategoryHref(post.category)}
                             onClick={(event) => {

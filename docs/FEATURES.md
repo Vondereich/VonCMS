@@ -198,7 +198,7 @@ You shouldn't need an SEO degree to make your site visible. VonCMS handles the t
 - **Redirect manager** - 301 redirects with loop detection. No broken links.
 - **Open Graph & social meta** - your links look good when shared on Facebook, Twitter, WhatsApp.
 - **JSON-LD schema output** - structured data for Google rich results.
-- **IndexNow support** - submits the canonical post URL when content is published; indexing remains controlled by each participating search engine.
+- **IndexNow support** - submits the canonical post URL when content is published, including scheduled posts when they go live; indexing remains controlled by each participating search engine.
 - **RSS feed** - full content, images, author metadata. `?limit`, `?category`, `?offset` support.
 
 **Why this matters:** In WordPress, this is Yoast + RankMath + Redirection + IndexNow plugin + RSS customizer. Five plugins. Five update cycles. Five things that can break. In VonCMS, it's just how the system works.

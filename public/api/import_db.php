@@ -298,14 +298,16 @@ function iterateSqlStatementsFromFile($path)
         if ($char === "'" && !$inDoubleQuote && !$inBacktick) {
           $buffer .= $char;
           if ($inSingleQuote) {
+            // An escaped quote is content; only an unescaped pair is a doubled quote.
+            if (isSqlQuoteEscaped($line, $i)) {
+              continue;
+            }
             if ($next === "'") {
               $buffer .= $next;
               $i++;
               continue;
             }
-            if (!isSqlQuoteEscaped($line, $i)) {
-              $inSingleQuote = false;
-            }
+            $inSingleQuote = false;
           } else {
             $inSingleQuote = true;
           }
@@ -315,14 +317,15 @@ function iterateSqlStatementsFromFile($path)
         if ($char === '"' && !$inSingleQuote && !$inBacktick) {
           $buffer .= $char;
           if ($inDoubleQuote) {
+            if (isSqlQuoteEscaped($line, $i)) {
+              continue;
+            }
             if ($next === '"') {
               $buffer .= $next;
               $i++;
               continue;
             }
-            if (!isSqlQuoteEscaped($line, $i)) {
-              $inDoubleQuote = false;
-            }
+            $inDoubleQuote = false;
           } else {
             $inDoubleQuote = true;
           }

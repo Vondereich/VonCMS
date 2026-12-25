@@ -135,7 +135,7 @@ For automatic bounded cleanup, configure the existing cron endpoint with a long 
 
 Use `Database Manager` for the database that the current VonCMS install is already connected to.
 
-The active database is defined by `public/von_config.php`. Backup exports SQL from that database. Import runs the uploaded SQL against that same configured database. It does not switch database names based on the uploaded file.
+The active database is defined by `von_config.php` in the website root. Backup exports SQL from that database. Import runs the uploaded SQL against that same configured database. It does not switch database names based on the uploaded file.
 
 Use Import for VonCMS-generated SQL backups. A normal VonCMS backup can drop and recreate tables during restore, so importing into the wrong install can overwrite that install's current data.
 

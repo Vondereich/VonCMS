@@ -278,16 +278,14 @@ const CorporateProfile: React.FC<{
                 className="cursor-pointer group flex gap-4"
               >
                 <div className="relative w-24 h-24 bg-slate-200 dark:bg-neutral-800 rounded-lg overflow-hidden shrink-0">
-                  <ThemeImage
-                    {...getResponsiveImageAttributes(
-                      post,
-                      'thumbnail96',
-                      'https://via.placeholder.com/150'
-                    )}
-                    alt={decodeEntities(post.title)}
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-110 transition"
-                  />
+                  {post.image && (
+                    <ThemeImage
+                      {...getResponsiveImageAttributes(post, 'thumbnail96')}
+                      alt={decodeEntities(post.title)}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-110 transition"
+                    />
+                  )}
                 </div>
                 <div>
                   <h4 className="font-bold group-hover:text-(--corporate-link) transition line-clamp-2 text-slate-900 dark:text-white wrap-anywhere">

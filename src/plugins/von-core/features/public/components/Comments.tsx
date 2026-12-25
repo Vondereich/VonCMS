@@ -92,25 +92,6 @@ export const VpComments: React.FC<CommentsProps> = ({
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState('');
 
-  // Track liked comments in localStorage
-  const [likedComments, setLikedComments] = useState<Set<string>>(() => {
-    try {
-      const stored = localStorage.getItem('voncms_liked_comments');
-      return stored ? new Set(JSON.parse(stored)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
-
-  // Persist liked comments to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem('voncms_liked_comments', JSON.stringify(Array.from(likedComments)));
-    } catch (e) {
-      console.error('Failed to save liked comments', e);
-    }
-  }, [likedComments]);
-
   const totalPages = Math.max(1, Math.ceil(comments.length / commentsPerPage));
   const displayedComments = comments.slice(
     (currentPage - 1) * commentsPerPage,
@@ -144,6 +125,8 @@ export const VpComments: React.FC<CommentsProps> = ({
       const submittedContent = newComment;
       try {
         await onAddComment(submittedContent);
+        // New comments join the end of the list; show the author theirs.
+        setCurrentPage(Math.ceil((comments.length + 1) / commentsPerPage));
         setNewComment((current) => (current === submittedContent ? '' : current));
       } catch (err) {
         console.error('Failed to add comment', err);
@@ -172,36 +155,9 @@ export const VpComments: React.FC<CommentsProps> = ({
       return;
     }
 
-    const isLiked = likedComments.has(commentId);
-    const rollbackLikedState = () => {
-      setLikedComments((prev) => {
-        const newSet = new Set(prev);
-        if (isLiked) {
-          newSet.add(commentId);
-        } else {
-          newSet.delete(commentId);
-        }
-        return newSet;
-      });
-    };
-
-    if (isLiked) {
-      setLikedComments((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(commentId);
-        return newSet;
-      });
-    } else {
-      setLikedComments((prev) => new Set(prev).add(commentId));
-    }
-
     try {
-      const likeSaved = await onLikeComment(commentId);
-      if (likeSaved === false) {
-        rollbackLikedState();
-      }
+      await onLikeComment(commentId);
     } catch {
-      rollbackLikedState();
       toast.error('Failed to update like');
     }
   };
@@ -317,7 +273,7 @@ export const VpComments: React.FC<CommentsProps> = ({
         {comments.length > 0 ? (
           <>
             {displayedComments.map((comment) => {
-              const isLiked = likedComments.has(comment.id);
+              const isLiked = Boolean(user && comment.liked);
               const commentHasProfile = Boolean(comment.hasProfile && onViewProfile);
 
               return (
@@ -448,7 +404,7 @@ export const VpComments: React.FC<CommentsProps> = ({
                   {comment.replies && comment.replies.length > 0 && (
                     <div className="pl-16 space-y-6">
                       {comment.replies.map((reply) => {
-                        const isReplyLiked = likedComments.has(reply.id);
+                        const isReplyLiked = Boolean(user && reply.liked);
 
                         return (
                           <div

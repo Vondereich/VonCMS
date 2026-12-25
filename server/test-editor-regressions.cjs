@@ -944,6 +944,7 @@ async function checkEditorRevisions() {
       },
       setPages: noop,
       setPosts: noop,
+      savedPageTitles: { current: new Map() },
       console,
     });
     const saved = await transport(
@@ -1450,6 +1451,210 @@ function checkLightboxSwipes() {
     assert.equal(called, expected);
     assert.equal(scope.touchStartRef.current, null);
   }
+}
+
+// Defects found by the 1.28.12 full-file audit.
+async function checkOlderDebts() {
+  const { extractKeywords } = load('src/utils/seoAnalyzer.ts');
+  const turkish = extractKeywords(
+    '<p>Dün Türkiye ekonomisi büyüme gösterdi. Bugün Türkiye ekonomisi yeniden büyüme gösterdi.</p>',
+    'Türkiye ekonomisi'
+  );
+  assert.ok(turkish.includes('türkiye ekonomisi'), 'Turkish phrase: ' + JSON.stringify(turkish));
+  assert.ok(
+    turkish.every((word) => !/^(rkiye|trkiye|byme)/.test(word)),
+    'Turkish words stay whole: ' + JSON.stringify(turkish)
+  );
+  const greek = extractKeywords(
+    '<p>Η οικονομία μεγαλώνει. Η οικονομία αλλάζει.</p>',
+    'Ελληνική οικονομία'
+  );
+  assert.ok(greek.includes('οικονομία'), 'Greek keywords: ' + JSON.stringify(greek));
+  const english = extractKeywords(
+    '<p>Today OPEC raised oil prices. Later oil prices fell in London.</p>',
+    'Oil prices'
+  );
+  assert.deepEqual([...english], ['oil prices', 'OPEC', 'London'], 'English keywords unchanged');
+
+  // Saving content must touch site settings only when an administrator's menu or category list changes.
+  const menu = [{ id: 'n1', label: 'Contact us', url: 'page:87', type: 'internal' }];
+  const savedPageTitles = { current: new Map() };
+  const saveContent = async ({
+    isPage,
+    scope,
+    navigation,
+    categories,
+    item,
+    title,
+    addToMenu,
+    previousTitle,
+  }) => {
+    const updates = [];
+    const run = handler('src/hooks/useContent.ts', 'handleSaveContent', {
+      useCallback: (fn) => fn,
+      invalidateContentLoadCoverage: noop,
+      isEditingPage: isPage,
+      API: { savePost: '/save-post', savePage: '/save-page' },
+      getAuthHeader: () => '',
+      extractVideoThumbnail: () => '',
+      slugify: load('src/utils/slugify.ts').slugify,
+      window: { dispatchEvent: noop },
+      Event: class {},
+      vonFetch: async () => ({
+        ok: true,
+        json: async () => ({ id: '87', public_categories_changed: false }),
+      }),
+      setPages: noop,
+      setPosts: noop,
+      savedPageTitles,
+      console,
+    });
+    await run(
+      { ...item, title },
+      addToMenu,
+      noop,
+      { _settingsScope: scope, navigation, categories },
+      (settings) => {
+        updates.push(settings);
+        return true;
+      },
+      true,
+      isPage,
+      { previousTitle }
+    );
+    return updates;
+  };
+  const page = { id: '87', title: 'Contact', slug: 'contact', content: 'x', status: 'published' };
+  const pageCase = { isPage: true, scope: 'admin', navigation: menu, categories: [], item: page };
+  assert.equal(
+    (await saveContent({ ...pageCase, title: 'Contact', addToMenu: true })).length,
+    0,
+    'An unchanged menu is not saved again, and a custom menu label survives'
+  );
+  const named = [{ id: 'n1', label: 'Contact', url: 'page:87', type: 'internal' }];
+  const rename = (title, navigation, previousTitle) =>
+    saveContent({ ...pageCase, navigation, title, addToMenu: true, previousTitle });
+  const renamed = await rename('Get in touch', named, 'Contact');
+  assert.equal(renamed[0].navigation[0].label, 'Get in touch', 'A plain label follows the title');
+  const again = await rename('Reach us', renamed[0].navigation, 'Contact');
+  assert.equal(
+    again[0].navigation[0].label,
+    'Reach us',
+    'A second rename in one sitting follows too'
+  );
+  assert.equal(
+    (await rename('Other', menu, 'Contact')).length,
+    0,
+    'A custom label survives a rename'
+  );
+  const added = await saveContent({
+    ...pageCase,
+    navigation: [],
+    title: 'Contact',
+    addToMenu: true,
+  });
+  assert.equal(added[0].navigation[0].label, 'Contact');
+  assert.equal(
+    (await saveContent({ ...pageCase, title: 'Contact', addToMenu: false }))[0].navigation.length,
+    0
+  );
+  const post = {
+    id: '87',
+    title: 'News',
+    slug: 'news',
+    content: 'x',
+    status: 'draft',
+    category: 'Baru',
+  };
+  const postCase = {
+    isPage: false,
+    navigation: menu,
+    categories: ['Lama'],
+    item: post,
+    title: 'News',
+  };
+  assert.equal((await saveContent({ ...postCase, scope: 'admin' })).length, 1);
+  for (const [name, options] of [
+    ['post category', postCase],
+    ['page menu', { ...pageCase, navigation: [], title: 'Contact', addToMenu: true }],
+  ])
+    assert.equal(
+      (await saveContent({ ...options, scope: 'public' })).length,
+      0,
+      'A writer or moderator never saves site settings: ' + name
+    );
+
+  // Two tabs share one session: activity in either keeps both signed in.
+  let now = 1_000_000;
+  let pending = null;
+  const stored = {};
+  const tab = () => {
+    const { createInactivityTimer } = load(
+      'src/utils/inactivityTimer.ts',
+      {},
+      {
+        Date: { now: () => now },
+        setTimeout: (run, delay) => (pending = { run, delay }),
+        clearTimeout: () => (pending = null),
+        localStorage: {
+          getItem: (key) => stored[key] ?? null,
+          setItem: (key, value) => (stored[key] = String(value)),
+        },
+      }
+    );
+    let expired = 0;
+    const timer = createInactivityTimer(60_000, () => expired++);
+    return { timer, expired: () => expired, fire: () => pending.run() };
+  };
+  const idle = tab();
+  const idleFire = pending;
+  const active = tab();
+  now += 50_000;
+  active.timer.touch();
+  now += 10_000;
+  idleFire.run();
+  assert.equal(idle.expired(), 0, 'Work in another tab keeps this tab signed in');
+  assert.ok(pending.delay > 0 && pending.delay <= 50_000, 'The idle tab waits only for the rest');
+  now += 50_000;
+  pending.run();
+  assert.equal(idle.expired(), 1, 'A session nobody uses still ends');
+  idle.timer.stop();
+
+  // Arrow keys inside the ALT or caption box move the cursor, not the picture.
+  const listeners = {};
+  let index = 1;
+  actualEffect('src/plugins/von-core/features/media/MediaManager.tsx', "'ArrowRight'", {
+    lightboxIndex: 1,
+    filteredMedia: [1, 2, 3],
+    setLightboxIndex: (next) => (index = typeof next === 'function' ? next(index) : next),
+    window: { addEventListener: (name, run) => (listeners[name] = run), removeEventListener: noop },
+  })();
+  const key = (name, field) =>
+    listeners.keydown({ key: name, target: { closest: () => (field ? {} : null) } });
+  key('ArrowRight', true);
+  key('ArrowLeft', true);
+  assert.equal(index, 1, 'Typing in a lightbox field must not change the picture');
+  key('ArrowRight', false);
+  assert.equal(index, 2);
+
+  // Discarding an event draft on a phone really discards it.
+  for (const [canLeave, dirty, expected] of [
+    [true, true, ['clear', 'close']],
+    [true, false, ['close']],
+    [false, true, []],
+  ]) {
+    const calls = [];
+    handler('src/plugins/von-core/features/calendar/CalendarManager.tsx', 'closePanel', {
+      canLeave: () => canLeave,
+      dirty,
+      clearPanel: () => calls.push('clear'),
+      setPanelOpen: () => calls.push('close'),
+    })();
+    assert.deepEqual(calls, expected);
+  }
+  console.log(
+    'PASS Older editor defects: non-Latin keywords, menu label ownership, staff settings scope, shared inactivity, lightbox typing and calendar discard.'
+  );
 }
 
 function checkTypedContracts() {
@@ -2189,6 +2394,7 @@ async function checkSavedAiReadiness() {
   await checkSavedAiReadiness();
   checkTypedContracts();
   checkLightboxSwipes();
+  await checkOlderDebts();
   await checkPublicRouteEffects();
   await checkLatestAutosave();
   await checkMediaDraftOwnership();

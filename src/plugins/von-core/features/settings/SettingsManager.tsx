@@ -886,7 +886,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 </li>
                 <li className="flex items-center gap-2">✓ CSRF protection on admin forms</li>
                 <li className="flex items-center gap-2">
-                  ✓ Session timeout after 1 hour inactivity
+                  ✓ Session timeout after 30 minutes of inactivity
                 </li>
               </ul>
             </div>

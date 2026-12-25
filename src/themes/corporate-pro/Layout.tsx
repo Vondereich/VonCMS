@@ -169,7 +169,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     enabled: currentView === 'home' || currentView === 'category',
   });
   // --- Refs ---
-  const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLElement>(null);
 
   const visiblePosts = publicPosts.posts;
   const homeSectionIds = getCorporateHomeSections(settings.theme?.corporatePro);
@@ -240,6 +240,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
 
   const header = (
     <header
+      ref={mobileMenuRef}
       className={`absolute top-0 w-full transition-all duration-300 ${scrolled ? 'bg-white/90 backdrop-blur-md shadow-md py-2 dark:bg-neutral-900/90' : 'bg-transparent py-4'}`}
     >
       <div className="max-w-7xl mx-auto px-5 flex justify-between items-center">
@@ -405,7 +406,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
       {/* Mobile Menu */}
       {mobileMenuOpen && (
         <div
-          ref={mobileMenuRef}
           className={`${compactNavigationClassName} absolute top-full left-0 w-full bg-white dark:bg-neutral-900 border-t border-slate-100 dark:border-neutral-800 shadow-xl p-5 flex flex-col gap-4 animate-slide-down`}
         >
           {navigationItems.map((item) => (
