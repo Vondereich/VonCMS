@@ -215,7 +215,8 @@ $sessionRequest = static function (string $prepare, string $script) use (
     var_export($public . '/' . $script, true) .
     ';';
   $process = proc_open(
-    [PHP_BINARY, '-d', 'log_errors=0', '-r', $code],
+    // PHP 8.6 rejects a made-up session id by default; this fixture depends on one.
+    [PHP_BINARY, '-d', 'log_errors=0', '-d', 'session.use_strict_mode=0', '-r', $code],
     [1 => ['pipe', 'w']],
     $pipes,
   );

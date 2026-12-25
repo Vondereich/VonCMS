@@ -10890,6 +10890,8 @@ assertIncludes(
     'echo voncms_render_noscript_byline($post, $basePath, $dateFormatValue);',
     'echo voncms_render_noscript_item($hp, $basePath, $dateFormatValue);',
     'voncms_render_noscript_not_found($basePath);',
+    'elseif (voncms_is_private_spa_shell_route($path)):',
+    'voncms_render_noscript_script_required($basePath, $path);',
     'voncms_fetch_public_profile_posts(',
     '.voncms-noscript-categories',
     '.voncms-noscript-article {',

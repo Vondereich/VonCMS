@@ -618,6 +618,35 @@ body:has(.voncms-noscript) {
     sans-serif;
 }
 
+.voncms-noscript-notice {
+  width: min(calc(100% - 2rem), 26rem);
+  margin: 20vh auto 0;
+  padding: 2rem 1.5rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #17233a;
+  text-align: center;
+}
+
+.voncms-noscript-notice h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.voncms-noscript-notice p {
+  margin: 0;
+  color: #526076;
+  line-height: 1.6;
+}
+
+.voncms-noscript-notice a {
+  display: inline-block;
+  margin-top: 1rem;
+  color: #1d4ed8;
+}
+
 .voncms-noscript-header {
   margin-bottom: 0;
   padding-bottom: clamp(1.5rem, 4vw, 2.25rem);

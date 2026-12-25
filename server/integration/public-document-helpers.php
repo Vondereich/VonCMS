@@ -359,6 +359,29 @@ $same(
 );
 
 $same('', voncms_render_noscript_categories([], '/site/'), 'no categories');
+// Sign-in, installer and dashboard need JavaScript. Without it they must say so, not stay blank.
+foreach (
+  [
+    ['login', 'to sign in.', true],
+    ['admin/posts', 'to sign in.', true],
+    ['Install', 'to install VonCMS.', false],
+  ]
+  as [$route, $purpose, $home]
+) {
+  ob_start();
+  voncms_render_noscript_script_required('/a"b/', $route);
+  $notice = (string) ob_get_clean();
+  $same(
+    [true, true, $home, false],
+    [
+      str_contains($notice, '<h1>JavaScript is off</h1>'),
+      str_contains($notice, 'then reload this page ' . $purpose),
+      str_contains($notice, 'href="/a&quot;b/"'),
+      str_contains($notice, '/a"b/'),
+    ],
+    'JavaScript notice for ' . $route,
+  );
+}
 $same(
   '<nav class="voncms-noscript-categories" aria-label="Categories"><a href="/site/">Home</a><a href="/site/?category=News">News</a></nav>',
   voncms_render_noscript_categories(['News', '', ['x']], '/site/'),

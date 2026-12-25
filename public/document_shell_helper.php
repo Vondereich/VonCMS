@@ -487,6 +487,24 @@ if (!function_exists('voncms_render_noscript_profile')) {
   }
 }
 
+if (!function_exists('voncms_render_noscript_script_required')) {
+  /** Sign-in, installer and dashboard run in the browser; say so instead of a blank page. */
+  function voncms_render_noscript_script_required(string $basePath, string $path): void
+  {
+    $isInstaller = strtolower(trim($path, '/')) === 'install'; ?>
+      <main class="voncms-noscript-notice">
+        <h1>JavaScript is off</h1>
+        <p>Turn on JavaScript in your browser settings, then reload this page <?php echo $isInstaller
+          ? 'to install VonCMS.'
+          : 'to sign in.'; ?></p>
+        <?php if (!$isInstaller): ?>
+          <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8'); ?>">Back to Home</a>
+        <?php endif; ?>
+      </main>
+    <?php
+  }
+}
+
 if (!function_exists('voncms_render_noscript_not_found')) {
   function voncms_render_noscript_not_found(string $basePath): void
   {

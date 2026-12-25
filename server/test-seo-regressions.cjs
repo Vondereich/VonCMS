@@ -41,7 +41,7 @@ const expectedEncodingOperations = {
   'public/core/ResponseHelper.php': { html_entity_decode: 1 },
   'public/document_seo_helper.php': { html_entity_decode: 2 },
   // The reading view without JavaScript decodes stored titles and names once, then escapes them.
-  'public/document_shell_helper.php': { html_entity_decode: 2, htmlspecialchars: 12 },
+  'public/document_shell_helper.php': { html_entity_decode: 2, htmlspecialchars: 13 },
   'public/index.php': { htmlspecialchars: 41 },
   // Turns a saved src attribute into the file path and the lookup key; never printed as HTML.
   'public/media_variants.php': { html_entity_decode: 2 },

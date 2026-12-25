@@ -1169,6 +1169,10 @@ $cssFile = $publicAssets['cssFile'];
         ?>
       </div>
     </noscript>
+  <?php elseif (voncms_is_private_spa_shell_route($path)): ?>
+    <noscript>
+      <?php voncms_render_noscript_script_required($basePath, $path); ?>
+    </noscript>
   <?php endif; ?>
   <noscript>
     <style>
