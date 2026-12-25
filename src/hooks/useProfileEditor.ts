@@ -1,4 +1,4 @@
-import { hasPasswordSpecialCharacter } from '../utils/security';
+import { getPasswordProblem } from '../utils/passwordRequirements';
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { API } from '../config/site.config';
@@ -64,13 +64,9 @@ export function useProfileEditor({
         toast.error('New passwords do not match');
         return;
       }
-      if (
-        newPassword.length < 8 ||
-        !/[A-Z]/.test(newPassword) ||
-        !/[0-9]/.test(newPassword) ||
-        !hasPasswordSpecialCharacter(newPassword)
-      ) {
-        toast.error('Password too weak (8+ chars, Upper, Number, Symbol)');
+      const passwordProblem = getPasswordProblem(newPassword);
+      if (passwordProblem) {
+        toast.error(passwordProblem);
         return;
       }
     }

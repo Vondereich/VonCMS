@@ -2,6 +2,8 @@ import React from 'react';
 import Gravatar from '../../../components/Gravatar';
 import { Post, User, SiteSettings } from '../../../types';
 import { useProfileEditor } from '../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../utils/passwordRequirements';
 import { X, Edit2 } from 'lucide-react';
 import { getPermalink } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
@@ -209,13 +211,14 @@ const CorporateProfile: React.FC<{
                       <input
                         id="8-chars-upper-number-symbol"
                         name="8CharsUpperNumberSymbol"
-                        aria-label="8+ chars, Upper, Number, Symbol"
+                        aria-label="New Password"
                         type="password"
-                        placeholder="8+ chars, Upper, Number, Symbol"
+                        placeholder={NEW_PASSWORD_PLACEHOLDER}
                         className="w-full px-3 py-2 border rounded-sm bg-white dark:bg-neutral-900 dark:border-neutral-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-(--corporate-accent) outline-hidden"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                       />
+                      <PasswordRequirements password={newPassword} />
                     </div>
                     <div>
                       <span className="block text-xs font-bold text-slate-500 dark:text-neutral-400 uppercase mb-1">

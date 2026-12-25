@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Post, User, SiteSettings } from '../../../types';
 import { useProfileEditor } from '../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../utils/passwordRequirements';
 import { Edit2, Save, MessageSquare, ThumbsUp } from 'lucide-react';
 
 // Theme SDK
@@ -218,7 +220,7 @@ const DigestProfile: React.FC<{
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="8+ chars, Upper, Number, Symbol"
+                        placeholder={NEW_PASSWORD_PLACEHOLDER}
                         className="w-full px-3 py-2 rounded-sm border focus:ring-1 outline-hidden"
                         style={{
                           background: colors.surface,
@@ -226,6 +228,7 @@ const DigestProfile: React.FC<{
                           color: colors.text,
                         }}
                       />
+                      <PasswordRequirements password={newPassword} />
                     </div>
                     <div>
                       <span

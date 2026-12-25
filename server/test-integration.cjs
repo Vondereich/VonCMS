@@ -187,6 +187,41 @@ try {
   fail('Development Glob Boundary: ' + error.message);
 }
 
+{
+  // The installer's checklist is the reference; every form that sets a password shares it.
+  const forms = {
+    'src/plugins/von-core/features/setup/InstallWizard.tsx': ['formData.adminPass'],
+    'src/plugins/von-core/features/auth/Login.tsx': ['password', 'password'],
+    'src/plugins/von-core/features/users/UserManager.tsx': [
+      'newUser.password',
+      'editForm.password',
+    ],
+    'src/plugins/von-core/features/users/UserProfile.tsx': ['newPassword'],
+    'src/themes/techpress/Profile.tsx': ['newPassword'],
+    'src/themes/corporate-pro/components/CorporateProfile.tsx': ['newPassword'],
+    'src/themes/digest/components/DigestProfile.tsx': ['newPassword'],
+    'src/themes/portfolio/components/PortfolioProfile.tsx': ['newPassword'],
+    'src/themes/prism/components/PrismProfile.tsx': ['newPassword'],
+  };
+  const different = Object.entries(forms).filter(([file, values]) => {
+    const source = read(file);
+    const shown = [...source.matchAll(/<PasswordRequirements\s+password=\{([^}]+)\}/g)].map(
+      (match) => match[1]
+    );
+    return (
+      JSON.stringify(shown) !== JSON.stringify(values) ||
+      /min 8 chars|Min 8 characters|8\+ chars|hasPasswordSpecialCharacter/.test(source)
+    );
+  });
+  if (different.length === 0)
+    pass('Password Requirements: every form that sets a password shows the same checklist.');
+  else
+    fail(
+      'Password Requirements: forms with their own wording: ' +
+        different.map(([file]) => file).join(', ')
+    );
+}
+
 try {
   const declaration = read('src/utils/security.ts').match(
     /export const hasPasswordSpecialCharacter[\s\S]*?;\r?\n/

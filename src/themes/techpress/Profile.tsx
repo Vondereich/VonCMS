@@ -23,6 +23,8 @@ import { decodeEntities } from '../../utils/textUtils';
 import ThemeImage from '../shared/ThemeImage';
 import { useProfileActivity } from '../../hooks/useProfileActivity';
 import { useProfileEditor } from '../../hooks/useProfileEditor';
+import PasswordRequirements from '../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../utils/passwordRequirements';
 import { getProfileDisplayRole, isOwnUserProfile, isStaffUser } from '../../utils/profileUtils';
 
 interface ProfileProps {
@@ -230,9 +232,10 @@ const TechPressProfile: React.FC<ProfileProps> = ({
                           type="password"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="8+ chars, Upper, Number, Symbol"
+                          placeholder={NEW_PASSWORD_PLACEHOLDER}
                           className="w-full bg-neutral-900 border border-neutral-700 text-white px-3 py-2 rounded-xs focus:border-green-500 outline-hidden font-mono text-sm"
                         />
+                        <PasswordRequirements password={newPassword} tone="dark" />
                       </div>
                       <div>
                         <span className="block text-[10px] font-mono text-green-400 mb-1 uppercase tracking-widest">

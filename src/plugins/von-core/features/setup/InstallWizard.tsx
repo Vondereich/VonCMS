@@ -1,4 +1,5 @@
-import { hasPasswordSpecialCharacter } from '../../../../utils/security';
+import PasswordRequirements from '../../../../components/PasswordRequirements';
+import { getPasswordProblem } from '../../../../utils/passwordRequirements';
 import React, { useState } from 'react';
 import {
   AlertCircle,
@@ -30,19 +31,8 @@ const InstallWizard: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [installWarnings, setInstallWarnings] = useState<string[]>([]);
-  const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [adminPassConfirm, setAdminPassConfirm] = useState('');
-
-  // Password validation function
-  const validatePassword = (password: string): string[] => {
-    const errors: string[] = [];
-    if (password.length < 8) errors.push('Minimum 8 characters');
-    if (!/[A-Z]/.test(password)) errors.push('At least 1 uppercase letter');
-    if (!/[0-9]/.test(password)) errors.push('At least 1 number');
-    if (!hasPasswordSpecialCharacter(password)) errors.push('At least 1 special character');
-    return errors;
-  };
 
   // Form State
   const [formData, setFormData] = useState({
@@ -60,21 +50,15 @@ const InstallWizard: React.FC = () => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
-
-    // Real-time password validation
-    if (name === 'adminPass') {
-      setPasswordErrors(validatePassword(value));
-    }
   };
 
   const handleInstall = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // Validate password before submitting
-    const pwdErrors = validatePassword(formData.adminPass);
-    if (pwdErrors.length > 0) {
-      setPasswordErrors(pwdErrors);
-      setError('Please fix password requirements before continuing.');
+    const passwordProblem = getPasswordProblem(formData.adminPass);
+    if (passwordProblem) {
+      setError(passwordProblem);
       return;
     }
 
@@ -444,7 +428,7 @@ const InstallWizard: React.FC = () => {
                           name="adminPass"
                           value={formData.adminPass}
                           onChange={handleChange}
-                          className={`w-full rounded-md border bg-white py-2.5 pl-10 pr-10 text-slate-950 outline-hidden transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 ${passwordErrors.length > 0 && formData.adminPass ? 'border-red-500' : 'border-slate-300'}`}
+                          className={`w-full rounded-md border bg-white py-2.5 pl-10 pr-10 text-slate-950 outline-hidden transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 ${formData.adminPass && getPasswordProblem(formData.adminPass) ? 'border-red-500' : 'border-slate-300'}`}
                           placeholder="Create a strong password"
                         />
                         <button
@@ -457,27 +441,7 @@ const InstallWizard: React.FC = () => {
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
                       </div>
-                      {formData.adminPass && (
-                        <div className="mt-2 space-y-1">
-                          {[
-                            'Minimum 8 characters',
-                            'At least 1 uppercase letter',
-                            'At least 1 number',
-                            'At least 1 special character',
-                          ].map((req) => {
-                            const isPassed = !passwordErrors.includes(req);
-                            return (
-                              <div
-                                key={req}
-                                className={`flex items-center gap-2 text-xs ${isPassed ? 'text-emerald-700' : 'text-red-600'}`}
-                              >
-                                {isPassed ? <Check size={12} /> : <AlertCircle size={12} />}
-                                {req}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <PasswordRequirements password={formData.adminPass} tone="light" />
                     </div>
                     <div className="space-y-2">
                       <label

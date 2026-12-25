@@ -164,6 +164,7 @@ async function run() {
     fs.cpSync(path.join(root, 'public/core'), path.join(site, 'core'), { recursive: true });
     fs.mkdirSync(path.join(site, 'api'));
     fs.mkdirSync(path.join(site, 'api/activity'));
+    fs.mkdirSync(path.join(site, 'api/security'));
     for (const file of [
       'security.php',
       'api.php',
@@ -178,6 +179,8 @@ async function run() {
       'api/post_query_helper.php',
       'api/publication_time_helper.php',
       'api/install.php',
+      'api/login.php',
+      'api/security/SecurityLogger.php',
       'api/schema_definitions_helper.php',
       'api/schema_repair_helper.php',
       'api/username_policy_helper.php',
@@ -352,6 +355,35 @@ async function run() {
             fs.existsSync(keyPath),
           'Validation failure changed install state.'
         );
+        // The sign-in form shows the wait it reads from this header.
+        fs.writeFileSync(
+          path.join(site, 'von_config.php'),
+          `<?php $pdo=new PDO('sqlite::memory:');$pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$pdo->exec('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,display_name TEXT,email TEXT,role TEXT,avatar TEXT,bio TEXT,created_at TEXT,password TEXT)');`
+        );
+        for (let attempt = 1; attempt <= 6; attempt++) {
+          const login = await request(prefix + '/api/login.php', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': JSON.parse(token.body).csrf_token,
+              Cookie: token.headers.getSetCookie()[0].split(';')[0],
+            },
+            body: JSON.stringify({ username: 'nobody', password: 'Wrong1!Password' }),
+          });
+          const wait = Number(login.headers.get('retry-after'));
+          check(
+            login.status === (attempt === 6 ? 429 : 401) &&
+              (attempt < 5 ? wait === 0 : wait > 880 && wait <= 900),
+            'Sign-in lock does not send its real wait: ' +
+              JSON.stringify({
+                attempt,
+                status: login.status,
+                wait,
+                body: login.body.slice(0, 200),
+              })
+          );
+        }
+        fs.unlinkSync(path.join(site, 'von_config.php'));
       }
       const unavailable = await request(prefix + '/api.php?action=get_settings');
       check(
@@ -391,7 +423,7 @@ async function run() {
     await stopChildren();
   }
   console.log(
-    `PASS Installer HTTP: ${checks} checks; ${useNginx ? 'real nginx/FastCGI' : 'PHP built-in server'}, root/subfolder, input errors, guarded setup key, pre-install CSRF, config and open_basedir controls. No installed DB/site.`
+    `PASS Installer HTTP: ${checks} checks; ${useNginx ? 'real nginx/FastCGI' : 'PHP built-in server'}, root/subfolder, input errors, guarded setup key, pre-install CSRF, sign-in lock wait, config and open_basedir controls. No installed DB/site.`
   );
   if (!fs.existsSync(cgi))
     console.log('NOT_RUN pre-install discovery CGI checks: PHP CGI unavailable.');

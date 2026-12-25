@@ -13,6 +13,8 @@ import { decodeEntities } from '../../../../utils/textUtils';
 import { LoadMoreButton } from '../../../../components/LoadMoreButton';
 import { useProfileActivity } from '../../../../hooks/useProfileActivity';
 import { useProfileEditor } from '../../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../../utils/passwordRequirements';
 import {
   formatDate,
   getPermalink,
@@ -235,9 +237,10 @@ const UserProfile: React.FC<ProfileProps> = ({
                       type="password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="8+ chars, Upper, Number, Symbol"
+                      placeholder={NEW_PASSWORD_PLACEHOLDER}
                       className="w-full px-4 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 focus:ring-2 focus:ring-primary-500 outline-hidden"
                     />
+                    <PasswordRequirements password={newPassword} />
                   </div>
                   <div>
                     <span className="block text-xs font-bold uppercase text-neutral-500 mb-1">

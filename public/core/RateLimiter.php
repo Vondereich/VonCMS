@@ -473,6 +473,73 @@ class RateLimiter
     }
   }
 
+  /** Seconds until this identity may try again, or 0 when it is not locked. */
+  public static function retryAfterSeconds(string $identifier): int
+  {
+    $file = self::getFilePath($identifier);
+    $handle = $file !== null && is_file($file) ? @fopen($file, 'r') : false;
+    if ($handle === false) {
+      return 0;
+    }
+    $data = flock($handle, LOCK_SH)
+      ? json_decode((string) stream_get_contents($handle), true)
+      : null;
+    flock($handle, LOCK_UN);
+    fclose($handle);
+    $lockoutUntil = is_array($data) ? $data['lockout_until'] ?? 0 : 0;
+    return is_numeric($lockoutUntil) ? max(0, (int) $lockoutUntil - time()) : 0;
+  }
+
+  /**
+   * A completed email reset proves account ownership, so a locked address gets one
+   * sign-in try. A wrong password restores the same lock, and three grants a day keep
+   * repeated resets of an own account from buying guesses against other accounts.
+   */
+  public static function allowAttemptAfterRecovery(string $identifier): void
+  {
+    if (
+      self::retryAfterSeconds($identifier) === 0 ||
+      !self::consumeFixedWindow('login-recovery:' . $identifier, 3, 86400)
+    ) {
+      return;
+    }
+    $file = self::getFilePath($identifier);
+    $handle = $file !== null ? @fopen($file, 'r+') : false;
+    if ($handle === false) {
+      self::reportStorageFailure('recovery grant open');
+      return;
+    }
+    try {
+      if (!flock($handle, LOCK_EX)) {
+        self::reportStorageFailure('recovery grant lock');
+        return;
+      }
+      $data = json_decode((string) stream_get_contents($handle), true);
+      $lockoutUntil = is_array($data) ? $data['lockout_until'] ?? 0 : 0;
+      if (!is_array($data) || !is_numeric($lockoutUntil) || (int) $lockoutUntil <= time()) {
+        return;
+      }
+      $penalty = $data['penalty_level'] ?? 0;
+      $payload = json_encode([
+        'attempts' => self::$maxAttempts - 1,
+        'lockout_until' => 0,
+        'penalty_level' => max(0, (is_numeric($penalty) ? (int) $penalty : 0) - 1),
+      ]);
+      rewind($handle);
+      if (
+        !is_string($payload) ||
+        !ftruncate($handle, 0) ||
+        fwrite($handle, $payload) !== strlen($payload) ||
+        !fflush($handle)
+      ) {
+        self::reportStorageFailure('recovery grant write');
+      }
+    } finally {
+      flock($handle, LOCK_UN);
+      fclose($handle);
+    }
+  }
+
   /** IPv6 privacy addresses share their subnet's login quota, not forwarded headers. */
   public static function normalizeLoginAddress(string $address): string
   {
@@ -811,6 +878,10 @@ class RateLimiter
   {
     if (!self::consumeAttempt($identifier)) {
       sendApiHeaders();
+      $wait = self::retryAfterSeconds($identifier ?? self::getClientIP());
+      if ($wait > 0) {
+        header('Retry-After: ' . $wait);
+      }
       http_response_code(429);
       echo json_encode(['error' => 'Too many requests. Please try again later.']);
       exit();

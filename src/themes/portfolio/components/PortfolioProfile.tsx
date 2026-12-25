@@ -2,6 +2,8 @@ import { useState } from 'react';
 import Gravatar from '../../../components/Gravatar';
 import { Post, User, Comment, SiteSettings } from '../../../types';
 import { useProfileEditor } from '../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../utils/passwordRequirements';
 import { Edit2, Save, X, Camera } from 'lucide-react';
 import { getPublicHomeHref } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
@@ -202,19 +204,20 @@ const PortfolioProfile = ({
                           className="block text-xs font-bold uppercase tracking-widest mb-1 opacity-60"
                           style={{ color: colors.text }}
                         >
-                          New Password (min 8 chars)
+                          New Password
                         </span>
                         <input
                           id="8-chars-upper-number-symbol"
                           name="8CharsUpperNumberSymbol"
-                          aria-label="8+ chars, Upper, Number, Symbol"
+                          aria-label="New Password"
                           type="password"
                           className="w-full bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-lg px-4 py-2 outline-hidden focus:ring-2 focus:ring-purple-500 transition-all font-sans"
-                          placeholder="8+ chars, Upper, Number, Symbol"
+                          placeholder={NEW_PASSWORD_PLACEHOLDER}
                           style={{ color: colors.text }}
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                         />
+                        <PasswordRequirements password={newPassword} />
                       </div>
                       <div>
                         <span

@@ -5470,6 +5470,43 @@ try {
     $result['status'] === 200 && ($result['body']['user']['id'] ?? null) === 2,
     'Distributed failures locked out the correct owner on a new IP',
   );
+  // Forgotten password: five wrong tries, an email reset, then the owner signs in at once.
+  $directory = actionFixture('locked-login-recovery');
+  $pdo = actionDatabase($directory);
+  $signIn = static fn(string $password, string $ip = '198.51.100.61'): array => actionRun(
+    $directory,
+    [['endpoint' => 'login.php', 'ip' => $ip, 'password' => $password]],
+  )[0];
+  $resetFrom = static function (string $token, string $ip) use ($directory): int {
+    return actionRun($directory, [
+      [
+        'endpoint' => 'reset_password.php',
+        'ip' => $ip,
+        'input' => ['action' => 'reset', 'token' => $token, 'password' => 'New1!Password'],
+      ],
+    ])[0]['status'];
+  };
+  for ($attempt = 1; $attempt <= 5; $attempt++) {
+    actionCheck($signIn('Wrong1!Password')['status'] === 401, 'Wrong sign-in accepted');
+    $signIn('Wrong1!Password', '198.51.100.62');
+  }
+  actionCheck($signIn('Old1!Password')['status'] === 429, 'Five wrong tries must lock sign-in');
+  $token = str_repeat('c', 64);
+  $pdo
+    ->prepare('UPDATE users SET reset_token=? WHERE id=2')
+    ->execute([voncms_account_token_digest($token)]);
+  actionCheck($resetFrom(str_repeat('d', 64), '198.51.100.61') === 400, 'Unknown token accepted');
+  actionCheck($signIn('Old1!Password')['status'] === 429, 'A rejected reset lifted the lock');
+  actionCheck($resetFrom($token, '198.51.100.61') === 200, 'Owner reset failed');
+  actionCheck(
+    $signIn('New1!Password')['status'] === 200,
+    'The owner is still locked out after resetting the password',
+  );
+  actionCheck(
+    $signIn('New1!Password', '198.51.100.62')['status'] === 429,
+    'A reset lifted the lock of another address',
+  );
+  $pdo = null;
   foreach (['zero', 'array', 'object', 'null', 'omitted'] as $kind) {
     $directory = actionFixture('managed-password-' . $kind);
     $result = actionRun($directory, [

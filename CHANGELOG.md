@@ -63,6 +63,8 @@ The first **Banyan Root** release. It combines all work since v1.28.10, includin
 
 #### Readers, email and accounts
 
+- **Sign-in after a password reset.** Resetting a forgotten password by email now lets the locked address sign in at once. Before, the new password was refused until the lock ended. One try is allowed, a wrong password brings the same lock back, and it works at most three times a day per address. The sign-in form also shows the real wait, up to 24 hours, instead of always 15 minutes.
+- **Password checklist.** The installer's live checklist now appears on every form that sets a password: registration, password reset, member profiles in all six themes and User Manager. A rejected password names what is missing. The rules themselves are unchanged.
 - **Signing in after a long break.** When a login has expired, the next sign-in works the first time. Before, it could answer "Invalid CSRF token" until the page was reloaded. The first article view of a remembered reader is counted too.
 - **Discussion.** After posting, readers see their new comment even when it starts another page, and a comment held for review says so. Likes follow the account instead of the browser, so another person on the same computer can like the same comment. A reply sent to another reply joins its thread and is hidden with it.
 - **Contact form replies.** New contact forms use the visitor's name and email as From, so Reply goes to the visitor. SMTP delivery still uses the site's sender. Existing forms keep their saved From value. Visitor names containing angle brackets no longer lose the reply address.

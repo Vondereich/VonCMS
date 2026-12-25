@@ -315,7 +315,7 @@ async function main() {
       if(!['/login.php','/register.php','/reset_password.php'].some(path=>url.pathname.endsWith(path)))throw new Error('Unexpected auth fixture endpoint');
       window.__authRequestPaths.push(url.pathname);
       window.__authRequests.push(JSON.parse(options.body));
-      return new Promise(resolve=>window.__authPending.push((body,status)=>resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}))));
+      return new Promise(resolve=>window.__authPending.push((body,status,headers={})=>resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json',...headers}}))));
     };`
         : ''
     }
@@ -7319,11 +7319,17 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         evaluate(
           `!![...document.querySelectorAll('button')].find(b=>/Resend verification email|Sending verification email/.test(b.textContent))`
         );
-      const respond = async (body, status = 200) => {
+      const respond = async (body, status = 200, headers = {}) => {
         await wait('window.__authPending.length===1');
-        await evaluate(`window.__authPending.shift()(${JSON.stringify(body)},${status})`);
+        await evaluate(
+          `window.__authPending.shift()(${JSON.stringify(body)},${status},${JSON.stringify(headers)})`
+        );
         await wait('!document.querySelector("form button[type=submit]")?.disabled');
       };
+      const passwordRules = () =>
+        evaluate(
+          `[...document.querySelectorAll('[data-password-requirements] li')].map(li=>li.dataset.met+' '+li.querySelector('[data-rule]').textContent)`
+        );
       const open = async (base = '', modal = false) => {
         await send('Page.navigate', {
           url: `http://127.0.0.1:${port}${base}/admin/auth-fixture?modal=${modal ? '1' : '0'}`,
@@ -7701,6 +7707,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         'Choose a username',
         'Registration uses neutral guidance rather than a personal-style username example'
       );
+      assert.equal(
+        await evaluate('document.querySelector("#login-514").placeholder'),
+        '8+ chars, A-Z, 0-9, !@#',
+        'Registration names every password rule, as the dashboard does'
+      );
       await screenshot('auth-register-desktop');
       for (const modal of [false, true]) {
         await open('', modal);
@@ -7830,7 +7841,29 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         );
         await fill('#login-483', 'fixture-user');
         await fill('#login-500', 'fixture@example.invalid');
+        assert.deepEqual(await passwordRules(), [], 'An empty password shows no checklist');
+        await fill('#login-514', 'abcdefgh');
+        assert.deepEqual(await passwordRules(), [
+          'true Minimum 8 characters',
+          'false At least 1 uppercase letter',
+          'false At least 1 number',
+          'false At least 1 special character',
+        ]);
+        await fill('#login-525', 'abcdefgh');
+        await click('form button[type=submit]');
+        assert.equal(
+          await evaluate(
+            'document.body.textContent.includes("Password still needs: at least 1 uppercase letter, at least 1 number, at least 1 special character.")'
+          ),
+          true,
+          'A rejected password says what to fix'
+        );
+        assert.equal(await evaluate('window.__authRequests.length'), 0);
         await fill('#login-514', 'Fixture_123!');
+        assert.equal(
+          (await passwordRules()).every((rule) => rule.startsWith('true ')),
+          true
+        );
         await fill('#login-525', 'Mismatch_123!');
         await click('form button[type=submit]');
         assert.equal(
@@ -7866,6 +7899,39 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           0,
           'Unverified registration never logs in'
         );
+        // The server owns the login lock: the form shows its wait and never blocks on its own.
+        await open(base);
+        await fill('#login-374', 'fixture-user');
+        await fill('#login-403', 'Fixture_123!');
+        for (let attempt = 1; attempt <= 6; attempt++) {
+          await click('form button[type=submit]');
+          await respond({ success: false, error: 'Invalid credentials' }, 401);
+        }
+        assert.equal(
+          await evaluate('window.__authRequests.length'),
+          6,
+          'The form must not add a lock the server did not set'
+        );
+        for (const [status, seconds, text] of [
+          [401, '900', 'Too many attempts. Try again in 15 minutes.'],
+          [429, '61', 'Too many attempts. Try again in 2 minutes.'],
+          [429, '30', 'Too many attempts. Try again in 1 minute.'],
+          [429, '3600', 'Too many attempts. Try again in 1 hour.'],
+          [429, '86400', 'Too many attempts. Try again in 24 hours.'],
+        ]) {
+          await click('form button[type=submit]');
+          await respond({ error: 'Too many requests. Please try again later.' }, status, {
+            'Retry-After': seconds,
+          });
+          assert.equal(
+            await evaluateFunction(
+              'function(text){return document.body.textContent.includes(text)}',
+              text
+            ),
+            true,
+            `Login shows the real wait: ${text}`
+          );
+        }
         await open(base);
         assert.equal(await resendVisible(), false, 'Guest must not see resend');
         await fill('#login-374', 'fixture-user');
@@ -8017,6 +8083,26 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             await evaluate('location.search.includes("reset_token")'),
             false,
             'Reset token leaves the address bar before passive work'
+          );
+          assert.equal(
+            await evaluate('document.querySelector("#login-640").placeholder'),
+            '8+ chars, A-Z, 0-9, !@#',
+            'The reset form names every password rule'
+          );
+          await fill('#login-640', 'Short1!');
+          assert.equal((await passwordRules())[0], 'false Minimum 8 characters');
+          await fill('#login-651', 'Short1!');
+          await click('form button[type=submit]');
+          assert.equal(
+            await evaluate(
+              'document.body.textContent.includes("Password still needs: minimum 8 characters.")'
+            ),
+            true
+          );
+          assert.equal(
+            await evaluate('window.__authRequests.length'),
+            0,
+            'A weak reset password is explained before it is sent'
           );
           for (const dark of [false, true]) {
             for (const width of [320, 390, 768, 1440]) {

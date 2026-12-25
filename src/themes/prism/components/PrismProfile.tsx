@@ -2,6 +2,8 @@ import React from 'react';
 import Gravatar from '../../../components/Gravatar';
 import { User, Post, Comment, SiteSettings } from '../../../types';
 import { useProfileEditor } from '../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../utils/passwordRequirements';
 import { ArrowLeft, Terminal, Cpu, LayoutDashboard } from 'lucide-react';
 import { LoadMoreButton } from '../../../components/LoadMoreButton';
 import { SafeImage } from '../../../components/SafeImage';
@@ -211,9 +213,10 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="8+ chars, Upper, Number, Symbol"
+                        placeholder={NEW_PASSWORD_PLACEHOLDER}
                         className="w-full px-3 py-2 rounded-sm bg-black border border-white/10 text-white font-mono focus:border-(--color-primary) focus:outline-hidden"
                       />
+                      <PasswordRequirements password={newPassword} tone="dark" />
                     </div>
                     <div>
                       <span className="block text-xs font-mono text-(--color-secondary) mb-1 uppercase tracking-wider">

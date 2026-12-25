@@ -1380,8 +1380,7 @@ async function checkInstallerErrors() {
       {
         formData: { adminPass: 'Qa1!Password', setupKey: 'fixture-only' },
         adminPassConfirm: 'Qa1!Password',
-        validatePassword: () => [],
-        setPasswordErrors: noop,
+        getPasswordProblem: () => null,
         setError: (message) => {
           shownError = message;
         },

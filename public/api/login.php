@@ -389,6 +389,10 @@ try {
       true,
     );
 
+    $wait = RateLimiter::retryAfterSeconds($loginRateIdentifier);
+    if ($wait > 0) {
+      header('Retry-After: ' . $wait);
+    }
     ResponseHelper::sendError('Invalid credentials', 401);
   }
 } catch (Exception $e) {

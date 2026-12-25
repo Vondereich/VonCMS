@@ -1485,6 +1485,50 @@ try {
       !RateLimiter::consumeAttempt('login:ip:failures'),
     'Owned-account success erased earlier failures.',
   );
+  // A completed email reset opens one try on a locked address; it never clears the budget.
+  $recovered = 'login:ip:recovered-owner';
+  $recoveredFile = $temp . '/' . md5($recovered) . '.json';
+  RateLimiter::allowAttemptAfterRecovery($recovered);
+  check(!is_file($recoveredFile), 'Recovery created login state for an unlocked address.');
+  check(RateLimiter::retryAfterSeconds($recovered) === 0, 'Unused address reports a wait.');
+  for ($i = 0; $i < 4; $i++) {
+    RateLimiter::consumeAttempt($recovered);
+  }
+  RateLimiter::allowAttemptAfterRecovery($recovered);
+  check(
+    json_decode(file_get_contents($recoveredFile), true)['attempts'] === 4 &&
+      RateLimiter::retryAfterSeconds($recovered) === 0,
+    'Recovery changed the attempts of an address that is not locked.',
+  );
+  RateLimiter::consumeAttempt($recovered);
+  $wait = RateLimiter::retryAfterSeconds($recovered);
+  check($wait > 895 && $wait <= 900, 'First lock does not report its real wait: ' . $wait);
+  for ($grant = 1; $grant <= 3; $grant++) {
+    RateLimiter::allowAttemptAfterRecovery($recovered);
+    check(
+      RateLimiter::consumeAttempt($recovered) && !RateLimiter::consumeAttempt($recovered),
+      'Recovery must open exactly one try: ' . $grant,
+    );
+    $wait = RateLimiter::retryAfterSeconds($recovered);
+    check($wait > 895 && $wait <= 900, 'A wrong try after recovery must restore the same lock.');
+  }
+  RateLimiter::allowAttemptAfterRecovery($recovered);
+  check(!RateLimiter::consumeAttempt($recovered), 'Repeated recovery bypasses the login lock.');
+  $signedIn = 'login:ip:recovered-sign-in';
+  for ($i = 0; $i < 5; $i++) {
+    RateLimiter::consumeAttempt($signedIn);
+  }
+  RateLimiter::allowAttemptAfterRecovery($signedIn);
+  RateLimiter::consumeAttempt($signedIn);
+  RateLimiter::refundSuccessfulAttempt($signedIn);
+  check(
+    json_decode(file_get_contents($temp . '/' . md5($signedIn) . '.json'), true) === [
+      'attempts' => 4,
+      'lockout_until' => 0,
+      'penalty_level' => 0,
+    ],
+    'Sign-in after recovery erased the earlier failures or kept the lifted lock.',
+  );
   require_once $root . '/public/api/security/SecurityLogger.php';
   $eventIdentifier = 'login:ip:security-events';
   $eventFile = $temp . '/' . md5($eventIdentifier) . '.json';
