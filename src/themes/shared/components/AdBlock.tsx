@@ -135,28 +135,53 @@ export const AdBlock: React.FC<AdBlockProps> = ({ content, className, slotId }) 
         <body>
           ${safeContent}
           <script>
-            // Links aimed at the page or the frame would be blocked or load inside the ad box.
-            document.addEventListener('click', (event) => {
-              const link = event.target instanceof Element && event.target.closest('a[target]');
-              if (link) link.target = '_blank';
-            }, true);
-            const updateHeight = () => {
-              const height = Math.ceil(Math.max(
-                document.body.scrollHeight,
-                document.body.offsetHeight
-              ));
-              if (height > 0 && window.parent) {
-                window.parent.postMessage({ type: 'adHeight', height: height }, '*');
+            // The block keeps these names apart from the ad's own globals.
+            {
+              // Links aimed at the page or the frame would be blocked or load inside the ad box.
+              document.addEventListener('click', (event) => {
+                const link = event.target instanceof Element && event.target.closest('a[target]');
+                if (link) link.target = '_blank';
+              }, true);
+              // Banner sizes are fixed by the provider, so a wider ad shrinks to fit instead of being cut.
+              const fitWidth = () => {
+                const { style } = document.body;
+                style.width = style.maxWidth = style.transform = '';
+                const slotWidth = document.documentElement.clientWidth;
+                const adWidth = document.body.scrollWidth;
+                if (!slotWidth || adWidth <= slotWidth + 1) return 1;
+                style.width = adWidth + 'px';
+                style.maxWidth = 'none';
+                style.transformOrigin = '0 0';
+                style.transform = 'scale(' + slotWidth / adWidth + ')';
+                return slotWidth / adWidth;
+              };
+              const updateHeight = () => {
+                const scale = fitWidth();
+                const height = Math.ceil(scale * Math.max(
+                  document.body.scrollHeight,
+                  document.body.offsetHeight
+                ));
+                if (height > 0 && window.parent) {
+                  window.parent.postMessage({ type: 'adHeight', height: height }, '*');
+                }
+              };
+              window.onload = () => requestAnimationFrame(updateHeight);
+              requestAnimationFrame(updateHeight);
+              window.setTimeout(updateHeight, 100);
+              window.setTimeout(updateHeight, 500);
+              window.setTimeout(updateHeight, 1000);
+              if (window.ResizeObserver) {
+                const observer = new ResizeObserver(() => updateHeight());
+                observer.observe(document.body);
               }
-            };
-            window.onload = () => requestAnimationFrame(updateHeight);
-            requestAnimationFrame(updateHeight);
-            window.setTimeout(updateHeight, 100);
-            window.setTimeout(updateHeight, 500);
-            window.setTimeout(updateHeight, 1000);
-            if (window.ResizeObserver) {
-              const observer = new ResizeObserver(() => updateHeight());
-              observer.observe(document.body);
+              let lastWidth = window.innerWidth;
+              window.addEventListener('resize', () => {
+                if (window.innerWidth === lastWidth) return;
+                lastWidth = window.innerWidth;
+                updateHeight();
+                // Responsive ads often resize themselves a moment later.
+                window.setTimeout(updateHeight, 500);
+              });
             }
           </script>
         </body>

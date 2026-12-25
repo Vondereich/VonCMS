@@ -385,8 +385,12 @@ Ads Settings provides Header, In-feed, and Popup snippets. The in-feed interval 
 listed posts, not the body of an individual article. Master Ad Switch controls these slots
 and the built-in AdSense loader; a saved AdSense verification tag remains available when
 ads are disabled. The loader does not run on login, admin, install or 404 pages. Script, iframe, and stylesheet snippets run in an isolated sandbox, and clicking one opens the
-advertiser in a new tab. Providers that need cookies on your site, or ads that float over the
-page, may not work there.
+advertiser in a new tab. Providers that need cookies on your site may not work there.
+
+Paste the provider's code as supplied. When a script banner is wider than its slot, VonCMS shrinks it
+to fit and keeps its shape. Ads must stay inside their own slot: formats that cover or float over the
+page, or read the article, do not work there.
+
 A standard AdSense ad unit is the exception: Google does not allow it inside a frame, so VonCMS
 renders it in the page for Header, In-feed and custom sidebar widgets. Paste the unit code exactly
 as supplied, with no other script. Do not use AdSense in the Popup slot; Google does not allow it.

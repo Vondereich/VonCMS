@@ -6601,6 +6601,116 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           await evaluate('document.querySelector("#qa-ad img").hasAttribute("onerror")'),
           false
         );
+        // Fixed-size banners shrink to fit a narrow slot and return to full size without a reload.
+        const fitReport = `<script>setInterval(()=>{const box=document.getElementById('fit').getBoundingClientRect();
+          parent.postMessage({type:'qaAdLayout',left:box.left,right:box.right,height:box.height,view:innerWidth},'*')},100)</script>`;
+        for (const [wide, height, tag] of [
+          [728, 90, 'img'],
+          [728, 90, 'iframe'],
+          [900, 90, 'img'],
+          [970, 250, 'img'],
+          [300, 250, 'iframe'],
+        ]) {
+          const banner =
+            tag === 'img'
+              ? `<img id="fit" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="display:block;width:${wide}px;height:${height}px">`
+              : `<iframe id="fit" src="about:blank" width="${wide}" height="${height}" style="display:block;border:0"></iframe>`;
+          await metrics(1440, 900);
+          await evaluate(`window.__qaSetAd(${JSON.stringify(banner + fitReport)})`);
+          for (const width of [390, 320, 1440]) {
+            await metrics(width, 900);
+            await evaluate('window.__qaAdReports=[]');
+            await wait('window.__qaAdReports.length>4');
+            const slot = await evaluate(
+              '(({width,height})=>({width,height}))(document.querySelector("#qa-ad iframe").getBoundingClientRect())'
+            );
+            const fit = await evaluate('window.__qaAdReports.at(-1)');
+            const scale = Math.min(1, slot.width / wide);
+            const label = `${wide}x${height} ${tag} on ${width}: ${JSON.stringify({ fit, slot })}`;
+            assert(fit.left >= 0 && fit.right <= fit.view + 1, `Banner is cut off at ${label}`);
+            assert(Math.abs(fit.right - fit.left - wide * scale) <= 2, `Banner width at ${label}`);
+            assert(
+              Math.abs(fit.height - height * scale) <= 1,
+              `Banner keeps its shape at ${label}`
+            );
+            assert(Math.abs(slot.height - height * scale) <= 2, `Slot height follows at ${label}`);
+          }
+        }
+        // A shrunk interactive ad still takes clicks and typing where they appear, and may expand.
+        const pageWidths = () =>
+          evaluate(
+            `JSON.stringify([innerWidth,document.documentElement.scrollWidth,...[...document.querySelectorAll('header,main,.ad-slot-wrapper')].map(item=>item.offsetWidth)])`
+          );
+        await metrics(390, 900);
+        await evaluate(`window.__qaSetAd('<style>i{display:block;height:20px}</style><i></i>')`);
+        await wait('document.querySelector("#qa-ad iframe")?.style.height==="20px"');
+        const widthsBefore = await pageWidths();
+        await evaluate(
+          `window.__qaAdReports=[];window.__qaSetAd(${JSON.stringify(
+            `<div id="box" style="position:relative;width:970px;height:250px;background:#ddd">
+              <input id="field" style="position:absolute;left:20px;top:150px;width:300px;height:60px">
+              <button id="more" type="button" style="position:absolute;left:860px;top:20px;width:100px;height:60px">More</button></div>
+            <script>const updateHeight=1,fitWidth=1,lastWidth=1;let clicks=0;const more=document.getElementById('more'),field=document.getElementById('field'),box=document.getElementById('box');
+              more.addEventListener('click',()=>{clicks+=1;box.style.height=clicks%2?'500px':'250px'});
+              const spot=item=>{const at=item.getBoundingClientRect();return {x:at.left+at.width/2,y:at.top+at.height/2}};
+              setInterval(()=>parent.postMessage({type:'qaAdLayout',clicks,typed:field.value,more:spot(more),field:spot(field)},'*'),100)</script>`
+          )})`
+        );
+        await wait('window.__qaAdReports.length>8');
+        assert.equal(await pageWidths(), widthsBefore, 'A wide ad must not change the page layout');
+        const clickInAd = async (name) => {
+          await evaluate(
+            `document.querySelector('#qa-ad iframe').scrollIntoView({block:'center',behavior:'instant'})`
+          );
+          // Chrome routes a click by the last painted frame position, so let the scroll paint first.
+          await pause(300);
+          const point = await evaluate(
+            `(()=>{const frame=document.querySelector('#qa-ad iframe');const at=frame.getBoundingClientRect(),spot=window.__qaAdReports.at(-1).${name};return {x:at.left+spot.x,y:at.top+spot.y}})()`
+          );
+          assert.equal(
+            await evaluate(
+              `document.elementFromPoint(${point.x},${point.y})===document.querySelector('#qa-ad iframe')`
+            ),
+            true,
+            `${name} is visible at ${JSON.stringify(point)}`
+          );
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await send('Input.dispatchMouseEvent', {
+              type,
+              button: 'left',
+              clickCount: 1,
+              ...point,
+            });
+        };
+        const adHeight = `document.querySelector("#qa-ad iframe").getBoundingClientRect()`;
+        for (const [clicks, height] of [
+          [1, 500],
+          [2, 250],
+        ]) {
+          await clickInAd('more');
+          await wait(`window.__qaAdReports.at(-1).clicks===${clicks}`);
+          await wait(`(box=>Math.abs(box.height-${height}*box.width/970)<=2)(${adHeight})`);
+        }
+        await clickInAd('field');
+        await send('Input.insertText', { text: 'voncms' });
+        await wait('window.__qaAdReports.at(-1).typed==="voncms"');
+        // A creative that sizes itself keeps its full scale.
+        await evaluate(
+          `window.__qaAdReports=[];window.__qaSetAd(${JSON.stringify(
+            `<div id="own" style="height:80px"></div><script>const own=document.getElementById('own');const size=()=>{own.style.width=innerWidth+'px'};size();addEventListener('resize',()=>setTimeout(size,200));
+              setInterval(()=>parent.postMessage({type:'qaAdLayout',own:own.getBoundingClientRect().width,view:innerWidth,transform:document.body.style.transform},'*'),100)</script>`
+          )})`
+        );
+        for (const width of [390, 320, 1440]) {
+          await metrics(width, 900);
+          await pause(700);
+          await evaluate('window.__qaAdReports=[]');
+          await wait('window.__qaAdReports.length>4');
+          const own = await evaluate('window.__qaAdReports.at(-1)');
+          assert.equal(own.own, own.view, `Responsive ad keeps its own size at ${width}`);
+          assert.equal(own.transform, '');
+        }
         // An ad click opens the advertiser in a normal tab, never inside the ad box.
         const devtools = `http://127.0.0.1:${new URL(endpoint).port}/json`;
         for (const [key, target] of [
