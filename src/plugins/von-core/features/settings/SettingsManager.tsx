@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 import toast from 'react-hot-toast';
 import {
   Settings,
@@ -89,6 +90,21 @@ const isSavedAiKeyExpired = (api?: SiteSettings['api']) => {
   );
 };
 
+const settingsTabs = [
+  'general',
+  'google',
+  'profile',
+  'permalinks',
+  'ads',
+  'categories',
+  'menu',
+  'api',
+  'tools',
+  'media',
+  'bridge',
+] as const;
+type SettingsTab = (typeof settingsTabs)[number];
+
 interface SettingsViewProps {
   settings: SiteSettings;
   onUpdate: (s: SiteSettings) => boolean | Promise<boolean>;
@@ -106,19 +122,14 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   posts = [],
   pages = [],
 }) => {
-  const [activeTab, setActiveTab] = useState<
-    | 'general'
-    | 'google'
-    | 'profile'
-    | 'permalinks'
-    | 'ads'
-    | 'categories'
-    | 'menu'
-    | 'api'
-    | 'tools'
-    | 'media'
-    | 'bridge'
-  >('general');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const { search, key: navigationKey } = useLocation();
+  const requestedTab = new URLSearchParams(search).get('tab');
+  // The navigation key lets the same alert link work again after a normal tab click.
+  useLayoutEffect(() => {
+    if (requestedTab === null) return;
+    setActiveTab(settingsTabs.find((tab) => tab === requestedTab) ?? 'general');
+  }, [requestedTab, navigationKey]);
   const [tempSettings, setTempSettings] = useState<SiteSettings>(settings);
   const draftBaselineRef = useRef<SiteSettings>(settings);
   const settingsSnapshotRef = useRef(settings);

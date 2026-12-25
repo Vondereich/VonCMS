@@ -184,6 +184,7 @@ async function main() {
         ? `settings.ads={adsEnabled:false,popupEnabled:false,inFeedFrequency:6,
       headerAd:'<!-- Header sample -->',inFeedAd:'<!-- In-feed sample -->',popupAd:'<!-- Popup sample -->'};
     settings.navigation=[];settings.api={};settings._canManageSecrets=params.get('appointed')!=='1';
+    if(params.get('alert')==='1')settings._serverInfo={integrityNeeded:true};
     window.__adsFixtureSettings=settings;`
         : ''
     }
@@ -9990,7 +9991,57 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       await checkVisibilityNotice('Public profile information', [
         'contact email stays in Settings',
       ]);
+      // A system alert names its Settings tab in the address.
+      const selectedTab = () => evaluate('document.querySelector("#settings-section")?.value');
+      for (const [query, expected] of [
+        ['?tab=tools', 'tools'],
+        ['?tab=api', 'api'],
+        ['?tab=menu', 'menu'],
+        ['?tab=unknown', 'general'],
+        ['?tab=', 'general'],
+        ['?appointed=1&tab=tools', 'general'],
+        ['?appointed=1&tab=api', 'general'],
+        ['?appointed=1&tab=profile', 'profile'],
+      ]) {
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}/zangetsu/admin/settings${query}`,
+        });
+        await wait('window.__qaReady && !!document.querySelector("#settings-section")');
+        await pause(200);
+        assert.equal(await selectedTab(), expected, `Settings opened with ${query}`);
+      }
+      const openAlert = async () => {
+        await click('button[aria-label="Open system alerts"]');
+        await wait('!!document.querySelector(\'a[href$="/admin/settings?tab=tools"]\')');
+        await click('a[href$="/admin/settings?tab=tools"]');
+        await pause(200);
+      };
+      for (const base of ['', '/zangetsu']) {
+        await metrics(1440, 1000);
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}${base}/admin/settings?alert=1`,
+        });
+        await wait('window.__qaReady && document.querySelectorAll("textarea").length===3');
+        await evaluate(`(() => {const field=document.querySelector('textarea');
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'<!-- Unsaved draft -->');
+          field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+        await openAlert();
+        assert.equal(await selectedTab(), 'tools', 'The bell opens Tools from Settings');
+        await chooseSection('ads', 'Ads');
+        await wait('document.querySelectorAll("textarea").length===3');
+        assert.equal(
+          await evaluate('document.querySelector("textarea").value'),
+          '<!-- Unsaved draft -->',
+          'Opening an alert keeps the unsaved Settings draft'
+        );
+        assert.equal(await selectedTab(), 'ads', 'A normal tab click still wins');
+        await openAlert();
+        assert.equal(await selectedTab(), 'tools', 'The same alert opens Tools again');
+      }
       assert.deepEqual(errors, []);
+      console.log(
+        'PASS Settings tab links: known, unknown and owner-only tabs; bell alerts from inside Settings, twice, with an unsaved draft kept at root/subfolder.'
+      );
       console.log(
         'PASS Browser Ads workspace: desktop/tablet height, phone stacking, native vertical resize, exact code input and independent controls; public/profile/ad/Google and protected-key guidance at root/subfolder in light/dark mode, with unchanged appointed-admin restrictions. Fixture transport only, no installed-site writes. ' +
           JSON.stringify(cases)
