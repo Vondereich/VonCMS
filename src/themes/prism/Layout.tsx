@@ -7,7 +7,6 @@ import {
   X,
   Search,
   ChevronLeft,
-  Zap,
   MessageSquare,
   Terminal,
   Menu,
@@ -1034,10 +1033,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
               )}
 
             <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-              <div className="flex items-center gap-2">
-                <Zap className="text-(--color-primary) w-5 h-5" />
-                <span className="font-bold text-white tracking-wider">{settings.siteName}</span>
-              </div>
+              <span className="font-bold text-white tracking-wider">{settings.siteName}</span>
               <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                 <a
                   href={rssPath}

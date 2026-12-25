@@ -6013,6 +6013,29 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             true,
             theme
           );
+          await evaluate(
+            'Promise.all(document.getElementById("von-cookie-preferences").getAnimations({subtree:true}).map(a=>a.finished)).then(()=>true)'
+          );
+          const bar = await evaluate(
+            '(()=>{const bar=document.getElementById("von-cookie-preferences");const box=bar.getBoundingClientRect();const buttons=Array.from(bar.querySelectorAll("button")).map(b=>{const r=b.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]});return {height:Math.round(box.height),fromBottom:Math.round(innerHeight-box.bottom),fullWidth:box.left===0&&box.width===document.documentElement.clientWidth,buttons}})()'
+          );
+          if (process.env.VONCMS_COOKIE_BAR_SHOTS) {
+            const shot = await send('Page.captureScreenshot', { format: 'png' });
+            fs.writeFileSync(
+              path.join(
+                process.env.VONCMS_COOKIE_BAR_SHOTS,
+                `${theme}-${dark ? 'dark' : 'light'}.png`
+              ),
+              Buffer.from(shot.data, 'base64')
+            );
+          }
+          const barDetails = `${theme} ${dark ? 'phone' : 'desktop'} ${JSON.stringify(bar)}`;
+          assert.ok(bar.fullWidth && bar.fromBottom === 0, 'Cookie bar position: ' + barDetails);
+          assert.ok(bar.height <= (dark ? 120 : 64), 'Cookie bar must stay slim: ' + barDetails);
+          // Declining must be as easy as accepting.
+          assert.equal(bar.buttons.length, 2, barDetails);
+          assert.deepEqual(bar.buttons[0], bar.buttons[1], barDetails);
+          assert.ok(bar.buttons[0][1] >= (dark ? 40 : 32), 'Cookie bar buttons: ' + barDetails);
           await clickLabel('Decline');
           await wait('!document.getElementById("von-cookie-preferences")');
           await clickLabel('Cookie preferences');
