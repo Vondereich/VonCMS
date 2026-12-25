@@ -73,16 +73,21 @@ import { getHeaderIdentityState } from '../../utils/siteUtils';
 // Utility for rendering ads safely (Raw HTML)
 
 // Prism Specific Components
+// The coloured copies are drawn by CSS, so crawlers and screen readers get the text once.
 const GlitchText: React.FC<{ text: string }> = ({ text }) => {
   return (
     <span className="relative inline-block group">
       <span className="relative z-10">{text}</span>
-      <span className="absolute top-0 left-0 -z-10 text-red-500 opacity-0 group-hover:opacity-100 group-hover:animate-glitch-1">
-        {text}
-      </span>
-      <span className="absolute top-0 left-0 -z-10 text-blue-500 opacity-0 group-hover:opacity-100 group-hover:animate-glitch-2">
-        {text}
-      </span>
+      <span
+        aria-hidden="true"
+        data-text={text}
+        className="absolute top-0 left-0 -z-10 text-red-500 opacity-0 before:content-[attr(data-text)] group-hover:opacity-100 group-hover:animate-glitch-1"
+      />
+      <span
+        aria-hidden="true"
+        data-text={text}
+        className="absolute top-0 left-0 -z-10 text-blue-500 opacity-0 before:content-[attr(data-text)] group-hover:opacity-100 group-hover:animate-glitch-2"
+      />
     </span>
   );
 };

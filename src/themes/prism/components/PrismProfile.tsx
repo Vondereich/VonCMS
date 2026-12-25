@@ -31,15 +31,20 @@ interface PrismProfileProps {
   settings: SiteSettings;
 }
 
+// The coloured copies are drawn by CSS, so crawlers and screen readers get the text once.
 const GlitchText: React.FC<{ text: string; className?: string }> = ({ text, className }) => (
   <span className={`relative inline-block group ${className} `}>
     <span className="relative z-10">{text}</span>
-    <span className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-secondary) opacity-0 group-hover:opacity-70 group-hover:translate-x-0.5 transition-all duration-100 select-none">
-      {text}
-    </span>
-    <span className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-primary) opacity-0 group-hover:opacity-70 group-hover:-translate-x-0.5 transition-all duration-100 select-none">
-      {text}
-    </span>
+    <span
+      aria-hidden="true"
+      data-text={text}
+      className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-secondary) opacity-0 before:content-[attr(data-text)] group-hover:opacity-70 group-hover:translate-x-0.5 transition-all duration-100 select-none"
+    />
+    <span
+      aria-hidden="true"
+      data-text={text}
+      className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-primary) opacity-0 before:content-[attr(data-text)] group-hover:opacity-70 group-hover:-translate-x-0.5 transition-all duration-100 select-none"
+    />
   </span>
 );
 

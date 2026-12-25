@@ -1333,6 +1333,16 @@ async function checkNewsletterPagination() {
   );
 }
 
+// Decorative copies of a title must not be part of the text that crawlers and screen readers get.
+function assertHeadingsSaidOnce(html, label) {
+  const headings = [...html.matchAll(/<h1\b[^>]*>(.*?)<\/h1>/gs)].map((match) =>
+    match[1].replace(/<[^>]*>/g, '').trim()
+  );
+  for (const heading of headings)
+    assert.ok(!/^(.+?)\s*\1+$/s.test(heading), `${label}: the H1 repeats its text: ${heading}`);
+  return headings;
+}
+
 function checkLeanPublicThemeRendering() {
   const php = findPhpBinary();
   assert.ok(php, 'Public projection parity needs PHP, not a reimplemented JS filter');
@@ -1417,6 +1427,9 @@ function checkLeanPublicThemeRendering() {
         `${item.basePath}/${item.id}/${view}: trimmed settings changed rendered content`
       );
       assert.ok(!actual.includes('DORMANT_'));
+      const headings = assertHeadingsSaidOnce(actual, `${item.id}/${view}`);
+      if (view !== 'home')
+        assert.ok(headings.includes(posts[0].title), `${item.id}/${view}: the title is an H1`);
       renders++;
     }
     let hydrated;
@@ -1445,6 +1458,16 @@ function checkLeanPublicThemeRendering() {
       [item.key]
     );
   });
+  const profile = render(load('src/themes/prism/components/PrismProfile.tsx').default, {
+    targetUser: user,
+    currentUser: null,
+    posts: [],
+    comments: [],
+    onBack: noop,
+    onViewPost: noop,
+    settings,
+  });
+  assert.deepEqual(assertHeadingsSaidOnce(profile, 'Prism profile'), [user.display_name]);
   console.log(
     `PASS Lean Public Settings: ${renders} actual six-theme home/article/Page render comparisons and 12 PHP-to-React hydration cases at root/subfolder; controlled React/renderers, not an installed browser.`
   );
