@@ -255,7 +255,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <a
           href={getPublicHomeHref()}
           onClick={(event) => handleCrawlableLinkClick(event, onBack)}
@@ -264,7 +264,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
           <ArrowLeft size={16} /> SYSTEM.RETURN()
         </a>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {isOwnProfile && (
             <button
               onClick={() => setIsEditing(true)}

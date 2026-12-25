@@ -16,7 +16,7 @@ The first **Banyan Root** release. It combines all work since v1.28.10, includin
 - **Cookie preferences.** The analytics consent banner is now one thin bar at the bottom of the page, and Decline and Accept have the same size. Visitors can reopen it from Cookie preferences in each bundled theme's footer to change or withdraw their choice. Withdrawing consent stops the built-in Google tag, clears the installation's native analytics identifier and keeps aggregate article/page views available.
 - **Shared profile editing.** Corporate Pro, Digest, Portfolio and Prism use the same profile editor as Default and TechPress. All themes share the same password checks and messages. Those four keep the form open until the server accepts the save, so a failed save does not lose what was typed.
 - **Corporate Pro contact.** The footer shows only the email, phone and address you filled in, never sample details.
-- **Prism footer.** Removed the lightning icon beside the site name.
+- **Prism footer.** Removed the lightning icon beside the site name. On phones, the buttons on a staff member's own profile move to a new line instead of widening the page.
 - **Theme and accessibility fixes.** Prism's mobile menu button sits at the right edge of the header, and two article buttons that did nothing are removed. The login show-password button and Corporate Pro's dark mode button have screen-reader labels. The Prism and Default homepages, and the category pages of Prism, Default and Digest, keep an H1 after the page loads. Titles in Prism are no longer repeated three times in the text that search engines and screen readers get; the colour effect on hover stays.
 
 #### Search engines and Google
