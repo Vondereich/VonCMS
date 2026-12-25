@@ -2,7 +2,7 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.28.13.** This update tidies shared code for structured data, settings and themes. An up-to-date v1.28.10, v1.28.11 or v1.28.12 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
+**Upgrading to v1.28.13.** This update tidies shared code for structured data, settings and themes. An up-to-date v1.28.10, v1.28.11 or v1.28.12 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs. On Nginx, add `fastcgi_read_timeout 270s;` as shown in the [VPS guide](VPS.md) so long AI answers are not cut off after 60 seconds.
 
 **Upgrading to v1.28.12.** This update adds loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import, and a **Send test email** button in **Settings → General**. It also refreshes dependencies. An up-to-date v1.28.10 or v1.28.11 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
 

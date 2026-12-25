@@ -253,6 +253,8 @@ location ^~ /public/temp_update/ { deny all; }
 # Server-wide security baseline. Add HSTS only after HTTPS works.
 server_tokens off;
 client_max_body_size 70m;
+# AI writing may take two minutes; the Nginx default stops waiting after 60 seconds.
+fastcgi_read_timeout 270s;
 fastcgi_hide_header X-Powered-By;
 add_header Strict-Transport-Security "max-age=31536000" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
