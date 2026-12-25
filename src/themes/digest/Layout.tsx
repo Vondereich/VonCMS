@@ -928,6 +928,10 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
         style={{ minHeight: publicPosts.posts.length === 0 ? '100svh' : undefined }}
         aria-busy={isCategoryRefreshing || undefined}
       >
+        {/* The hero title is the H1 when there is a hero. */}
+        {!heroArticle && (hasActiveSearch || !selectedCategory) && (
+          <h1 className="sr-only">{settings.siteName}</h1>
+        )}
         {/* Search / Category Header */}
         {hasActiveSearch ? (
           <div className="mb-8 pb-6 border-b" style={{ borderColor: colors.border }}>
@@ -944,12 +948,12 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
         ) : (
           selectedCategory && (
             <div className="mb-8 pb-6 border-b" style={{ borderColor: colors.border }}>
-              <h2
+              <h1
                 className="text-2xl sm:text-3xl md:text-4xl font-black"
                 style={{ color: colors.text }}
               >
                 <span style={{ color: colors.accent }}>{selectedCategory}</span>
-              </h2>
+              </h1>
               <p className="mt-2" style={{ color: colors.textSecondary }}>
                 {isInitialDiscoveryLoading
                   ? 'Loading articles'

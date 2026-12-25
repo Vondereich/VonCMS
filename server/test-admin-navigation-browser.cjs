@@ -5450,6 +5450,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               await wait(
                 '!document.querySelector("[aria-busy=true]") && document.body.textContent.includes("QA story")'
               );
+              assert.ok(
+                await evaluate(
+                  '[...document.querySelectorAll("h1")].some(node=>node.textContent.trim())'
+                ),
+                label + ': the loaded list keeps a page heading (H1)'
+              );
               const skeletonTop = pending.boxes[0]?.[1];
               const ready = (await evaluate(read('.voncms-theme-image-placeholder'))).boxes.filter(
                 (box) => box[1] >= skeletonTop - 2

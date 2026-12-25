@@ -17,7 +17,7 @@ The first **Banyan Root** release. It combines all work since v1.28.10, includin
 - **Shared profile editing.** Corporate Pro, Digest, Portfolio and Prism use the same profile editor as Default and TechPress. All themes share the same password checks and messages. Those four keep the form open until the server accepts the save, so a failed save does not lose what was typed.
 - **Corporate Pro contact.** The footer shows only the email, phone and address you filled in, never sample details.
 - **Prism footer.** Removed the lightning icon beside the site name.
-- **Theme and accessibility fixes.** Prism's mobile menu button sits at the right edge of the header, and two article buttons that did nothing are removed. The login show-password button and Corporate Pro's dark mode button have screen-reader labels. The Prism homepage and category pages keep one H1 after the page loads.
+- **Theme and accessibility fixes.** Prism's mobile menu button sits at the right edge of the header, and two article buttons that did nothing are removed. The login show-password button and Corporate Pro's dark mode button have screen-reader labels. The Prism and Default homepages, and the category pages of Prism, Default and Digest, keep an H1 after the page loads.
 
 #### Search engines and Google
 

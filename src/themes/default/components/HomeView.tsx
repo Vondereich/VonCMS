@@ -134,6 +134,7 @@ const HomeView: React.FC<{
       style={{ minHeight: finalPosts.length === 0 ? '100svh' : undefined }}
       aria-busy={isCategoryRefreshing || undefined}
     >
+      {!selectedCategory && <h1 className="sr-only">{settings.siteName}</h1>}
       <div className="max-w-md mx-auto relative mb-8 mt-8">
         <div className="relative group">
           <input
@@ -176,9 +177,9 @@ const HomeView: React.FC<{
         <div>
           {selectedCategory && (
             <div className="mb-8 text-center animate-fade-in">
-              <h3 className="text-2xl font-bold text-neutral-800 dark:text-white">
+              <h1 className="text-2xl font-bold text-neutral-800 dark:text-white">
                 Category: <span className="text-primary-600">"{selectedCategory}"</span>
-              </h3>
+              </h1>
               <PublicDiscoveryRefreshStatus
                 active={isCategoryRefreshing}
                 className="mx-auto mt-3 text-primary-600 dark:text-primary-400"
