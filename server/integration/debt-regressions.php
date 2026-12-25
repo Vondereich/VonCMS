@@ -191,6 +191,59 @@ $same(
   'Redirect limit matches storage',
 );
 
+// An expired login must not hand out a token that the session check then throws away.
+$sessions = sys_get_temp_dir() . '/voncms-debt-' . bin2hex(random_bytes(6));
+mkdir($sessions);
+$sessionRequest = static function (string $prepare, string $script) use (
+  $public,
+  $sessions,
+): array {
+  $code =
+    'session_save_path(' .
+    var_export($sessions, true) .
+    ');session_id("qadebtsession");' .
+    '$_COOKIE=[session_name()=>"qadebtsession"];$_GET=["action"=>"get_csrf_token"];' .
+    '$_SERVER["REQUEST_METHOD"]="GET";$_SERVER["HTTP_USER_AGENT"]="QA Browser";$_SERVER["SCRIPT_NAME"]="/' .
+    $script .
+    '";' .
+    $prepare .
+    'require ' .
+    var_export($public . '/' . $script, true) .
+    ';';
+  $process = proc_open(
+    [PHP_BINARY, '-d', 'log_errors=0', '-r', $code],
+    [1 => ['pipe', 'w']],
+    $pipes,
+  );
+  $output = (string) stream_get_contents($pipes[1]);
+  proc_close($process);
+  return json_decode($output, true) ?? ['output' => $output];
+};
+foreach (['expired' => 7200, 'active' => 60] as $state => $age) {
+  $first = $sessionRequest(
+    'session_start();$_SESSION=["user"=>["id"=>"1","role"=>"Root"],"csrf_token"=>"' .
+      str_repeat('a', 64) .
+      '","ua_bind"=>hash("sha256","QA Browser"),"last_activity"=>time()-' .
+      $age .
+      ',"auth_started_at"=>time()-' .
+      $age .
+      '];session_write_close();session_id("qadebtsession");',
+    'api.php',
+  );
+  if ($state === 'expired') {
+    $check = $sessionRequest('', 'api/check_auth.php');
+    $same(false, $check['authenticated'] ?? null, 'Expired login is signed out');
+  }
+  $second = $sessionRequest('', 'api.php');
+  $same(
+    [64, $first['csrf_token'] ?? null],
+    [strlen((string) ($first['csrf_token'] ?? '')), $second['csrf_token'] ?? null],
+    "Token after an $state login",
+  );
+}
+array_map('unlink', glob($sessions . '/*') ?: []);
+rmdir($sessions);
+
 // Scheduled articles reach IndexNow when they go live, not only when an editor presses Publish.
 final class IndexNow
 {
@@ -233,5 +286,5 @@ register_shutdown_function(static function () use (&$checks, &$failures): void {
     fwrite(STDERR, implode("\n", $failures) . "\n");
     exit(1);
   }
-  echo "PASS Older defects: $checks restore, WordPress, media, RSS, contact, category, redirect and scheduler checks.\n";
+  echo "PASS Older defects: $checks restore, WordPress, media, RSS, contact, category, redirect, session and scheduler checks.\n";
 });

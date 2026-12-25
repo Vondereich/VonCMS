@@ -185,7 +185,8 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
 
   // Track page views (Monolithic Tracking)
   useEffect(() => {
-    if (props.isRoutePending) return;
+    // The session check can replace the session, and with it the token this request needs.
+    if (props.isRoutePending || props.isAuthLoading) return;
     // The PHP document remembers a declared crawler even if its renderer uses a browser UA.
     // This is measurement hygiene, not an authentication or anti-fraud signal.
     if (
@@ -249,6 +250,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
     };
   }, [
     props.isRoutePending,
+    props.isAuthLoading,
     props.routeEffectsKey,
     currentView,
     selectedPostId,

@@ -4451,6 +4451,10 @@ async function checkNativeCrawlerTracking() {
             selectedPost: view === 'single-post' ? posts[0] : null,
             selectedPage: view === 'page' ? { id: '8', title: 'QA Page' } : null,
           };
+          Component({ ...props, isAuthLoading: true });
+          for (const effect of effects.splice(0)) effect();
+          await Promise.resolve();
+          assert.equal(calls.length, 0, 'A view waits for the session check that owns the token');
           Component(props);
           for (const effect of effects) effect();
           await Promise.resolve();

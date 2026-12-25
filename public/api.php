@@ -32,6 +32,8 @@ switch ($action) {
     break;
 
   case 'get_csrf_token':
+    // Clear an expired login first; otherwise the next session check discards this token.
+    SessionManager::isValid();
     echo json_encode(['csrf_token' => CSRFProtection::getToken()]);
     break;
 
