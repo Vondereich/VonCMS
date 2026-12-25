@@ -960,6 +960,7 @@ if (($argv[1] ?? '') === '--worker') {
         : ['action' => 'delete', 'commentId' => $case === 'not-owner' ? '12' : '10'];
   } elseif ($endpoint === 'get_settings.php') {
     require $root . '/public/public_render_helper.php';
+    require_once $root . '/public/core/SettingsStorage.php';
     require $root . '/public/api/ai_provider_helper.php';
     function voncms_public_cache_key(string $scope, array $parts): string
     {

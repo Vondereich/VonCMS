@@ -6149,8 +6149,11 @@ if (
 const saveSettingsContent = read('public/api/save_settings.php');
 const settingsStorageContent = read('public/core/SettingsStorage.php');
 const getSettingsContent = read('public/api/get_settings.php');
-const getSettingsPublicContractContent =
-  getSettingsContent + '\n' + read('public/public_render_helper.php');
+const getSettingsPublicContractContent = [
+  getSettingsContent,
+  read('public/public_render_helper.php'),
+  settingsStorageContent,
+].join('\n');
 const dateFormatUtilityContent = read('src/utils/dateFormat.ts');
 const dateFormatSettingsContract = [
   read('src/types.ts'),
@@ -6174,9 +6177,9 @@ assertIncludes(
     "dateFormat: _s?.dateFormat || 'month_day_year_long'",
     'aria-label="Date Format"',
     'SITE_DATE_FORMAT_OPTIONS.map',
-    "['dateFormat', 'general', 'date_format', 'string']",
     "ResponseHelper::sendError('Invalid date format.', 400);",
-    "'date_format',",
+    "['dateFormat', 'general', 'date_format', 'string', true]",
+    'voncms_assign_setting($settings, $group, $key, $value);',
     "['general', 'date_format', 'month_day_year_long', 'string']",
     "['general', 'time_zone', 'UTC', 'string']",
     "'timeZone'              => $timeZoneValue",
@@ -6255,7 +6258,7 @@ assertIncludes(
     '$isAdmin = $hasSessionUser && SessionManager::isAdmin();',
     '$isPrimaryAdmin = $isAdmin && SessionManager::isPrimaryAdmin();',
     'voncms_project_public_admin_profile',
-    "$key === 'admin_profile'",
+    "unset($settings['adminProfile']);",
     'SecurityHelper::maskSensitiveData($settings);',
     "header('Cache-Control: no-cache, no-store, must-revalidate');",
   ],
@@ -7367,8 +7370,8 @@ if (
   saveSettingsContent.includes(
     "ResponseHelper::sendError('Primary Admin permission is required for these settings.', 403);"
   ) &&
-  settingsStorageContent.includes("['activePlugins', 'plugins', 'active_plugins', 'json']") &&
-  settingsStorageContent.includes("['pluginConfig', 'plugins', 'plugin_config', 'json']") &&
+  settingsStorageContent.includes("['activePlugins', 'plugins', 'active_plugins', 'json', true]") &&
+  settingsStorageContent.includes("['pluginConfig', 'plugins', 'plugin_config', 'json', true]") &&
   saveSettingsContent.includes('$mappings = voncms_settings_mappings();') &&
   appointedAdminSettingsCommit >= 0 &&
   appointedAdminSettingsCachePurge > appointedAdminSettingsCommit &&
@@ -8009,12 +8012,13 @@ assertExcludes(
 
 assertIncludes(
   'Robots Settings Persistence Contract',
-  read('public/api/get_settings.php') +
+  read('public/core/SettingsStorage.php') +
     read('public/api/save_settings.php') +
     read('public/robots.php'),
   [
     "'robots_txt'",
-    "['seo']['robotsTxt']",
+    "case 'seo.robots_txt':",
+    "$seo['robotsTxt'] = $value;",
     "setting_key = 'site_config'",
     'json_decode',
     'normalizeRobotsContent',
@@ -10733,7 +10737,7 @@ assertIncludes(
     'Comments are disabled for this site.',
     '$discussionEnabledValue = true;',
     "'discussionEnabled'      => $discussionEnabledValue,",
-    "'discussion_enabled',",
+    'foreach (voncms_public_setting_keys() as $group => $keys) {',
   ],
   'Public Discussion Toggle Rendering: disabled comments show the disabled notice instead of an empty public discussion shell.',
   'Public Discussion Toggle Rendering: disabled comments can still leak an empty public discussion shell.'
@@ -14024,7 +14028,9 @@ if (
   publicIndexHtmlContent.includes('window.__INITIAL_SETTINGS_READY__ =') &&
   publicIndexHtmlContent.includes('array_merge($publicSettingsSnapshot, [') &&
   phpPublicRenderHelperContent.includes('function voncms_build_public_settings_projection') &&
-  phpPublicRenderHelperContent.includes("setting_group = 'plugins'") &&
+  phpPublicRenderHelperContent.includes(
+    'foreach (voncms_public_setting_keys() as $group => $keys) {'
+  ) &&
   !phpPublicRenderHelperContent.includes("setting_group = 'api'") &&
   getSettingsSourceContent.includes('$settings = voncms_build_public_settings_projection($pdo);') &&
   !getSettingsSourceContent.includes('function voncms_project_public_admin_profile') &&
@@ -14529,11 +14535,11 @@ assertIncludes(
 
 assertIncludes(
   'Legacy Contact Settings Privacy Boundary',
-  getSettingsContent + '\n' + saveSettingsContent,
+  getSettingsContent + '\n' + saveSettingsContent + '\n' + settingsStorageContent,
   [
     'if (!$isAdmin) {',
     '$settings = voncms_build_public_settings_projection($pdo);',
-    "if ($key === 'forms')",
+    "['contactForms', 'contact', 'forms', 'json'],",
     "if (empty($settings['contactForms']))",
     "($group === 'contact' && $dbKey === 'forms')",
   ],
@@ -16495,7 +16501,7 @@ assertIncludes(
   'Site Name SSR Whitespace Guard',
   phpPublicRenderHelperContent,
   [
-    "$settings['siteName'] = voncms_normalize_public_site_name((string) $value);",
+    '$value = voncms_normalize_public_site_name((string) $value);',
     "$siteNameValue = trim((string) ($publicSettings['siteName'] ?? ''));",
   ],
   'Site Name SSR Whitespace Guard: legacy stored site names render without leading or trailing whitespace.',
@@ -17452,7 +17458,7 @@ const headerIdentityPersistenceMarkers = [
   generalSettingsContent.includes("onChange('useLogoAsTitle', mode === 'logo_only')"),
   saveSettingsContent.includes("['logo_and_text', 'logo_only', 'text_only']"),
   read('public/core/SettingsStorage.php').includes(
-    "['headerIdentityMode', 'general', 'header_identity_mode', 'string']"
+    "['headerIdentityMode', 'general', 'header_identity_mode', 'string', true]"
   ),
   saveSettingsContent.includes(
     "$settings['headerIdentityMode'] = $legacyLogoAsTitle ? 'logo_only' : 'logo_and_text';"
@@ -17542,7 +17548,7 @@ if (
   logoGeneralSettingsContent.includes("onChange('invertLogoInDarkMode', e.target.checked)") &&
   logoGeneralSettingsContent.includes('Invert logo in dark mode') &&
   read('public/core/SettingsStorage.php').includes(
-    "['invertLogoInDarkMode', 'general', 'invert_logo_in_dark_mode', 'boolean']"
+    "['invertLogoInDarkMode', 'general', 'invert_logo_in_dark_mode', 'boolean', true]"
   ) &&
   getSettingsPublicContractContent.includes("'invert_logo_in_dark_mode'") &&
   publicInstallSqlContent.includes("('general', 'invert_logo_in_dark_mode', 'false', 'boolean'") &&

@@ -5,6 +5,7 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 ### [v1.28.13] - In Development
 
 - **Structured data after a click.** Moving between pages inside the site now gives the same structured data as opening the page directly: profiles use `ProfilePage`, Pages carry their image, and only articles and Pages list breadcrumbs. Search engines already read the complete version on first load.
+- **One settings list.** Saving, the dashboard and public pages now read setting names from the same list, which also marks what guests may see. A new setting is added in one place.
 
 ### [v1.28.12] - In Development
 

@@ -1,6 +1,10 @@
 <?php
 /** Older defects found by the 1.28.12 full-file audit. No database server or site files are used. */
 define('VONCMS_CORE_LOADED', true);
+function is_https(): bool
+{
+  return false;
+}
 define('VONCMS_WP_IMPORT_CONTEXT', true);
 [, $public] = $argv;
 $_SERVER['SCRIPT_FILENAME'] = $public . '/index.php';
@@ -243,6 +247,77 @@ foreach (['expired' => 7200, 'active' => 60] as $state => $age) {
 }
 array_map('unlink', glob($sessions . '/*') ?: []);
 rmdir($sessions);
+
+// One settings map serves saving, the admin reader and the guest reader.
+require_once $public . '/core/SettingsStorage.php';
+require_once $public . '/public_render_helper.php';
+foreach (voncms_settings_mappings() as [$name, $group, $key]) {
+  $value = match ($name) {
+    'postsPerPage' => 12,
+    'metaDescriptionLimit' => 150,
+    'activePlugins', 'customPlugins', 'pluginConfig' => [],
+    default => 'value',
+  };
+  $read = [];
+  voncms_assign_setting($read, $group, $key, $value);
+  $same($value, $read[$name] ?? null, "Setting $name is read under the name it was saved");
+}
+$read = [];
+foreach (
+  [
+    ['ads', 'ads_config', ''],
+    ['ads', 'configuration', 'old'],
+    ['share', 'sharePlacement', 'top'],
+    ['share', 'share_placement', 'none'],
+    ['weird', 'thing', 'x'],
+  ]
+  as [$group, $key, $value]
+) {
+  voncms_assign_setting($read, $group, $key, $value);
+}
+$same(['ads' => '', 'sharePlacement' => 'top'], $read, 'Older setting rows keep their priority');
+// Guests see exactly these rows. Extending the list is a privacy decision.
+$same(
+  [
+    'general' => [
+      'site_name',
+      'site_description',
+      'site_tagline',
+      'site_language',
+      'posts_per_page',
+      'meta_description_limit',
+      'maintenance_mode',
+      'logo_url',
+      'header_identity_mode',
+      'use_logo_as_title',
+      'invert_logo_in_dark_mode',
+      'favicon_url',
+      'og_image_url',
+      'og_image_square_url',
+      'discussion_enabled',
+      'registration_enabled',
+      'permalink_structure',
+      'domain_url',
+      'time_zone',
+      'date_format',
+      'admin_profile',
+    ],
+    'share' => ['share_placement', 'sharePlacement'],
+    'seo' => ['site_config'],
+    'theme' => ['active_theme_id', 'customization'],
+    'navigation' => ['menu_items'],
+    'sidebar' => ['layout'],
+    'content' => ['categories'],
+    'plugins' => ['active_plugins', 'custom_plugins', 'plugin_config'],
+    'footer' => ['links'],
+    'ads' => ['ads_config', 'configuration'],
+    'newsletter' => ['newsletter_config', 'configuration'],
+    'analytics' => ['config'],
+    'media' => ['optimization', 'performance'],
+  ],
+  voncms_public_setting_keys(),
+  'Guest settings allowlist',
+);
 
 // Scheduled articles reach IndexNow when they go live, not only when an editor presses Publish.
 final class IndexNow

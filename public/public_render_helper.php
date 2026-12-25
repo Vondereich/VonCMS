@@ -490,30 +490,23 @@ if (!function_exists('voncms_build_public_settings_projection')) {
    */
   function voncms_build_public_settings_projection(PDO $pdo): array
   {
+    require_once __DIR__ . '/core/DataBoundary.php';
+    require_once __DIR__ . '/core/SettingsStorage.php';
+    $conditions = [];
+    $parameters = [];
+    foreach (voncms_public_setting_keys() as $group => $keys) {
+      $conditions[] =
+        '(setting_group = ? AND setting_key IN (' .
+        implode(', ', array_fill(0, count($keys), '?')) .
+        '))';
+      array_push($parameters, $group, ...$keys);
+    }
     $stmt = $pdo->prepare(
-      "SELECT setting_group, setting_key, setting_value, setting_type FROM settings
-       WHERE (setting_group = 'general' AND setting_key IN (
-         'site_language', 'site_name', 'site_description', 'site_tagline', 'domain_url',
-         'logo_url', 'header_identity_mode', 'use_logo_as_title', 'invert_logo_in_dark_mode',
-         'favicon_url', 'og_image_url', 'og_image_square_url', 'discussion_enabled',
-         'registration_enabled', 'maintenance_mode', 'permalink_structure', 'time_zone',
-         'date_format', 'posts_per_page', 'admin_profile', 'meta_description_limit'
-       ))
-       OR (setting_group = 'ads' AND setting_key IN ('ads_config', 'configuration'))
-       OR (setting_group = 'analytics' AND setting_key = 'config')
-       OR (setting_group = 'content' AND setting_key = 'categories')
-       OR (setting_group = 'footer' AND setting_key = 'links')
-       OR (setting_group = 'media' AND setting_key IN ('optimization', 'performance'))
-       OR (setting_group = 'navigation' AND setting_key = 'menu_items')
-       OR (setting_group = 'newsletter' AND setting_key IN ('newsletter_config', 'configuration'))
-       OR (setting_group = 'plugins' AND setting_key IN ('active_plugins', 'custom_plugins', 'plugin_config'))
-       OR (setting_group = 'seo' AND setting_key = 'site_config')
-       OR (setting_group = 'share' AND setting_key IN ('share_placement', 'sharePlacement'))
-       OR (setting_group = 'sidebar' AND setting_key = 'layout')
-       OR (setting_group = 'theme' AND setting_key IN ('active_theme_id', 'customization'))
-       ORDER BY setting_group, setting_key",
+      'SELECT setting_group, setting_key, setting_value, setting_type FROM settings WHERE ' .
+        implode(' OR ', $conditions) .
+        ' ORDER BY setting_group, setting_key',
     );
-    $stmt->execute();
+    $stmt->execute($parameters);
 
     $settings = ['siteName' => voncms_normalize_public_site_name('')];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
@@ -524,119 +517,11 @@ if (!function_exists('voncms_build_public_settings_projection')) {
         (string) ($row['setting_type'] ?? 'string'),
       );
 
-      switch ($group) {
-        case 'general':
-          if ($key === 'permalink_structure') {
-            $settings['permalinkStructure'] = $value;
-          } elseif ($key === 'admin_profile') {
-            $settings['adminProfile'] = $value;
-          } elseif ($key === 'domain_url') {
-            $settings['domainUrl'] = $value;
-            $settings['siteUrl'] = ResponseHelper::scrubUrl($value);
-          } elseif ($key === 'posts_per_page') {
-            $settings['postsPerPage'] = max(6, min(50, (int) $value));
-          } elseif ($key === 'meta_description_limit') {
-            $limit = filter_var($value, FILTER_VALIDATE_INT);
-            $settings['metaDescriptionLimit'] =
-              is_int($limit) && $limit >= 1 && $limit <= 250 ? $limit : 160;
-          } elseif ($key === 'site_language') {
-            $settings['site_language'] = $value;
-            $settings['siteLanguage'] = $value;
-          } elseif ($key === 'site_name') {
-            // Resolve legacy entities once for SSR, its bootstrap and public API reads.
-            $settings['siteName'] = voncms_normalize_public_site_name((string) $value);
-          } else {
-            $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
-            $settings[$camelKey] = $value;
-          }
-          break;
-
-        case 'ads':
-          if (
-            $key === 'ads_config' ||
-            ($key === 'configuration' && !array_key_exists('ads', $settings))
-          ) {
-            $settings['ads'] = $value;
-          }
-          break;
-
-        case 'analytics':
-          if ($key === 'config') {
-            $settings['analytics'] = $value;
-          }
-          break;
-
-        case 'content':
-          if ($key === 'categories') {
-            $settings['categories'] = $value;
-          }
-          break;
-
-        case 'footer':
-          if ($key === 'links') {
-            $settings['footerLinks'] = $value;
-          }
-          break;
-
-        case 'media':
-          $settings['media'] ??= [];
-          $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
-          $settings['media'][$camelKey] = $value;
-          break;
-
-        case 'navigation':
-          if ($key === 'menu_items') {
-            $settings['navigation'] = $value;
-          }
-          break;
-
-        case 'newsletter':
-          if (
-            $key === 'newsletter_config' ||
-            ($key === 'configuration' && !array_key_exists('newsletter', $settings))
-          ) {
-            $settings['newsletter'] = $value;
-          }
-          break;
-
-        case 'plugins':
-          if ($key === 'active_plugins') {
-            $settings['activePlugins'] = voncms_normalize_plugin_settings_value($key, $value);
-          } elseif ($key === 'custom_plugins') {
-            $settings['customPlugins'] = voncms_normalize_plugin_settings_value($key, $value);
-          } elseif ($key === 'plugin_config') {
-            $settings['pluginConfig'] = voncms_normalize_plugin_settings_value($key, $value);
-          }
-          break;
-
-        case 'seo':
-          if ($key === 'site_config') {
-            $settings['seo'] = $value;
-          }
-          break;
-
-        case 'share':
-          if ($key === 'sharePlacement') {
-            $settings['sharePlacement'] = $value;
-          } elseif ($key === 'share_placement' && !isset($settings['sharePlacement'])) {
-            $settings['sharePlacement'] = $value;
-          }
-          break;
-
-        case 'sidebar':
-          if ($key === 'layout') {
-            $settings['sidebarLayout'] = $value;
-          }
-          break;
-
-        case 'theme':
-          if ($key === 'active_theme_id') {
-            $settings['activeThemeId'] = $value;
-          } elseif ($key === 'customization') {
-            $settings['theme'] = $value;
-          }
-          break;
+      if ($group === 'general' && $key === 'site_name') {
+        // Resolve legacy entities once for SSR, its bootstrap and public API reads.
+        $value = voncms_normalize_public_site_name((string) $value);
       }
+      voncms_assign_setting($settings, $group, $key, $value);
     }
 
     $currentTime = date('Y-m-d H:i:s');
