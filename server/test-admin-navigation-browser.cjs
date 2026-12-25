@@ -10105,6 +10105,52 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           assert.ok(gallery.first.text.includes(text), 'gallery text: ' + text);
         assert.deepEqual(gallery.again, gallery.first, 'a second open changes nothing');
         assert.equal(gallery.stays, true, 'clicking a linked picture edits it');
+        // A space that sits alone in bold, coloured or Word markup still separates two words.
+        const spacing = await evaluate(`(async()=>{
+          const {sanitizeEditorHtml,sanitizePastedHtml}=await import('/src/utils/security.ts');
+          const words=html=>new DOMParser().parseFromString(html,'text/html').body.textContent;
+          const root=document.querySelector('.ProseMirror');
+          const editor=root.editor;
+          const paste=async html=>{
+            editor.commands.setContent('<p></p>');editor.commands.focus('end');
+            const data=new DataTransfer();data.setData('text/html',html);
+            root.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+            await new Promise(done=>setTimeout(done,50));
+            const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');
+            page.querySelectorAll('*').forEach(node=>[...node.attributes].forEach(a=>a.name!=='start'&&node.removeAttribute(a.name)));
+            page.querySelectorAll('li > p').forEach(node=>node.replaceWith(...node.childNodes));
+            return page.body.innerHTML.replace(/(<p><\\/p>)+$/,'');
+          };
+          const item=(level,marker,text,cls='CxSpMiddle')=>'<p class="MsoListParagraph'+cls+'" style="margin-left:.5in;color:black;mso-list:l0 level'+level+' lfo1"><!--[if !supportLists]--><span style="font-family:Symbol"><span style="mso-list:Ignore">'+marker+'<span style="font:7pt Times">&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->'+text+'<o:p></o:p></p>\\n';
+          return {
+            saved:words(sanitizeEditorHtml('<p>satu<strong> </strong>dua<u><em> </em></u>tiga</p>')),
+            pasted:words(sanitizePastedHtml('<p><span>satu</span><span> </span><span>dua</span><b>&nbsp;</b>tiga</p>')),
+            kept:words(sanitizePastedHtml('<p>It is recommended to rest.</p><p>The event was sponsored by a bank.</p><ul><li><a href="https://a.my/">A</a></li><li><a href="https://b.my/">B</a></li><li><a href="https://c.my/">C</a></li></ul><table><tbody><tr><td><a href="https://d.my/">D</a></td><td><a href="https://e.my/">E</a></td><td><a href="https://f.my/">F</a></td></tr></tbody></table>')),
+            labels:words(sanitizePastedHtml('<p>Advertisement</p><p>Teks</p><p>Share this article:</p><p>You may also like</p>')),
+            blank:sanitizeEditorHtml('<p>satu</p><p> </p><p><strong></strong></p><p>dua</p>'),
+            bullets:await paste('<p>Senarai:</p>'+item(1,'·','satu','CxSpFirst')+item(2,'o','anak')+item(1,'·','<b>dua</b> akhir','CxSpLast')+'<p>Tamat</p>'),
+            numbers:await paste(item(1,'3.','tiga')+item(1,'4.','empat')),
+          };
+        })()`);
+        assert.equal(spacing.saved, 'satu dua tiga', 'saving keeps a formatted space');
+        assert.equal(spacing.pasted, 'satu dua tiga', 'pasting keeps a formatted space');
+        assert.equal(
+          spacing.kept,
+          'It is recommended to rest.The event was sponsored by a bank.ABCDEF',
+          'pasting never drops sentences, reference lists or tables'
+        );
+        assert.equal(spacing.labels, 'Teks', 'bare page labels are still dropped');
+        assert.equal(spacing.blank, '<p>satu</p><p>dua</p>', 'empty paragraphs are still removed');
+        assert.equal(
+          spacing.bullets,
+          '<p>Senarai:</p><ul><li>satu<ul><li>anak</li></ul></li><li><strong>dua</strong> akhir</li></ul><p>Tamat</p>',
+          'a Word list stays a list'
+        );
+        assert.equal(
+          spacing.numbers,
+          '<ol start="3"><li>tiga</li><li>empat</li></ol>',
+          'a numbered Word list keeps its first number'
+        );
         // Stored HTML differs from the editor's own spelling. Opening it is not an edit.
         await open(base, 'post&id=42&stored=1');
         await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored")');
