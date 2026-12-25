@@ -888,7 +888,6 @@ function voncms_ai_generate_with_fallback(
     $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $curlError = curl_errno($ch);
     $curlFailed = $response === false || $curlError !== 0;
-    curl_close($ch);
 
     $data = $curlFailed ? [] : json_decode((string) $response, true);
     $providerError = is_array($data) && is_array($data['error'] ?? null) ? $data['error'] : [];

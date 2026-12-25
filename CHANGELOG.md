@@ -74,6 +74,8 @@ The first **Banyan Root** release. It combines all work since v1.28.10, includin
 
 - **Time zones.** General Settings lists 82 zones, including India, Russia and more of Asia, Europe and Latin America. Offsets are worked out for the current year.
 - **System alert links.** Alerts in the owner bell open Settings on the Tools tab, also when Settings is already open. Before, they opened General. Unsaved changes stay in place.
+- **Safer CSV exports.** A visitor's browser name containing `\"` could add its own cells, including formulas, to the exported security log. Security and newsletter exports now keep it in one cell.
+- **PHP 8.4 to 8.6.** Image uploads, AI requests and CSV exports no longer write PHP deprecation notices to the server log.
 - **Database Repair alerts.** The owner bell reports missing or pending Related Posts archive indexes, and checks all capabilities from the shared repair manifest. Successful archive initialization is reported by Database Repair and refreshes the alert.
 - **One settings list.** Saving, the dashboard and public pages now read setting names from the same list, which also marks what guests may see. A new setting is added in one place.
 - **Shared theme parts.** The six themes now share one version of menu links, the tablet menu, the SEO switch and the signed-in account menu, so a fix reaches all of them. The Theme SDK offers the same parts to custom themes.

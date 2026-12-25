@@ -12750,6 +12750,29 @@ if (/\bimagedestroy\s*\(/.test(imageProcessorContent)) {
   pass('GD Object Lifecycle: PHP GD objects are released without deprecated destruction calls.');
 }
 
+// PHP 8.4 and later log a notice for each of these. An empty CSV escape also keeps \" in one cell.
+const lapsedPhpCalls = walkFiles(path.join(root, 'public'), (file) =>
+  file.endsWith('.php')
+).flatMap((file) => {
+  const content = fs.readFileSync(file, 'utf8');
+  const name = path.relative(root, file);
+  return [
+    ...[
+      ...content.matchAll(
+        /\b(curl_close|curl_share_close|finfo_close|imagedestroy|xml_parser_free)\s*\(/g
+      ),
+    ].map((match) => `${name}: ${match[1]}`),
+    ...[...content.matchAll(/\b(fputcsv|fgetcsv|str_getcsv)\s*\(([\s\S]*?)\);/g)]
+      .filter((match) => !match[2].includes("escape: ''"))
+      .map((match) => `${name}: ${match[1]} without an empty escape`),
+  ];
+});
+if (lapsedPhpCalls.length === 0) {
+  pass('PHP 8.6 Compatibility: public PHP avoids calls that PHP 8.4 to 8.6 deprecate.');
+} else {
+  fail(`PHP 8.6 Compatibility: deprecated calls remain: ${lapsedPhpCalls.join('; ')}`);
+}
+
 const siteUtilsImageContent = read('src/utils/siteUtils.ts');
 assertIncludes(
   'Thumbnail Object Position Contract',

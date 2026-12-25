@@ -638,7 +638,6 @@ try {
     function curl_exec($ch) { return $GLOBALS["gemini_responses"][$ch]["body"]; }
     function curl_getinfo($ch, $option) { return $GLOBALS["gemini_responses"][$ch]["status"]; }
     function curl_errno($ch) { return $GLOBALS["gemini_responses"][$ch]["error"] ?? 0; }
-    function curl_close($ch) {}
     function error_log($message) { $GLOBALS["gemini_logs"][] = $message; return true; }
   ' .
       declaration(

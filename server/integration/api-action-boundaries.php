@@ -1433,7 +1433,8 @@ function actionRun(string $directory, array $requests, ?callable $whileReady = n
         JSON_THROW_ON_ERROR,
       );
       actionCheck(
-        !$result['fatal'] && is_array($result['body']),
+        !$result['fatal'] &&
+          (is_array($result['body']) || ($options['query']['format'] ?? '') === 'csv'),
         'Invalid endpoint output: ' . $result['output'],
       );
       $result['diagnostics'] = $stderr;
@@ -3440,6 +3441,26 @@ function actionMysqlEditorClockChecks(): void
           'TIMESTAMP projection shifted the instant or leaked its internal field',
         );
         if ($endpoint === 'security/get_security_logs.php' && $zone === 'America/New_York') {
+          // A visitor chooses the User-Agent. It must stay in one cell of the exported file.
+          $agent = 'Mozilla\\",=HYPERLINK("http://x")';
+          $insert = $db->prepare(
+            "INSERT INTO security_logs(event_type,ip_address,user_agent,severity,details,blocked) VALUES('qa_csv','127.0.0.1',?,'low','{}',1)",
+          );
+          $insert->execute([$agent]);
+          $csv = actionRun($directory, [
+            [
+              'endpoint' => $endpoint,
+              'mysqlDatabase' => $name,
+              'mysqlTimeZone' => '+08:00',
+              'query' => ['format' => 'csv'],
+            ],
+          ])[0]['output'];
+          $line = current(preg_grep('/qa_csv/', explode("\n", $csv)) ?: ['']);
+          $cells = str_getcsv(trim($line), ',', '"', '');
+          actionCheck(
+            count($cells) === 9 && $cells[3] === $agent && !str_contains($csv, 'Deprecated'),
+            'Security log export let a visitor add spreadsheet cells: ' . $line,
+          );
           foreach (['start_date', 'end_date'] as $field) {
             foreach (["2026-11-21\0", '2026-02-30', ['bad']] as $invalid) {
               $invalidResult = actionRun($directory, [

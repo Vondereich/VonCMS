@@ -128,17 +128,22 @@ try {
     }
 
     // CSV Headers
-    fputcsv($output, [
-      'ID',
-      'Event Type',
-      'IP Address',
-      'User Agent',
-      'Endpoint',
-      'Severity',
-      'Details',
-      'Blocked',
-      'Time',
-    ]);
+    // No escape character: a backslash before a quote must not end the cell.
+    fputcsv(
+      $output,
+      [
+        'ID',
+        'Event Type',
+        'IP Address',
+        'User Agent',
+        'Endpoint',
+        'Severity',
+        'Details',
+        'Blocked',
+        'Time',
+      ],
+      escape: '',
+    );
 
     // Fetch ALL matching records (no limit for export, but maybe cap at 5000 for safety)
     $sql = "SELECT *,UNIX_TIMESTAMP(created_at) AS _created_epoch FROM security_logs $whereClause ORDER BY created_at DESC LIMIT 5000";
@@ -167,6 +172,7 @@ try {
           $row['blocked'] ? 'Yes' : 'No',
           $row['created_at'],
         ]),
+        escape: '',
       );
     }
 
