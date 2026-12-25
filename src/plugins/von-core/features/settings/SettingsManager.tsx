@@ -40,6 +40,9 @@ import { CategorySettings } from './components/CategorySettings';
 const defaultAiModel = 'gemini-3.6-flash';
 const currentAiModels = [
   { value: defaultAiModel, label: 'Gemini 3.6 Flash (Default)' },
+  { value: 'gemini-helium', label: 'Gemini Helium' },
+  { value: 'gemini-4-neon', label: 'Gemini 4 Neon (Paid)' },
+  { value: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Paid)' },
   { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
   { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
   { value: 'gemini-flash-latest', label: 'Gemini Flash Latest (Automatic)' },

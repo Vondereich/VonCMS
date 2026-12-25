@@ -105,12 +105,14 @@ $styleRules = [
 
 $prompt .= "\n\nWriting rules:\n- " . implode("\n- ", $styleRules);
 
+// The provider may be asked twice when the chosen model is unavailable.
+set_time_limit(270);
 $aiResult = voncms_ai_generate_text(
   $pdo ?? null,
   $prompt,
   $requestedModel,
   $providedApiKey,
-  60,
+  120,
   'The AI failed to generate content. Please try a different topic.',
 );
 $generatedText = $aiResult['text'];

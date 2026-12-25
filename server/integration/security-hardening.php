@@ -628,6 +628,9 @@ try {
     in_array('gemini-3.8-flash', voncms_ai_supported_models(), true),
     'Current Gemini model missing.',
   );
+  foreach (['gemini-helium', 'gemini-4-neon', 'gemini-4-carbon'] as $model) {
+    check(voncms_ai_normalize_model($model) === $model, 'Gemini 4 model missing: ' . $model);
+  }
   eval(
     'namespace GeminiHeaderProbe;
     function curl_init($url) { $GLOBALS["gemini_calls"][] = ["url" => $url]; return count($GLOBALS["gemini_calls"]) - 1; }

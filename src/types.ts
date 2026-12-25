@@ -405,7 +405,7 @@ export interface ApiConfig {
   // AI Settings
   aiProvider?: 'gemini';
   aiApiKey?: string;
-  aiModel?: string; // e.g. 'gpt-4o' or 'gemini-pro'
+  aiModel?: string; // e.g. 'gemini-3.6-flash'
   expireAiKeyAfter30Days?: boolean;
   aiKeySavedAt?: string;
   aiKeyExpiresAt?: string;
