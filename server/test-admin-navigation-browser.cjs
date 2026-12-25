@@ -6529,7 +6529,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           await evaluate(
             'document.querySelector("#qa-ad iframe").scrollIntoView({block:"center"})'
           );
-          await wait('window.__qaAdReports.length>0');
+          await wait(
+            `window.__qaAdReports.at(-1)?.pagePrefersDark===${prefersDark}||window.__qaAdReports.length>2`
+          );
           const layout = await evaluate('window.__qaAdReports.at(-1)');
           const frame = await evaluate(
             `(() => {const f=document.querySelector('#qa-ad iframe');return {width:f.getBoundingClientRect().width,title:f.title}})()`
@@ -6598,6 +6600,92 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         assert.equal(
           await evaluate('document.querySelector("#qa-ad img").hasAttribute("onerror")'),
           false
+        );
+        // An ad click opens the advertiser in a normal tab, never inside the ad box.
+        const devtools = `http://127.0.0.1:${new URL(endpoint).port}/json`;
+        for (const [key, target] of [
+          ['plain', ''],
+          ['top', ' target="_top"'],
+          ['blank', ' target="_blank"'],
+        ]) {
+          const landing = `http://127.0.0.1:${port}/qa-landing-${key}`;
+          await evaluate(
+            `window.__qaOldFrame=document.querySelector('#qa-ad iframe');window.__qaSetAd(${JSON.stringify(`<style>a{display:block;height:60px}</style><a href="${landing}"${target}>QA ad</a>`)})`
+          );
+          await wait(
+            '(f=>!!f&&f!==window.__qaOldFrame&&f.style.height==="60px")(document.querySelector("#qa-ad iframe"))'
+          );
+          await click('#qa-ad iframe');
+          let tab;
+          for (let attempt = 0; attempt < 50 && !tab; attempt += 1) {
+            await pause(100);
+            tab = (await fetch(`${devtools}/list`).then((res) => res.json())).find(
+              (item) => item.type === 'page' && item.url === landing
+            );
+          }
+          assert.ok(tab, `${key}: an ad click must open a new tab`);
+          const page = new WebSocket(tab.webSocketDebuggerUrl);
+          await new Promise((resolve, reject) => {
+            page.onopen = resolve;
+            page.onerror = reject;
+          });
+          const storage = await new Promise((resolve) => {
+            page.onmessage = (event) => resolve(JSON.parse(event.data).result.result.value);
+            page.send(
+              JSON.stringify({
+                id: 1,
+                method: 'Runtime.evaluate',
+                params: {
+                  expression:
+                    '(()=>{try{localStorage.getItem("qa");return location.origin}catch(e){return e.name}})()',
+                },
+              })
+            );
+          });
+          page.close();
+          await fetch(`${devtools}/close/${tab.id}`);
+          assert.equal(
+            storage,
+            `http://127.0.0.1:${port}`,
+            `${key}: the advertiser page must keep its own cookies and storage`
+          );
+        }
+        // AdSense units run in the page: one Google loader, and one request for each unit.
+        const unit = (slot) =>
+          `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000" crossorigin="anonymous"></script><ins class="adsbygoogle" style="display:block; text-align:center;" data-ad-client="ca-pub-0000000000000000" data-ad-slot="${slot}" data-ad-layout="in-article" data-ad-format="fluid"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+        // The second unit uses the centering wrapper that Settings recommends.
+        for (const slot of [1234567890, 1234567891]) {
+          const snippet =
+            slot === 1234567891
+              ? `<div style="text-align: center;">${unit(slot)}</div>`
+              : unit(slot);
+          await evaluate(`window.__qaSetAd(${JSON.stringify(snippet)})`);
+          await wait(`!!document.querySelector('#qa-ad ins[data-ad-slot="${slot}"]')`);
+          await evaluate('window.__qaRerender()');
+        }
+        await pause(100);
+        assert.deepEqual(
+          await evaluate(`(()=>{const ins=document.querySelector('#qa-ad ins'),loader=document.querySelectorAll('script[src*="adsbygoogle.js"]');
+            return {frame:!!document.querySelector('#qa-ad iframe'),requests:window.adsbygoogle.length,wide:ins.offsetWidth===ins.closest('.ad-slot-wrapper').offsetWidth,
+              data:{...ins.dataset},loaders:[...loader].map(item=>[item.src,item.async,item.crossOrigin])}})()`),
+          {
+            frame: false,
+            requests: 2,
+            wide: true,
+            data: {
+              adClient: 'ca-pub-0000000000000000',
+              adSlot: '1234567891',
+              adLayout: 'in-article',
+              adFormat: 'fluid',
+            },
+            loaders: [
+              [
+                'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000',
+                true,
+                'anonymous',
+              ],
+            ],
+          }
         );
         await evaluate('window.__qaReplaceAd()');
         for (const width of [390, 820]) {

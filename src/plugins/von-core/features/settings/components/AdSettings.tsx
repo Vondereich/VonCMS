@@ -302,6 +302,15 @@ export const AdSettings: React.FC<AdSettingsProps> = ({ settings, onChange }) =>
                     Runs only when popup ads are enabled.
                   </div>
                 </li>
+                <li className="flex gap-3 items-start">
+                  <div>
+                    <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
+                      AdSense
+                    </strong>
+                    Google does not allow AdSense in popups. Use Header, In-feed or a sidebar
+                    widget.
+                  </div>
+                </li>
               </ul>
             </div>
           </div>

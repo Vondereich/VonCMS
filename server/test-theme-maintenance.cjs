@@ -852,6 +852,9 @@ function checkAdsManager() {
   const AdBlock = load('src/themes/shared/components/AdBlock.tsx', adReact, {
     'react-router': { useLocation: () => ({ pathname: '/zangetsu/' }) },
     '../../../utils/security': { sanitizeHtml: (html) => html, AD_ALLOWED_STYLE_PROPS: new Set() },
+    '../../../utils/adsense': load('src/utils/adsense.ts', React, {
+      './googleCodes': load('src/utils/googleCodes.ts'),
+    }),
   }).default;
   for (const content of [
     '<div><style>body{color:red}</style>QA</div>',
@@ -868,6 +871,40 @@ function checkAdsManager() {
       'QA plain banner'
     )
   );
+
+  const adsenseLoader =
+    '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000" crossorigin="anonymous"></script>';
+  const adsenseUnit =
+    '<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-0000000000000000" data-ad-slot="1234567890" data-ad-format="auto" data-full-width-responsive="true"></ins>';
+  const adsensePush =
+    '<script>\n     (adsbygoogle = window.adsbygoogle || []).push({});\n</script>';
+  const adsense = `${adsenseLoader}\n<!-- unit -->\n${adsenseUnit}\n${adsensePush}`;
+  // Google does not allow AdSense inside a frame, so its own unit code renders in the page.
+  for (const content of [
+    adsense,
+    `<div style="text-align: center;">${adsense}</div>`,
+    `${adsenseUnit}${adsensePush}`,
+  ]) {
+    const html = render(AdBlock, { content, slotId: 'header' });
+    assert.match(html, /<ins class="adsbygoogle"[^>]*data-ad-slot="1234567890"/);
+    assert.doesNotMatch(html, /<script/i, 'pasted scripts never reach the page');
+  }
+  // Anything beyond the standard unit stays isolated, and so does every popup.
+  for (const [content, slotId] of [
+    [adsense, 'popup'],
+    [`${adsense}<script>window.qa=1</script>`, 'header'],
+    [`${adsense}<script src="https://example.org/ad.js"></script>`, 'header'],
+    [`${adsense}<style>body{color:red}</style>`, 'header'],
+    [adsense.replace('push({})', 'push({google_ad_client:qa()})'), 'header'],
+    [adsense.replaceAll('ca-pub-0000000000000000', 'ca-pub-12'), 'header'],
+    [adsense.replace('data-ad-slot="1234567890"', ''), 'header'],
+    [
+      adsense.replace('pagead2.googlesyndication.com', 'pagead2.googlesyndication.com.example.org'),
+      'header',
+    ],
+  ]) {
+    assert.doesNotMatch(render(AdBlock, { content, slotId }), /<ins|<script|<style/i, content);
+  }
 
   function popupHarness() {
     let state = false,

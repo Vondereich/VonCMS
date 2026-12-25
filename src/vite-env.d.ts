@@ -23,6 +23,7 @@ interface InitialContentState {
 
 declare global {
   interface Window {
+    adsbygoogle?: Record<string, unknown>[];
     VON_BASE?: string;
     a2a?: unknown;
     dataLayer?: unknown[];

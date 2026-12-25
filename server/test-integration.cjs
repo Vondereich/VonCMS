@@ -12838,8 +12838,9 @@ assertIncludes(
   'Ads Manager Style Tag Containment Contract',
   sharedAdBlockContent,
   [
-    '/<(script|iframe|style|form|input|button|select|textarea)(?:\\s|\\/?>)/i.test(',
-    'boundedContent !== isolatedContent',
+    '/<(script|iframe|style|form|input|button|select|textarea)(?:\\s|\\/?>)/i;',
+    '!activeMarkup.test(unitContent)',
+    'boundedContent !== isolatedContent || activeMarkup.test(isolatedContent)',
     'preserveSandboxedAdStyles: true',
     'if (!requiresIsolation)',
   ],
