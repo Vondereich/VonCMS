@@ -6739,19 +6739,25 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             page.onopen = resolve;
             page.onerror = reject;
           });
-          const storage = await new Promise((resolve) => {
-            page.onmessage = (event) => resolve(JSON.parse(event.data).result.result.value);
-            page.send(
-              JSON.stringify({
-                id: 1,
-                method: 'Runtime.evaluate',
-                params: {
-                  expression:
-                    '(()=>{try{localStorage.getItem("qa");return location.origin}catch(e){return e.name}})()',
-                },
-              })
-            );
-          });
+          const readTab = (id, expression) =>
+            new Promise((resolve) => {
+              page.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                if (message.id === id) resolve(message.result?.result?.value);
+              };
+              page.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression } }));
+            });
+          // The tab list shows the address before the page itself has replaced the empty document.
+          let opened = false;
+          for (let attempt = 1; attempt <= 50 && !opened; attempt += 1) {
+            opened = (await readTab(attempt, 'location.href')) === landing;
+            if (!opened) await pause(100);
+          }
+          assert.ok(opened, `${key}: the advertiser page did not load`);
+          const storage = await readTab(
+            100,
+            '(()=>{try{localStorage.getItem("qa");return location.origin}catch(e){return e.name}})()'
+          );
           page.close();
           await fetch(`${devtools}/close/${tab.id}`);
           assert.equal(

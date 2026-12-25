@@ -427,7 +427,6 @@ try {
           $publicContentCurrentTime,
           $authorNameSql,
           $authorDisplayNameSql,
-          true,
         );
 
         if ($post) {
@@ -540,7 +539,6 @@ try {
           $publicContentCurrentTime,
           $authorNameSql,
           $authorDisplayNameSql,
-          true,
         );
 
         if (!$post) {

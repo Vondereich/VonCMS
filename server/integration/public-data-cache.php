@@ -27,7 +27,6 @@ final class PublicDataCacheDb extends PDO
 {
   public int $settingsReads = 0;
   public int $articleReads = 0;
-  public int $visibilityReads = 0;
 
   public function prepare(string $query, array $options = []): PDOStatement|false
   {
@@ -40,8 +39,6 @@ final class PublicDataCacheDb extends PDO
       $this->settingsReads++;
     } elseif (str_contains($query, 'SELECT p.id, p.title, p.slug, p.content,')) {
       $this->articleReads++;
-    } elseif (str_contains($query, 'SELECT p.id, p.slug, p.updated_at, p.created_at,')) {
-      $this->visibilityReads++;
     }
     return parent::prepare($query, $options);
   }
@@ -207,75 +204,35 @@ try {
     }
   }
 
-  $post = static fn(
-    string $token,
-    bool $id = false,
-    bool $cache = true,
-  ): ?array => voncms_fetch_public_post(
+  $post = static fn(string $token, bool $id = false): ?array => voncms_fetch_public_post(
     $db,
     $token,
     $id,
     '2026-12-21 04:00:00',
     "COALESCE(NULLIF(u.display_name, ''), u.username)",
     'u.display_name',
-    $cache,
   );
-  $live = $post('article', false, false);
+  // Articles are read live: one indexed query costs less than keeping a file for each article.
+  $filesBefore = glob($cacheFixture . '/*');
   $db->articleReads = 0;
-  $db->visibilityReads = 0;
-  cacheCheck($post('article') === $live, 'Cold post differs from live projection');
-  cacheCheck($post('article') === $live, 'Warm post differs from live projection');
   cacheCheck(
-    $db->articleReads === 1 && $db->visibilityReads === 1,
-    'Warm article did not replace full-body query with the visibility guard',
+    $post('article')['content'] === 'QA body' &&
+      strlen($post('large')['content']) === 270000 &&
+      $post('missing') === null &&
+      $db->articleReads === 3,
+    'An article needed more than one database read',
   );
+  cacheCheck(glob($cacheFixture . '/*') === $filesBefore, 'Opening articles wrote cache files');
   cacheCheck(
     $post('draft') === null && $post('future') === null,
-    'Protected or future content cached',
+    'A draft or future article is public',
   );
-  $missingKey = voncms_public_cache_key('post-public-row-v1', [
-    'mode' => 'slug',
-    'value' => 'missing',
-  ]);
-  cacheCheck(
-    $post('missing') === null && voncms_public_cache_get($missingKey, 60) === null,
-    'Missing article must not become a negative cache entry',
-  );
-
-  // Simulate a failed or skipped purge. A cached full article must never bypass live admission.
   $db->exec("UPDATE posts SET status='draft' WHERE id=1");
-  cacheCheck(
-    $post('article') === null,
-    'Unpublished cached post escaped the live visibility guard',
-  );
-  $db->exec("UPDATE posts SET status='published', scheduled_at='2027-01-01 00:00:00' WHERE id=1");
-  cacheCheck($post('article') === null, 'Future cached post escaped the live visibility guard');
-  $db->exec(
-    "UPDATE posts SET scheduled_at=NULL, content='Edited body', updated_at='2026-12-21 03:00:00' WHERE id=1",
-  );
-  cacheCheck(
-    $post('article')['content'] === 'Edited body',
-    'Live revision guard missed changed content',
-  );
-  $db->exec("UPDATE posts SET category='News' WHERE id=1");
-  cacheCheck(
-    $post('article')['category'] === 'News',
-    'Live route guard missed a category change without a timestamp change',
-  );
-  $db->exec("UPDATE posts SET content='Same-second change' WHERE id=1");
-  voncms_public_cache_clear();
-  cacheCheck(
-    $post('article')['content'] === 'Same-second change',
-    'Existing write purge failed to invalidate cached article',
-  );
-  $db->exec("UPDATE users SET display_name='Changed author' WHERE id=1");
-  voncms_public_cache_clear();
-  cacheCheck(
-    $post('article')['author_name'] === 'Changed author',
-    'Profile mutation purge did not update author',
-  );
+  cacheCheck($post('article') === null, 'An unpublished article is still public');
+  $db->exec("UPDATE posts SET status='published', content='Edited body' WHERE id=1");
+  cacheCheck($post('article')['content'] === 'Edited body', 'An edited article is still old');
   $db->exec('DELETE FROM posts WHERE id=1');
-  cacheCheck($post('article') === null, 'Deleted cached article escaped the live guard');
+  cacheCheck($post('article') === null, 'A deleted article is still public');
 
   cacheCheck($post('123', true)['id'] === 4, 'Numeric legacy route did not fall back to slug');
   $add(123, 'new-id', 'published');
@@ -283,33 +240,19 @@ try {
     $post('123', true)['id'] === 123 && $post('123')['id'] === 4,
     'ID/slug identity drift after insertion',
   );
-  $largeKey = voncms_public_cache_key('post-public-row-v1', ['mode' => 'slug', 'value' => 'large']);
-  cacheCheck(
-    strlen($post('large')['content']) === 270000 && voncms_public_cache_get($largeKey, 60) === null,
-    'Oversized article must render without persisting a full cache file',
-  );
-  $db->exec("UPDATE posts SET status='published', scheduled_at=NULL WHERE id=3");
-  voncms_public_cache_clear();
-  cacheCheck($post('future')['id'] === 3, 'Newly published scheduled article remained unavailable');
-
   // A mutation drops only the projections that read the changed records.
   $settingsKey = voncms_public_settings_cache_key();
   $listKey = voncms_public_cache_key('posts-list', ['page' => 1]);
-  $articleKey = voncms_public_cache_key('post-public-row-v1', [
-    'mode' => 'slug',
-    'value' => 'scope',
-  ]);
   $scopes = [
-    'page' => [$settingsKey => null, $listKey => '{"list":1}', $articleKey => '{"article":1}'],
-    'user' => [$settingsKey => '{"settings":1}', $listKey => null, $articleKey => null],
-    'settings' => [$settingsKey => null, $listKey => null, $articleKey => '{"article":1}'],
-    'all' => [$settingsKey => null, $listKey => null, $articleKey => null],
-    'unknown-change' => [$settingsKey => null, $listKey => null, $articleKey => null],
+    'page' => [$settingsKey => null, $listKey => '{"list":1}'],
+    'user' => [$settingsKey => '{"settings":1}', $listKey => null],
+    'settings' => [$settingsKey => null, $listKey => null],
+    'all' => [$settingsKey => null, $listKey => null],
+    'unknown-change' => [$settingsKey => null, $listKey => null],
   ];
   foreach ($scopes as $change => $expected) {
     voncms_public_cache_set($settingsKey, '{"settings":1}');
     voncms_public_cache_set($listKey, '{"list":1}');
-    voncms_public_cache_set($articleKey, '{"article":1}');
     $purge = voncms_public_cache_clear($change);
     cacheCheck($purge['errors'] === [], 'Scoped purge failed: ' . $change);
     foreach ($expected as $key => $json) {
@@ -322,9 +265,9 @@ try {
 
   // A rebuild that read the old record before a commit must not publish it after the purge.
   $record = 'old';
-  $rebuild = static function (string $change) use (&$record, $articleKey): array {
+  $rebuild = static function (string $change) use (&$record, $listKey): array {
     return (array) voncms_public_cache_remember_array(
-      $articleKey,
+      $listKey,
       static function () use (&$record, $change): array {
         $seen = ['value' => $record];
         $record = 'new';
@@ -337,59 +280,51 @@ try {
   voncms_public_cache_clear();
   cacheCheck($rebuild('user') === ['value' => 'old'], 'In-flight rebuild lost its own result');
   cacheCheck(
-    voncms_public_cache_get($articleKey, 60) === null,
+    voncms_public_cache_get($listKey, 60) === null,
     'A rebuild reintroduced an obsolete projection after the purge',
   );
   cacheCheck(
     $rebuild('page') === ['value' => 'new'] &&
-      voncms_public_cache_get($articleKey, 60) === '{"value":"new"}',
+      voncms_public_cache_get($listKey, 60) === '{"value":"new"}',
     'An unrelated purge discarded a valid rebuild',
   );
 
-  // Unrelated rebuilds do not queue. A busy article lookup, including a 404, reads live instead.
+  // Unrelated rebuilds do not queue: each key has its own lock file.
   voncms_public_cache_clear();
-  $held = voncms_public_cache_acquire_gate($missingKey);
+  $held = voncms_public_cache_acquire_gate($listKey);
   cacheCheck(is_array($held), 'Per-key gate could not be acquired');
-  cacheCheck(
-    voncms_public_cache_acquire_gate($missingKey, false) === null,
-    'Two rebuilds acquired the same key',
-  );
-  $other = voncms_public_cache_acquire_gate($settingsKey, false);
-  cacheCheck(is_array($other), 'An unrelated key waited for the held rebuild');
-  voncms_public_cache_release_gate($other);
-  $db->articleReads = 0;
-  cacheCheck(
-    $post('missing') === null && $db->articleReads === 1,
-    'A missing article waited for another request',
-  );
-  $busyKey = voncms_public_cache_key('post-public-row-v1', ['mode' => 'slug', 'value' => 'future']);
-  $busy = voncms_public_cache_acquire_gate($busyKey);
-  cacheCheck(
-    $post('future')['id'] === 3 && voncms_public_cache_get($busyKey, 60) === null,
-    'A busy article must read live without storing a competing entry',
-  );
-  voncms_public_cache_release_gate($busy);
+  $isFree = static function (string $key): bool {
+    $handle = fopen(voncms_public_cache_gate_path($key), 'c+');
+    $free = flock($handle, LOCK_EX | LOCK_NB);
+    fclose($handle);
+    return $free;
+  };
+  cacheCheck(!$isFree($listKey), 'Two rebuilds acquired the same key');
+  cacheCheck($isFree($settingsKey), 'An unrelated key waited for the held rebuild');
   voncms_public_cache_release_gate($held);
 
   // Storage faults fail open to live reads and never serve an entry of unknown age.
-  $lockPath = voncms_public_cache_gate_path($busyKey);
-  unlink($lockPath);
+  $siteName = static fn(): string => voncms_get_cached_public_settings_projection($db)['siteName'];
+  $lockPath = voncms_public_cache_gate_path($settingsKey);
+  if (is_file($lockPath)) {
+    unlink($lockPath);
+  }
   mkdir($lockPath);
   cacheCheck(
-    $post('future')['id'] === 3 && voncms_public_cache_get($busyKey, 60) === null,
+    $siteName() === 'Changed Site' && voncms_public_cache_get($settingsKey, 60) === null,
     'A failed rebuild lock did not fall back to a live read',
   );
   rmdir($lockPath);
   cacheCheck(
-    $post('future')['id'] === 3 && voncms_public_cache_get($busyKey, 60) !== null,
+    $siteName() === 'Changed Site' && voncms_public_cache_get($settingsKey, 60) !== null,
     'Cache did not recover after the lock became available',
   );
-  $generationPath = voncms_public_cache_generation_path('post-public-row-v1');
+  $generationPath = voncms_public_cache_generation_path('settings-public');
   unlink($generationPath);
   mkdir($generationPath);
   cacheCheck(
-    voncms_public_cache_get($busyKey, 60) === null && $post('future')['id'] === 3,
-    'An unreadable purge marker served or blocked an article',
+    voncms_public_cache_get($settingsKey, 60) === null && $siteName() === 'Changed Site',
+    'An unreadable purge marker served or blocked the settings',
   );
   cacheCheck(
     in_array('cache-generation', voncms_public_cache_clear()['errors'], true),
@@ -397,7 +332,37 @@ try {
   );
   rmdir($generationPath);
 
-  echo "PASS Public data cache: shared settings/SSR queries, six-theme root/subfolder JSON parity, warm full-body avoidance with live visibility guard, per-change purge scope, obsolete in-flight rebuilds, per-key rebuild locks, storage faults, ID/slug precedence, protected/expired and oversized inputs; disposable SQLite only.\n";
+  // Cleaning scans the whole folder, so a busy site must not pay for it on every write.
+  voncms_public_cache_clear();
+  $pruneMarker = $cacheFixture . '/.pruned';
+  $oldFile = $cacheFixture . '/posts-list-' . str_repeat('a', 64) . '.json';
+  $write = static function (int $markerAge) use ($pruneMarker, $listKey): void {
+    touch($pruneMarker, time() - $markerAge);
+    voncms_public_cache_set($listKey, '{"list":1}');
+    clearstatcache();
+  };
+  touch($oldFile, time() - 120);
+  $write(0);
+  cacheCheck(is_file($oldFile), 'A write scanned the cache folder again within seconds');
+  $write(10);
+  cacheCheck(!is_file($oldFile), 'Expired cache files are never removed');
+  touch($oldFile, time() - 120);
+  $write(-3600);
+  cacheCheck(!is_file($oldFile), 'A clock change stopped the cleaning');
+  for ($i = 0; $i < 300; $i++) {
+    touch($cacheFixture . '/posts-list-' . hash('sha256', (string) $i) . '.json', time() - 5);
+  }
+  $write(10);
+  cacheCheck(
+    count(glob($cacheFixture . '/*.json') ?: []) <= 251,
+    'The cache folder exceeds its limit',
+  );
+  cacheCheck(
+    voncms_public_cache_get($listKey, 60) === '{"list":1}',
+    'Cleaning removed the entry that was just written',
+  );
+
+  echo "PASS Public data cache: shared settings/SSR queries, six-theme root/subfolder JSON parity, live article reads without cache files, per-change purge scope, obsolete in-flight rebuilds, per-key rebuild locks, storage faults, bounded cleanup, ID/slug precedence and protected inputs; disposable SQLite only.\n";
 } finally {
   foreach (array_diff(scandir($cacheFixture) ?: [], ['.', '..']) as $entry) {
     $path = $cacheFixture . '/' . $entry;

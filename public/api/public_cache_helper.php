@@ -88,7 +88,6 @@ if (!function_exists('voncms_public_cache_buckets_for_change')) {
    * Map a committed change to the projections that read it.
    * - settings-public: settings, post categories, and post/page navigation targets
    * - posts-list: posts, authors, and site settings such as the time zone
-   * - post-public-row-v1: posts and authors
    * Any other or unknown change invalidates everything.
    * @return array<int, string>
    */
@@ -96,9 +95,8 @@ if (!function_exists('voncms_public_cache_buckets_for_change')) {
   {
     return match ($change) {
       'page' => ['settings-public'],
-      'user' => ['posts-list', 'post-public-row-v1'],
-      'settings' => ['settings-public', 'posts-list'],
-      default => ['settings-public', 'posts-list', 'post-public-row-v1'],
+      'user' => ['posts-list'],
+      default => ['settings-public', 'posts-list'],
     };
   }
 }
@@ -219,7 +217,7 @@ if (!function_exists('voncms_public_cache_acquire_gate')) {
    * Purges do not take this lock; the generation in the path keeps an older rebuild out.
    * @return array{handle: resource, path: string}|null
    */
-  function voncms_public_cache_acquire_gate(string $cacheKey, bool $wait = true): ?array
+  function voncms_public_cache_acquire_gate(string $cacheKey): ?array
   {
     if (!voncms_public_cache_ensure_directory()) {
       return null;
@@ -230,7 +228,7 @@ if (!function_exists('voncms_public_cache_acquire_gate')) {
       return null;
     }
 
-    if (!@flock($handle, $wait ? LOCK_EX : LOCK_EX | LOCK_NB)) {
+    if (!@flock($handle, LOCK_EX)) {
       @fclose($handle);
       return null;
     }
@@ -324,6 +322,24 @@ if (!function_exists('voncms_public_cache_prune')) {
   }
 }
 
+if (!function_exists('voncms_public_cache_prune_if_due')) {
+  /**
+   * Cleaning reads every file in the folder, so writes share one cleaning every few seconds.
+   * Between cleanings a busy site can briefly hold more files than the limit.
+   */
+  function voncms_public_cache_prune_if_due(): void
+  {
+    $marker = voncms_public_cache_directory() . '/.pruned';
+    clearstatcache(true, $marker);
+    // abs() keeps cleaning alive when the server clock moves backwards.
+    if (is_file($marker) && abs(time() - (int) @filemtime($marker)) < 5) {
+      return;
+    }
+    @touch($marker);
+    voncms_public_cache_prune(60, 250);
+  }
+}
+
 if (!function_exists('voncms_public_cache_get')) {
   function voncms_public_cache_get(string $cacheKey, int $ttlSeconds): ?string
   {
@@ -392,7 +408,7 @@ if (!function_exists('voncms_public_cache_set')) {
     }
     $tempFile = null;
     try {
-      voncms_public_cache_prune(60, 250);
+      voncms_public_cache_prune_if_due();
       $tempFile = $cacheFile . '.' . bin2hex(random_bytes(6)) . '.tmp';
       $bytesWritten = @file_put_contents($tempFile, $json, LOCK_EX);
       if ($bytesWritten === false || $bytesWritten !== strlen($json)) {
@@ -408,7 +424,6 @@ if (!function_exists('voncms_public_cache_set')) {
         @unlink($tempFile);
         return;
       }
-      voncms_public_cache_prune(60, 250);
     } catch (Throwable $e) {
       // Cache writes are best-effort.
     } finally {
@@ -435,7 +450,6 @@ if (!function_exists('voncms_public_cache_remember_array')) {
     string $cacheKey,
     callable $load,
     callable $validate,
-    bool $wait = true,
   ): ?array {
     $read = static function () use ($cacheKey, $validate): ?array {
       $json = voncms_public_cache_get($cacheKey, 60);
@@ -458,7 +472,7 @@ if (!function_exists('voncms_public_cache_remember_array')) {
       return $cached;
     }
 
-    $gate = voncms_public_cache_acquire_gate($cacheKey, $wait);
+    $gate = voncms_public_cache_acquire_gate($cacheKey);
     if ($gate === null) {
       return $load();
     }

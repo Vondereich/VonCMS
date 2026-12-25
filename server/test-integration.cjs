@@ -4992,8 +4992,9 @@ assertIncludes(
     'function voncms_public_cache_release_gate',
     "dirname(__DIR__) . '/data/public-cache'",
     'LOCK_EX',
-    'flock($handle, $wait ? LOCK_EX : LOCK_EX | LOCK_NB)',
+    'flock($handle, LOCK_EX)',
     'rename($tempFile, $cacheFile)',
+    'voncms_public_cache_prune_if_due();',
     'voncms_public_cache_prune(60, 250);',
     '$maxFiles',
     'return null;',
@@ -5010,22 +5011,22 @@ const cacheTempPosition = publicCacheHelperContent.indexOf(
   '$tempFile = $cacheFile .',
   publicCacheHelperContent.indexOf('function voncms_public_cache_set')
 );
-const cacheRenamePosition = publicCacheHelperContent.indexOf('rename($tempFile, $cacheFile)');
-const cachePostWritePrunePosition = publicCacheHelperContent.indexOf(
-  'voncms_public_cache_prune(60, 250);',
-  cacheRenamePosition
+const cachePrunePosition = publicCacheHelperContent.indexOf(
+  'voncms_public_cache_prune_if_due();',
+  cacheTryPosition
 );
 if (
   cacheTryPosition !== -1 &&
   cacheTempPosition > cacheTryPosition &&
-  cachePostWritePrunePosition > cacheRenamePosition
+  cachePrunePosition > cacheTryPosition &&
+  cachePrunePosition < cacheTempPosition
 ) {
   pass(
-    'Public Cache Write Failure Boundary: temp-name generation is caught and successful writes enforce the final file cap.'
+    'Public Cache Write Failure Boundary: temp-name generation is caught and every write first runs the shared cleaning when it is due.'
   );
 } else {
   fail(
-    'Public Cache Write Failure Boundary: temp-name generation can escape fail-open handling or writes can exceed the final file cap.'
+    'Public Cache Write Failure Boundary: temp-name generation can escape fail-open handling or writes no longer trigger the cleaning.'
   );
 }
 
