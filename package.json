@@ -1,7 +1,7 @@
 {
   "name": "von-cms",
   "private": true,
-  "version": "1.28.13",
+  "version": "1.29.0",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"

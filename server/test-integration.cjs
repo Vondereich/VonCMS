@@ -3804,7 +3804,7 @@ if (!topReleaseEntry.trim()) {
 }
 
 const currentReleaseLabel = `v${pkg.version}`;
-const currentSeriesName = 'The BluePrint';
+const currentSeriesName = 'Banyan Root';
 const currentSeriesVersion = pkg.version.split('.').slice(0, 2).join('.');
 const currentSeriesLabel = `v${pkg.version} "${currentSeriesName}"`;
 const docsVersionChecks = [
@@ -3816,7 +3816,7 @@ const docsVersionChecks = [
   ['docs/UPGRADE.md', currentReleaseLabel],
   [
     'docs/FEATURES.md',
-    `VonCMS ${currentReleaseLabel} feature baseline for ${currentSeriesName} line.`,
+    `VonCMS ${currentReleaseLabel} feature baseline for the ${currentSeriesName} line.`,
   ],
   ['docs/FEATURES.md', currentSeriesLabel],
   ['docs/EXTENSION_DEVELOPMENT.md', `VonCMS Extension Development Guide ${currentReleaseLabel}`],

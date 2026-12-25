@@ -171,7 +171,7 @@ const InstallWizard: React.FC = () => {
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
           <div className="mb-10 flex items-center justify-between border-b border-[#d9d9d4] pb-4">
             <span className="text-sm font-medium text-slate-600">Step {step} of 3</span>
-            <span className="text-xs text-slate-500">VonCMS v1.28</span>
+            <span className="text-xs text-slate-500">VonCMS v1.29</span>
           </div>
 
           <div className="my-auto">

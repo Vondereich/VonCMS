@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.28.13 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.29.0 feature baseline for the Banyan Root line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.28.13 "The BluePrint"
+## Introduction to VonCMS v1.29.0 "Banyan Root"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -49,11 +49,11 @@ It's not trying to be everything. It's trying to be **the right thing** for peop
 - **Your data. Your server. Your rules.** VonCMS keeps your content on your hosting and under your control instead of pushing you into someone else's platform model.
 - **Built for publishers first.** From the admin dashboard to the editor to the theme system, the product is meant to reduce friction for the people doing the publishing work.
 
-### VonCMS v1.28.0 "The BluePrint"
+### VonCMS v1.29.0 "Banyan Root"
 
-_"The BluePrint" - the v1.28.x series, following the closed v1.27.x maintenance baseline._
+_"Banyan Root" - the v1.29.x series, following v1.28.x "The BluePrint"._
 
-**The BluePrint** requires PHP 8.2 or newer; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.28 series label. The editorial Calendar has its own event and audit storage.
+**Banyan Root** requires PHP 8.2 or newer; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. The editorial Calendar has its own event and audit storage.
 
 Grouped admin navigation includes role-aware New Post/New Page/Event shortcuts and direct Plugins/Themes tab links. The internal Calendar provides Month/Agenda views, publication projections, event CRUD, content-author filters and responsive contextual details. Post/Page entries are read-only; event mutations require server-authorized Admin/Moderator access. Existing sites activate its new storage through Primary Admin Database Repair. Other roadmap modules remain planned.
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.28.13 "The BluePrint"`                |
+| Package version | `v1.29.0 "Banyan Root"`                   |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |

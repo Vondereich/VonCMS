@@ -2,7 +2,7 @@
 
 /**
  * VonCMS - Multi-Stage Safe Installer
- * Version: 1.28 "The BluePrint"
+ * Version: 1.29 "Banyan Root"
  */
 
 // PHP Version Enforcement

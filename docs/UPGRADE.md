@@ -2,13 +2,12 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.28.13.** This update tidies shared code for structured data, settings and themes. An up-to-date v1.28.10, v1.28.11 or v1.28.12 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs. On Nginx, add `fastcgi_read_timeout 270s;` as shown in the [VPS guide](VPS.md) so long AI answers are not cut off after 60 seconds.
+**Upgrading to v1.29.0.** This update brings Simple Lite Cache for public pages, wide featured images in all six themes, loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import and Gemini 4 models. An up-to-date v1.28.10 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
 
-**Upgrading to v1.28.12.** This update adds loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import, and a **Send test email** button in **Settings → General**. It also refreshes dependencies. An up-to-date v1.28.10 or v1.28.11 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
-
-Existing contact forms keep their saved From value. To make Reply go to the visitor, set From to `[your-name] <[your-email]>` in the form's Mail settings.
-
-**Upgrading to v1.28.11.** This update adds Simple Lite Cache for public pages, wide featured images in all six themes, Database Repair alerts in the owner bell and Cookie preferences in the footer. An up-to-date v1.28.10 installation can upgrade without Database Repair. Posts can no longer be scheduled for a past date and time. API clients that send one to `save_post.php` receive `400`.
+- **Nginx:** add `fastcgi_read_timeout 270s;` as shown in the [VPS guide](VPS.md) so long AI answers are not cut off after 60 seconds.
+- **Existing contact forms** keep their saved From value. To make Reply go to the visitor, set From to `[your-name] <[your-email]>` in the form's Mail settings.
+- **API clients:** posts can no longer be scheduled for a past date and time. `save_post.php` answers `400` to such a request.
+- **Custom themes:** `PublicDiscoverySkeleton` is no longer in the Theme SDK. Use `ThemeSkeleton` as shown in the [extension guide](EXTENSION_DEVELOPMENT.md#loading-state).
 
 For older installations, follow the instructions for your starting version below.
 

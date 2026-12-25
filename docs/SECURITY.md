@@ -1,8 +1,8 @@
-# VonCMS Security Policy v1.28.13
+# VonCMS Security Policy v1.29.0
 
 ## PHP Runtime Baseline
 
-VonCMS 1.28.x requires PHP 8.2.0 or newer; PHP 8.3+ is recommended. The PHP 8.2 dashboard notice is advisory and does not lock out compatible sites. This is an application compatibility floor, not proof that a PHP installation has current security patches. CMS updates do not update the hosting runtime.
+VonCMS 1.29.x requires PHP 8.2.0 or newer; PHP 8.3+ is recommended. The PHP 8.2 dashboard notice is advisory and does not lock out compatible sites. This is an application compatibility floor, not proof that a PHP installation has current security patches. CMS updates do not update the hosting runtime.
 
 Use a supported PHP branch with the latest security updates from PHP or your hosting/OS vendor. The [21 October 2026 PHP advisory](https://www.php.net/archive/2026.php#2026-10-21-5) identifies PHP 8.3.36, 8.4.27 and 8.5.12 as fixed releases for CVE-2026-109618 and CVE-2026-109619. A vendor may provide equivalent backported fixes; confirm the web-serving runtime with the provider. Merely changing a version guard or selecting an older PHP 8.3 build does not remediate those vulnerabilities.
 
