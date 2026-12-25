@@ -2,6 +2,10 @@
 
 Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.28.13] - In Development
+
+- **Structured data after a click.** Moving between pages inside the site now gives the same structured data as opening the page directly: profiles use `ProfilePage`, Pages carry their image, and only articles and Pages list breadcrumbs. Search engines already read the complete version on first load.
+
 ### [v1.28.12] - In Development
 
 - **Loading layouts that match the theme.** In all six themes, article lists and articles load as grey shapes drawn from the theme's own cards, header, featured image and article text, so content appears where its shape was. The three generic boxes on lists and the spinner on articles are gone. Homepage tickers and the Latest Stories sidebar widget keep their place while their list loads. The shapes appear after 300 ms, so fast pages do not flash. Pages, profiles and the admin keep their spinner.

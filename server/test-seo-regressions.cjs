@@ -56,7 +56,7 @@ const expectedEncodingOperations = {
   'src/plugins/von-core/features/calendar/CalendarManager.tsx': { decodeEntities: 1 },
   'src/plugins/von-core/features/content/ContentManager.tsx': { decodeEntities: 11 },
   'src/plugins/von-core/features/public/components/Sidebar.tsx': { decodeEntities: 1 },
-  'src/plugins/von-core/features/seo/VonSEO.tsx': { decodeEntities: 4 },
+  'src/plugins/von-core/features/seo/VonSEO.tsx': { decodeEntities: 3 },
   'src/plugins/von-core/features/settings/SettingsManager.tsx': { decodeEntities: 2 },
   'src/plugins/von-core/features/users/UserProfile.tsx': { decodeEntities: 1 },
   'src/themes/corporate-pro/Layout.tsx': { decodeEntities: 3 },
@@ -1040,6 +1040,118 @@ for (const [domain, base] of [
     }
   );
 }
+// One contract for both schema builders: PHP owns the graph, the SPA must produce the same nodes.
+// Listing items exist only in the server document, so ItemList is the single allowed difference.
+const schemaContractProbe = spawnSync(
+  phpBinary,
+  [
+    '-r',
+    `
+define('VONCMS_CORE_LOADED', true);
+function is_https() { return false; }
+date_default_timezone_set('Asia/Kuala_Lumpur');
+$root = $argv[1];
+require $root . '/public/core/ResponseHelper.php';
+require $root . '/public/document_seo_helper.php';
+$content = ['id' => '7', 'slug' => 'contoh', 'title' => 'Tajuk &amp; Isi', 'category' => 'Food & Drink',
+  'author' => 'editor', 'author_name' => 'Editor Satu', 'author_username' => 'editor', 'author_has_profile' => true,
+  'meta_description' => 'Ringkasan.', 'content' => 'Isi.', 'image_url' => '',
+  'created_at' => '2026-10-01 12:00:00', 'published_at' => '2026-10-01 12:00:00', 'updated_at' => '2026-10-02 14:00:00'];
+$profile = ['username' => 'editor', 'display_name' => 'Editor Satu', 'bio' => 'Penulis.', 'avatar' => 'https://cdn.example.test/a.webp'];
+$listing = [['title' => 'Satu', 'url' => '/satu', 'excerpt' => 'x']];
+$rows = [];
+foreach (['https://example.test', 'http://localhost/zangetsu'] as $domain) {
+  foreach (['post', 'page', 'profile', 'category', 'home'] as $view) {
+    foreach (['', '/uploads/share.webp'] as $shareImage) {
+      $image = '';
+      $kind = '';
+      $context = ['path' => 'contoh', 'domainUrl' => $domain, 'siteName' => 'Audit Site',
+        'siteDescription' => 'Audit description', 'logoUrl' => '/uploads/logo.png', 'articleSchemaType' => 'NewsArticle'];
+      if ($view === 'post' || $view === 'page') {
+        $seo = voncms_build_content_document_seo($content, 'Audit Site', 'Audit description');
+        $url = $domain . buildCanonicalContentPath($content, 'slug', $view);
+        $schema = [];
+        voncms_apply_content_schema($schema, $content, $view, $seo['seoDescription'], '', $url, $domain, 'NewsArticle', 'ms');
+        $context += ['post' => $content, 'resolvedContentType' => $view, 'seoTitle' => $seo['seoTitle'], 'seoUrl' => $url];
+      } elseif ($view === 'profile') {
+        $seo = voncms_build_profile_document_seo($profile, 'Audit Site', 'Audit Site', $domain);
+        $schema = $seo['schemaData'];
+        $image = $seo['seoImage'];
+        $kind = 'profile';
+      } else {
+        $isCategory = $view === 'category';
+        $context['path'] = '';
+        $schema = $isCategory
+          ? ['@type' => 'CollectionPage', 'name' => 'News - Audit Site', 'url' => $domain . '/?category=News',
+            'description' => 'News - Audit description']
+          : ['@type' => 'WebSite', 'name' => 'Audit Site', 'url' => $domain . '/', 'description' => 'Audit description'];
+        $context += ['isCategoryLanding' => $isCategory, 'hasHomepageDiscoveryQuery' => $isCategory,
+          'categoryPosts' => $isCategory ? $listing : [], 'categoryPostCount' => 1, 'homepagePosts' => $listing];
+      }
+      $social = voncms_enrich_public_social_schema($schema, [
+        ['url' => $image, 'kind' => $kind], ['url' => $shareImage, 'kind' => 'large'],
+        ['url' => '/uploads/logo.png', 'kind' => 'logo'],
+      ], $domain, $root . '/public');
+      $rows[] = ['domain' => $domain, 'view' => $view, 'shareImage' => $shareImage, 'content' => $content,
+        'profile' => $profile, 'graph' => voncms_build_public_schema_graph($social['schemaData'], $context)];
+    }
+  }
+}
+echo json_encode($rows, JSON_THROW_ON_ERROR);
+`,
+    root,
+  ],
+  { encoding: 'utf8' }
+);
+if (schemaContractProbe.status !== 0 || schemaContractProbe.stderr.trim())
+  throw new Error(schemaContractProbe.stderr || schemaContractProbe.stdout);
+const canonicalSchema = (value, key = '') => {
+  if (/^date(?:Published|Modified)$/.test(key)) return Date.parse(value);
+  if (Array.isArray(value)) return value.map((item) => canonicalSchema(item));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .filter((name) => !(name === 'mainEntity' && value[name]?.['@type'] === 'ItemList'))
+      .map((name) => [name, canonicalSchema(value[name], name)])
+  );
+};
+for (const fixture of JSON.parse(schemaContractProbe.stdout)) {
+  const base = new URL(fixture.domain).pathname.replace(/\/$/, '') + '/';
+  const runtime = makeRuntime(fixture.domain, base);
+  Object.assign(runtime.settings, {
+    permalinkStructure: 'slug',
+    logoUrl: '/uploads/logo.png',
+    ogImageUrl: fixture.shareImage,
+  });
+  const content = {
+    ...fixture.content,
+    author: fixture.content.author_name,
+    author_data: { username: 'editor', hasProfile: true },
+    metaDescription: fixture.content.meta_description,
+    createdAt: fixture.content.created_at,
+    publishedAt: fixture.content.published_at,
+    updatedAt: fixture.content.updated_at,
+  };
+  const [search, view, extra] = {
+    post: ['', 'single-post', { selectedPost: content }],
+    page: ['', 'page', { selectedPage: content }],
+    profile: ['', 'profile', { selectedProfile: fixture.profile }],
+    category: ['?category=News', 'category', { selectedCategory: 'News' }],
+    home: ['', 'home', {}],
+  }[fixture.view];
+  runtime.render(search, view, extra);
+  const script = runtime.dom.document.head.querySelector('script[type="application/ld+json"]');
+  const server = canonicalSchema(fixture.graph);
+  const client = canonicalSchema(JSON.parse(script.textContent));
+  check(
+    'PHP and SPA schema graphs match:' +
+      [fixture.domain, fixture.view, fixture.shareImage || 'no share image'].join(':'),
+    JSON.stringify(client) === JSON.stringify(server),
+    { server, client }
+  );
+}
+
 const datePermalinkVectors = ['date', 'day_name', 'month_name'].flatMap((mode) =>
   [
     [

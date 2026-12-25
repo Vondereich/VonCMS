@@ -10,7 +10,7 @@ PHP and MySQL run the website. React powers the editing experience and interacti
 
 [Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**Package: v1.28.12 - The BluePrint.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+**Package: v1.28.13 - The BluePrint.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ## From First Draft To A Working Website
 
@@ -34,7 +34,11 @@ Use the features that fit your site. VonCMS keeps their settings in the dashboar
 
 PHP supplies public metadata and initial page data; React renders the interactive theme after startup. This keeps the PHP hosting model while supporting in-site navigation. It does not require a separate frontend service in production.
 
-## What's New In v1.28.12
+## What's New In v1.28.13
+
+- **Same structured data everywhere.** Pages opened by a click and pages opened directly describe themselves to search tools in the same way.
+
+Version 1.28.12 added:
 
 - **Loading that matches the theme.** Lists and articles load as grey shapes drawn from the theme's own layout, and images hold their space.
 - **Pages without JavaScript.** The simple HTML version that many bots read carries the full article content, images, listings and profiles.
@@ -45,7 +49,7 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 
 Version 1.28.11 added Simple Lite Cache for public pages, wide featured images in all six themes, future-only scheduling, Database Repair alerts and Cookie preferences.
 
-An up-to-date v1.28.10 or v1.28.11 installation can upgrade without Database Repair. Reload open browser tabs after replacing the application files. Older installations and sites that want to enable Related Posts archive matching should follow [Upgrade](docs/UPGRADE.md).
+An up-to-date v1.28.10, v1.28.11 or v1.28.12 installation can upgrade without Database Repair. Reload open browser tabs after replacing the application files. Older installations and sites that want to enable Related Posts archive matching should follow [Upgrade](docs/UPGRADE.md).
 
 The BluePrint line covers v1.28.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 

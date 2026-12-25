@@ -508,6 +508,22 @@ const VonSEO: React.FC<VonSEOProps> = ({
     ensureMeta('twitter:image:alt', 'name', twitterImage ? title : '');
 
     // --- 7. JSON-LD (Advanced Schema) ---
+    // Same nodes as voncms_build_public_schema_graph(); test-seo-regressions.cjs compares both.
+    // Only the server document lists articles, so CollectionPage has no ItemList here.
+    const schemaImage = absoluteOgImage
+      ? {
+          image: [
+            {
+              '@type': 'ImageObject',
+              url: absoluteOgImage,
+              ...(canReuseSocialImageDimensions
+                ? { width: currentImageWidth, height: currentImageHeight }
+                : {}),
+            },
+          ],
+        }
+      : {};
+    const articleTitle = selectedPost ? decodeEntities(selectedPost.title) : '';
     const jsonLd: { '@context': string; '@graph': Record<string, unknown>[] } = {
       '@context': 'https://schema.org',
       '@graph': [],
@@ -547,22 +563,11 @@ const VonSEO: React.FC<VonSEOProps> = ({
       const articleLanguage = normalizeSchemaLanguage(settings.site_language);
       const articleNode = {
         '@type': normalizeArticleSchemaType(settings.seo?.articleSchemaType),
-        '@id': `${canonical}#article`,
-        headline: decodeEntities(selectedPost.title),
+        name: articleTitle,
+        headline: articleTitle,
         description: description,
-        ...(absoluteOgImage
-          ? {
-              image: [
-                {
-                  '@type': 'ImageObject',
-                  url: absoluteOgImage,
-                  ...(canReuseSocialImageDimensions
-                    ? { width: currentImageWidth, height: currentImageHeight }
-                    : {}),
-                },
-              ],
-            }
-          : {}),
+        url: canonical,
+        ...schemaImage,
         datePublished: normalizeSchemaDateTime(
           getPostPublishTimestamp(selectedPost),
           settings.timeZone
@@ -591,6 +596,7 @@ const VonSEO: React.FC<VonSEOProps> = ({
         headline: pageName,
         description,
         url: canonical,
+        ...schemaImage,
         datePublished: normalizeSchemaDateTime(publishedAt, settings.timeZone),
         dateModified: normalizeSchemaDateTime(
           selectedPage.updated_at || selectedPage.updatedAt || publishedAt,
@@ -611,68 +617,47 @@ const VonSEO: React.FC<VonSEOProps> = ({
     } else if (currentView === 'profile' && selectedProfile) {
       const profileDisplayName = selectedProfile.display_name || selectedProfile.username;
       const profileImage = toAbsolutePublicMediaUrl(selectedProfile.avatar, canonicalBase);
-      const personNode = {
-        '@type': 'Person',
-        '@id': `${canonical}#person`,
-        name: profileDisplayName,
-        description,
-        ...(profileImage ? { image: profileImage } : {}),
+      jsonLd['@graph'].push({
+        '@type': 'ProfilePage',
+        name: title,
         url: canonical,
-      };
-      jsonLd['@graph'].push(personNode);
+        description,
+        mainEntity: {
+          '@type': 'Person',
+          name: profileDisplayName,
+          url: canonical,
+          description,
+          ...(profileImage ? { image: profileImage } : {}),
+        },
+      });
     } else if ((currentView === 'home' || currentView === 'category') && !hasPublicSearchQuery) {
       jsonLd['@graph'].push({
         '@type': 'CollectionPage',
-        '@id': `${canonical}#webpage`,
         url: canonical,
         name: title,
         description,
       });
     }
 
-    // Breadcrumbs for SEO
-    const breadcrumbItems =
-      currentView === 'single-post' && selectedPost?.category
-        ? [
-            {
-              '@type': 'ListItem',
-              position: 1,
-              name: 'Home',
-              item: canonicalBase,
-            },
-            {
-              '@type': 'ListItem',
-              position: 2,
-              name: selectedPost.category,
-              item: `${canonicalBase}/?category=${encodeURIComponent(selectedPost.category)}`,
-            },
-            {
-              '@type': 'ListItem',
-              position: 3,
-              name: decodeEntities(selectedPost.title),
-              item: canonical,
-            },
-          ]
-        : [
-            {
-              '@type': 'ListItem',
-              position: 1,
-              name: 'Home',
-              item: canonicalBase,
-            },
-            {
-              '@type': 'ListItem',
-              position: 2,
-              name: title,
-              item: canonical,
-            },
-          ];
-
-    const breadcrumbNode = {
-      '@type': 'BreadcrumbList',
-      itemListElement: breadcrumbItems,
-    };
-    jsonLd['@graph'].push(breadcrumbNode);
+    // Breadcrumbs belong to articles and pages, as in the server graph.
+    const breadcrumbTrail: Array<[string, string]> = [];
+    if (currentView === 'single-post' && selectedPost) {
+      const categoryName = selectedPost.category?.trim() || 'Uncategorized';
+      breadcrumbTrail.push(
+        [categoryName, `${canonicalBase}/?category=${encodeURIComponent(categoryName)}`],
+        [articleTitle, canonical]
+      );
+    } else if (currentView === 'page' && selectedPage) {
+      breadcrumbTrail.push([title, canonical]);
+    }
+    if (breadcrumbTrail.length > 0) {
+      jsonLd['@graph'].push({
+        '@type': 'BreadcrumbList',
+        itemListElement: [['Home', canonicalBase], ...breadcrumbTrail].map(
+          ([name, item], index) => ({ '@type': 'ListItem', position: index + 1, name, item })
+        ),
+      });
+    }
 
     const shouldPreservePaginatedSsrSchema =
       isPaginatedDiscovery &&

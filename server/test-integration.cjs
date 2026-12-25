@@ -7803,7 +7803,7 @@ assertIncludes(
     "ensureMeta('og:image:height', 'property', '');",
     '? { width: currentImageWidth, height: currentImageHeight }',
     "'@type': 'ImageObject',",
-    '...(absoluteOgImage',
+    'const schemaImage = absoluteOgImage',
     "['featured', 'large', 'default'].includes(candidate.kind)",
   ],
   'VonSEO Social Metadata Contract: route images and configured large, square, and logo fallbacks retain explicit card kind, stale dimensions are removed, and JSON-LD shares the final image.',
@@ -18705,7 +18705,7 @@ assertIncludes(
     'toAbsolutePublicMediaUrl(settings.faviconUrl, faviconBase)',
     'voncms_normalize_public_media_url($homepagePosts[0]',
     'voncms_normalize_public_media_url($matches[1])',
-    '...(absoluteOgImage',
+    'const schemaImage = absoluteOgImage',
   ],
   'v1.26.8 Social Metadata Contract: SSR and hydration share image priority/card semantics, omit absent tags, validate favicon and preload URLs, and hydrate both configured social images.',
   'v1.26.8 Social Metadata Contract: SSR/hydration priority, missing-image omission, favicon/preload validation, or initial settings parity is incomplete.'
