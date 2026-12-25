@@ -23,6 +23,9 @@ require_once __DIR__ . '/role_capability_helper.php';
 function voncms_ai_supported_models(): array
 {
   return [
+    'gemini-helium',
+    'gemini-4-neon',
+    'gemini-4-carbon',
     'gemini-3.8-flash',
     // Retain previously saved model names; the settings menu offers current models only.
     'gemini-3.7-flash',
@@ -967,6 +970,21 @@ function voncms_ai_generate_with_fallback(
 }
 
 /**
+ * Allowance for an answer that repeats the whole article, such as a grammar check.
+ * A token is at least two bytes of text; the first 32,768 leave room for model reasoning,
+ * which Gemini counts as output.
+ *
+ * @return array{tokens: int, seconds: int}
+ */
+function voncms_ai_rewrite_limits(int $bytes): array
+{
+  return [
+    'tokens' => min(65536, 32768 + intdiv($bytes, 2)),
+    'seconds' => min(120, 60 + intdiv($bytes, 1000)),
+  ];
+}
+
+/**
  * Run one writing request for the signed-in user and return clean text.
  * Every failure ends the request with the public error for that cause.
  *
@@ -979,6 +997,7 @@ function voncms_ai_generate_text(
   string $providedApiKey,
   int $timeoutSeconds,
   string $emptyMessage,
+  int $maxOutputTokens = 32768,
 ): array {
   $payload = [
     'contents' => [
@@ -987,7 +1006,7 @@ function voncms_ai_generate_text(
       ],
     ],
     'generationConfig' => [
-      'maxOutputTokens' => 4096,
+      'maxOutputTokens' => $maxOutputTokens,
     ],
   ];
 
@@ -1024,6 +1043,10 @@ function voncms_ai_generate_text(
     );
   }
 
+  // Let the writer's other dashboard requests run while the AI answers.
+  if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+  }
   $aiResponse = voncms_ai_generate_with_fallback(
     $aiRequest['api_key'],
     $aiRequest['model'],

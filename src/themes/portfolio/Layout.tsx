@@ -4,7 +4,7 @@ import { ThemeLayoutProps } from '../types';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
   AdBlock,
   useAdsPopup,
   usePublicProfile,
@@ -12,7 +12,6 @@ import {
   ThemeSkeleton,
   getArticleLeadPost,
 } from '../shared';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
 import { PortfolioSettings, defaultSettings, getColors } from './portfolioTheme';
 import { HeroFullscreen, HeroSplit, HeroMinimal } from './components/PortfolioHero';
 import ProjectsSection from './components/ProjectsSection';
@@ -78,7 +77,6 @@ const PortfolioLayout = ({
     () => getColors(isDarkMode, portfolioSettings.accentColor),
     [isDarkMode, portfolioSettings.accentColor]
   );
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(siteSettings, 'vp_von_seo');
 
   // Filter published posts as projects
   const projects = useMemo(() => posts.filter((p) => p.status === 'published'), [posts]);
@@ -175,20 +173,19 @@ const PortfolioLayout = ({
         if (currentView === 'single-post' && selectedPost) {
           return (
             <>
-              {shouldRenderVonSEO && (
-                <VonSEO
-                  settings={siteSettings}
-                  currentView={currentView}
-                  selectedPost={selectedPost}
-                  selectedPage={selectedPage}
-                  selectedProfile={
-                    selectedProfile
-                      ? allUsers?.find((u) => u.username === selectedProfile) || null
-                      : null
-                  }
-                  selectedCategory={selectedCategory}
-                />
-              )}
+              <ThemeSeo
+                isRoutePending={isRoutePending}
+                settings={siteSettings}
+                currentView={currentView}
+                selectedPost={selectedPost}
+                selectedPage={selectedPage}
+                selectedProfile={
+                  selectedProfile
+                    ? allUsers?.find((u) => u.username === selectedProfile) || null
+                    : null
+                }
+                selectedCategory={selectedCategory}
+              />
               <div className="flex-1">
                 <SingleProject
                   project={selectedPost}
@@ -217,20 +214,19 @@ const PortfolioLayout = ({
         if (currentView === 'page' && selectedPage) {
           return (
             <>
-              {shouldRenderVonSEO && (
-                <VonSEO
-                  settings={siteSettings}
-                  currentView={currentView}
-                  selectedPost={selectedPost}
-                  selectedPage={selectedPage}
-                  selectedProfile={
-                    selectedProfile
-                      ? allUsers?.find((u) => u.username === selectedProfile) || null
-                      : null
-                  }
-                  selectedCategory={selectedCategory}
-                />
-              )}
+              <ThemeSeo
+                isRoutePending={isRoutePending}
+                settings={siteSettings}
+                currentView={currentView}
+                selectedPost={selectedPost}
+                selectedPage={selectedPage}
+                selectedProfile={
+                  selectedProfile
+                    ? allUsers?.find((u) => u.username === selectedProfile) || null
+                    : null
+                }
+                selectedCategory={selectedCategory}
+              />
               <div className="flex-1">
                 <SinglePage page={selectedPage} colors={colors} onBack={onBackToHome} />
               </div>
@@ -250,16 +246,15 @@ const PortfolioLayout = ({
 
           return (
             <>
-              {shouldRenderVonSEO && (
-                <VonSEO
-                  settings={siteSettings}
-                  currentView={currentView}
-                  selectedPost={selectedPost}
-                  selectedPage={selectedPage}
-                  selectedProfile={targetProfile}
-                  selectedCategory={selectedCategory}
-                />
-              )}
+              <ThemeSeo
+                isRoutePending={isRoutePending}
+                settings={siteSettings}
+                currentView={currentView}
+                selectedPost={selectedPost}
+                selectedPage={selectedPage}
+                selectedProfile={targetProfile}
+                selectedCategory={selectedCategory}
+              />
 
               <PortfolioProfile
                 key={targetProfile.id}
@@ -286,20 +281,19 @@ const PortfolioLayout = ({
 
         return (
           <>
-            {shouldRenderVonSEO && (
-              <VonSEO
-                settings={siteSettings}
-                currentView={currentView}
-                selectedPost={selectedPost}
-                selectedPage={selectedPage}
-                selectedProfile={
-                  selectedProfile
-                    ? allUsers?.find((u) => u.username === selectedProfile) || null
-                    : null
-                }
-                selectedCategory={selectedCategory}
-              />
-            )}
+            <ThemeSeo
+              isRoutePending={isRoutePending}
+              settings={siteSettings}
+              currentView={currentView}
+              selectedPost={selectedPost}
+              selectedPage={selectedPage}
+              selectedProfile={
+                selectedProfile
+                  ? allUsers?.find((u) => u.username === selectedProfile) || null
+                  : null
+              }
+              selectedCategory={selectedCategory}
+            />
 
             <div className="flex-1">
               <HeroComponent

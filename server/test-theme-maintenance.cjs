@@ -87,6 +87,10 @@ const helpers = {
   handleCrawlableLinkClick: noop,
 };
 
+for (const name of ['getNavigationLayout', 'openNavigationTarget'])
+  helpers[name] = shared[name] = (...args) =>
+    load('src/utils/navigation.ts', React, { './siteUtils': helpers })[name](...args);
+
 // Exercise real theme/component code with fixed public data and no network or database writes.
 function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', sourceOverride) {
   const module = { exports: {} };
@@ -128,6 +132,7 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     if (name.endsWith('/shared/themeSettings')) return load('src/themes/shared/themeSettings.ts');
     if (name.endsWith('/shared/themeColors')) return load('src/themes/shared/themeColors.ts');
     if (name.endsWith('/utils/dateFormat')) return load('src/utils/dateFormat.ts');
+    if (name.endsWith('/utils/timeZones')) return load('src/utils/timeZones.ts');
     if (name.endsWith('/ThemeSkeleton'))
       return load('src/themes/shared/components/ThemeSkeleton.tsx');
     if (name.endsWith('/skeletonContext'))
@@ -171,6 +176,7 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     return new Proxy({ __esModule: true, default: Blank }, { get: (o, key) => o[key] ?? Blank });
   };
   const code = ts.transpileModule((sourceOverride ?? read(file)) + extraExports, {
+    fileName: file,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
@@ -5300,17 +5306,26 @@ function checkPortfolioNavigationResolver() {
   const calls = [];
   const runtime = {
     module: { exports: {} },
-    isPublicHomeTarget: load('src/utils/siteUtils.ts').isPublicHomeTarget,
     setIsMobileMenuOpen: (value) => calls.push(['menu', value]),
     onBackToHome: () => calls.push(['home']),
     onPageClick: (value) => calls.push(['page', value]),
     onPostClick: (value) => calls.push(['post', value]),
     onCategoryClick: (value) => calls.push(['category', value]),
     pages: [{ id: '91', slug: 'qa-page' }],
-    getSameSiteCategoryNavigation: (url) => (url === '/?category=News' ? 'News' : null),
-    normalizeSiteUrl: (url) => url,
     window: { location: { href: 'unchanged' } },
   };
+  runtime.openNavigationTarget = load(
+    'src/utils/navigation.ts',
+    React,
+    {
+      './siteUtils': {
+        isPublicHomeTarget: load('src/utils/siteUtils.ts').isPublicHomeTarget,
+        getSameSiteCategoryNavigation: (url) => (url === '/?category=News' ? 'News' : null),
+        normalizeSiteUrl: (url) => url,
+      },
+    },
+    { window: runtime.window }
+  ).openNavigationTarget;
   vm.runInNewContext(code, runtime, { filename: file });
   for (const closeMobileMenu of [false, true]) {
     for (const [url, expected] of [
@@ -5354,6 +5369,12 @@ function checkHomeMenuTargets() {
       { '../config/site.config': { BASE_PATH: base } },
       { window, URL }
     );
+    const { openNavigationTarget } = load(
+      'src/utils/navigation.ts',
+      React,
+      { './siteUtils': utils },
+      { window }
+    );
     for (const [theme, handler] of Object.entries(names)) {
       const file = 'src/themes/' + theme + '/Layout.tsx';
       const ast = ts.createSourceFile(
@@ -5378,9 +5399,12 @@ function checkHomeMenuTargets() {
       const calls = [];
       const home = () => calls.push('home');
       const runtime = {
-        ...utils,
+        openNavigationTarget,
         module: { exports: {} },
-        window,
+        pages: [],
+        onPageClick: noop,
+        onPostClick: noop,
+        viewPost: noop,
         goHome: home,
         handleReturnHome: home,
         onBackToHome: home,
@@ -5408,6 +5432,131 @@ function checkHomeMenuTargets() {
   console.log(
     'PASS Home menu targets: six actual handlers at root/subfolder with category and external-link controls.'
   );
+}
+
+function checkSharedThemeParts() {
+  const window = { location: { href: 'unchanged' } };
+  const navigation = load('src/utils/navigation.ts', React, { './siteUtils': helpers }, { window });
+  const calls = [];
+  const actions = {
+    pages: [{ id: '91', slug: 'qa-page' }],
+    onHome: () => calls.push('home'),
+    onPageClick: (value) => calls.push('page ' + value),
+    onPostClick: (value) => calls.push('post ' + value),
+  };
+  for (const [url, call, href] of [
+    ['home', 'home', 'unchanged'],
+    ['page:91', 'page qa-page', 'unchanged'],
+    ['page:unknown', 'page unknown', 'unchanged'],
+    ['post:17', 'post 17', 'unchanged'],
+    ['https://qa.test/', null, 'https://qa.test/'],
+  ]) {
+    calls.length = 0;
+    window.location.href = 'unchanged';
+    navigation.openNavigationTarget(url, actions);
+    assert.deepEqual(calls, call ? [call] : [], url);
+    assert.equal(window.location.href, href, url);
+  }
+  const five = navigation.getNavigationLayout([1, 2, 3, 4, 5]);
+  assert.deepEqual([...five.visibleNavigationItems], [1, 2, 3, 4]);
+  assert.deepEqual([...five.overflowNavigationItems], [5]);
+  assert.equal(five.desktopNavigationVisibility, 'hidden lg:flex');
+  assert.equal(five.compactNavigationClassName, 'lg:hidden');
+  const three = navigation.getNavigationLayout([1, 2, 3]);
+  assert.equal(three.desktopNavigationVisibility, 'hidden md:flex');
+  assert.equal(three.compactNavigationClassName, 'md:hidden');
+  assert.deepEqual([...navigation.getNavigationLayout(undefined).visibleNavigationItems], []);
+
+  for (const [isRoutePending, active, expected] of [
+    [false, true, 'seo:home'],
+    [true, true, ''],
+    [false, false, ''],
+  ]) {
+    const ThemeSeo = load('src/themes/shared/components/ThemeSeo.tsx', React, {
+      '../../../utils/pluginRuntime': { isSystemPluginActive: () => active },
+      '../../../plugins/von-core/features/seo/VonSEO': {
+        __esModule: true,
+        default: (props) => 'seo:' + props.currentView,
+      },
+    }).default;
+    assert.equal(
+      renderToStaticMarkup(
+        React.createElement(ThemeSeo, { isRoutePending, settings, currentView: 'home' })
+      ),
+      expected
+    );
+  }
+
+  const AccountMenuItems = load('src/themes/shared/components/AccountMenuItems.tsx', React, {
+    '../../../utils/linkEvents': { handleCrawlableLinkClick: (_event, action) => action() },
+  }).default;
+  const menuCalls = [];
+  const menuProps = {
+    user: { username: 'tester', role: 'Writer' },
+    onViewProfile: (name) => menuCalls.push('profile ' + name),
+    onNavigateAdmin: () => menuCalls.push('admin'),
+    onLogout: () => menuCalls.push('logout'),
+    onClose: () => menuCalls.push('close'),
+    profileProps: { className: 'item', style: { color: 'red' } },
+  };
+  const items = [];
+  const collect = (node) => {
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (!node?.props) return;
+    if (node.props.onClick) items.push(node);
+    collect(node.props.children);
+  };
+  collect(AccountMenuItems(menuProps));
+  items.forEach((item) => item.props.onClick({}));
+  assert.deepEqual(menuCalls, ['profile tester', 'close', 'admin', 'close', 'logout', 'close']);
+  const html = renderToStaticMarkup(React.createElement(AccountMenuItems, menuProps));
+  assert.match(html, /<a href="\/zangetsu\/profile\/tester"[^>]*item[^>]*>.*View Profile<\/a>/);
+  const reader = { ...menuProps, user: { username: 'tester', role: 'Reader' } };
+  assert.doesNotMatch(
+    renderToStaticMarkup(React.createElement(AccountMenuItems, reader)),
+    /Dashboard/
+  );
+  console.log('PASS Shared theme parts: menu links, tablet menu, VonSEO gate and account menu.');
+}
+
+function checkCorporateContact() {
+  const Corporate = load('src/themes/corporate-pro/Layout.tsx').default;
+  const page = (corporatePro) =>
+    render(Corporate, {
+      ...base,
+      settings: { ...settings, theme: { ...settings.theme, corporatePro } },
+    });
+  const empty = page({});
+  assert.doesNotMatch(empty, /corporatepro\.com|555|Business District|>Contact</);
+  const filled = page({ contactPhone: '03-1234' });
+  assert.match(filled, />Contact<[\s\S]*03-1234/);
+  assert.doesNotMatch(filled, /corporatepro\.com|Business District/);
+  console.log('PASS Corporate Pro contact: sample details never reach visitors.');
+}
+
+function checkTimeZoneOptions() {
+  const { getTimeZoneOptions } = load('src/utils/timeZones.ts');
+  const options = getTimeZoneOptions('UTC');
+  const label = (zone) => options.find((option) => option.value === zone)?.label;
+  assert.equal(options[0].value, 'UTC');
+  assert.equal(label('Asia/Kuala_Lumpur'), 'Asia/Kuala_Lumpur (GMT+8)');
+  assert.equal(label('Asia/Kolkata'), 'Asia/Kolkata (GMT+5:30)');
+  assert.equal(label('Europe/Moscow'), 'Europe/Moscow (GMT+3)');
+  assert.equal(label('Europe/London'), 'Europe/London (GMT+0/+1)');
+  assert.equal(label('America/New_York'), 'America/New_York (GMT-5/-4)');
+  assert.equal(new Set(options.map((option) => option.value)).size, options.length);
+  // A zone saved by another tool stays selected instead of silently showing another one.
+  assert.ok(getTimeZoneOptions('Asia/Calcutta').some((option) => option.value === 'Asia/Calcutta'));
+  const known = spawnSync(
+    findPhpBinary(),
+    ['-n', '-r', 'echo json_encode(DateTimeZone::listIdentifiers());'],
+    {
+      encoding: 'utf8',
+    }
+  );
+  const identifiers = new Set(JSON.parse(known.stdout));
+  for (const option of options) assert.ok(identifiers.has(option.value), option.value);
+  console.log(`PASS Time zones: ${options.length} choices, all known to PHP.`);
 }
 
 async function checkDiscoveryRouteFetch() {
@@ -5753,6 +5902,9 @@ if (process.argv.includes('--authors')) {
   checkPromoBarOptionalCta();
   checkRelatedMemoOwnership();
   checkPortfolioNavigationResolver();
+  checkSharedThemeParts();
+  checkCorporateContact();
+  checkTimeZoneOptions();
   checkHomeMenuTargets();
   checkGoogleTrackingRuntime();
   checkAdminExitRuntime();

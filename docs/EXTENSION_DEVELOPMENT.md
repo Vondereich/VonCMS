@@ -243,7 +243,7 @@ src/themes/[theme]/Layout.tsx
   -> renders the theme's own modules from components/ and [theme]Theme.ts
   -> uses the shared theme SDK
   -> calls article plugin hooks when rendering a post
-  -> renders VonSEO only when the shared runtime says VonSEO is active
+  -> renders VonSEO through ThemeSeo, only while the plugin is active
 
 ExtensionsManager.tsx
   -> reads AVAILABLE_PLUGINS
@@ -359,9 +359,12 @@ Import shared behavior from `src/themes/shared/index.ts` before creating local c
 | Sidebar widgets             | `VpSidebarWidget`                          |
 | Newsletter                  | `VonNewsletter`                            |
 | Ads                         | `AdBlock`, `VonPopupAd`, `useAdsPopup`     |
-| SEO                         | `VonSEO`                                   |
+| SEO                         | `ThemeSeo`                                 |
 | Site logo                   | `ThemeLogo`                                |
 | Configured navigation       | `PublicNavigationLink` component path      |
+| Menu click targets          | `openNavigationTarget(url, actions)`       |
+| Visible and overflow menus  | `getNavigationLayout(settings.navigation)` |
+| Signed-in account menu      | `AccountMenuItems`                         |
 | Article summaries           | `useAISummary`                             |
 | Related posts               | `useRelatedPosts`                          |
 | Profile articles/comments   | `useProfileActivity(targetUser, limit)`    |
@@ -433,8 +436,8 @@ Theme React code is not the raw page-source owner. `public/index.php` and the sh
 
 Required rules:
 
-- render `VonSEO` only when `isSystemPluginActive(settings, 'vp_von_seo')` is true
-- pass the current view and selected route data into `VonSEO`; do not build a second metadata tree in the theme
+- render SEO through `ThemeSeo`, which stays idle while the VonSEO plugin is off or `isRoutePending` is true
+- pass the current view and selected route data into `ThemeSeo`; do not build a second metadata tree in the theme
 - let `PublicSite.tsx` provide the fallback document title when VonSEO is inactive
 - never change a post permalink, canonical, breadcrumb, robots directive, schema identity, or publication timestamp in presentation code
 - do not add a theme-owned `<title>`, canonical link, robots tag, Open Graph set, Twitter set, or JSON-LD script
@@ -510,10 +513,9 @@ const presentation = useArticlePresentation(leadPost.image, leadPost.content);
 import React from 'react';
 import { ThemeLayoutProps } from '../types';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
 import { getPermalink } from '../../utils/siteUtils';
 import {
-  VonSEO,
+  ThemeSeo,
   ContentRenderer,
   decodeEntities,
   ArticleHero,
@@ -526,8 +528,7 @@ const SinglePostView: React.FC<{
   props: ThemeLayoutProps;
   post: NonNullable<ThemeLayoutProps['selectedPost']>;
 }> = ({ props, post }) => {
-  const { posts, settings, currentView, onPostClick } = props;
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const { posts, settings, currentView, isRoutePending, onPostClick } = props;
   const presentation = useArticlePresentation(post.image, post.content);
   const aiSummary = useAISummary(settings, post.content || '');
   const relatedPosts = useRelatedPosts(settings, post, posts, (relatedPost) =>
@@ -536,9 +537,12 @@ const SinglePostView: React.FC<{
 
   return (
     <main>
-      {shouldRenderVonSEO && (
-        <VonSEO settings={settings} currentView={currentView} selectedPost={post} />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedPost={post}
+      />
       {aiSummary?.position === 'top' && aiSummary.component}
 
       <article>

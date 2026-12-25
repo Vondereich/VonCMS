@@ -31,8 +31,11 @@ export {
   hasSidebarNewsletter,
   hasVisibleSidebarWidgets,
 } from './sidebarVisibility';
+export { default as AccountMenuItems } from './components/AccountMenuItems';
+export { getNavigationLayout, openNavigationTarget } from '../../utils/navigation';
 
 // 2. SEO & Security
+export { default as ThemeSeo } from './components/ThemeSeo';
 export { default as VonSEO } from '../../plugins/von-core/features/seo/VonSEO';
 export { hasEmbeddedVideoMarkup, sanitizeHtml } from '../../utils/security';
 export { decodeEntities } from '../../utils/textUtils';

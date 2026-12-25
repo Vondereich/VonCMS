@@ -6364,6 +6364,11 @@ if (
   aiProviderHelperContent.includes("$payload['store'] = false;") &&
   settingsManagerContent.includes("const defaultAiModel = 'gemini-3.6-flash';") &&
   settingsManagerContent.includes('Gemini 3.8 Flash') &&
+  ['gemini-helium', 'gemini-4-neon', 'gemini-4-carbon'].every(
+    (model) =>
+      settingsManagerContent.includes(`value: '${model}'`) &&
+      aiProviderHelperContent.includes(`'${model}'`)
+  ) &&
   settingsManagerContent.includes('currentAiModels.map(') &&
   settingsManagerContent.includes('legacyAiModels.includes(selectedAiModel)') &&
   settingsManagerContent.includes('<option value={selectedAiModel} disabled>') &&
@@ -6383,8 +6388,9 @@ if (
 }
 
 if (
-  aiGenerateContent.includes("'maxOutputTokens' => 4096") &&
-  aiCheckContent.includes("'maxOutputTokens' => 4096") &&
+  aiGenerateContent.includes("'maxOutputTokens' => $maxOutputTokens") &&
+  aiGenerateContent.includes('int $maxOutputTokens = 32768,') &&
+  aiCheckContent.includes('voncms_ai_rewrite_limits(strlen($text))') &&
   !aiGenerateContent.includes("'temperature' =>") &&
   !aiGenerateContent.includes("'topK' =>") &&
   !aiGenerateContent.includes("'topP' =>") &&
@@ -7741,20 +7747,23 @@ assertExcludes(
   'Retired Sonido Theme Type: dead theme configuration remains in the shared type.'
 );
 
+const themeSeoContent = read('src/themes/shared/components/ThemeSeo.tsx');
+for (const theme of ['default', 'prism', 'techpress', 'portfolio', 'corporate-pro', 'digest']) {
+  assertExcludes(
+    'VonSEO Theme Toggle Contract',
+    read(`src/themes/${theme}/Layout.tsx`).replace(
+      /<ThemeSeo\s+isRoutePending=\{isRoutePending\}/g,
+      ''
+    ),
+    ['<VonSEO', '<ThemeSeo'],
+    `VonSEO Theme Toggle Contract: ${theme} renders SEO only through the gated ThemeSeo.`,
+    `VonSEO Theme Toggle Contract: ${theme} bypasses the shared plugin and route gate.`
+  );
+}
 assertIncludes(
   'VonSEO Theme Toggle Contract',
-  pluginRuntimeContent +
-    read('src/themes/default/Layout.tsx') +
-    read('src/themes/prism/Layout.tsx') +
-    read('src/themes/techpress/Layout.tsx') +
-    read('src/themes/portfolio/Layout.tsx') +
-    read('src/themes/corporate-pro/Layout.tsx') +
-    read('src/themes/digest/Layout.tsx'),
-  [
-    "isSystemPluginActive(settings, 'vp_von_seo')",
-    "isSystemPluginActive(siteSettings, 'vp_von_seo')",
-    'const shouldRenderVonSEO =',
-  ],
+  pluginRuntimeContent + themeSeoContent,
+  ["!isRoutePending && isSystemPluginActive(seo.settings, 'vp_von_seo')"],
   'VonSEO Theme Toggle Contract: bundled themes gate VonSEO with the shared active/pluginStatus helper.',
   'VonSEO Theme Toggle Contract: at least one bundled theme can still render VonSEO while the plugin is disabled.'
 );
@@ -11362,8 +11371,8 @@ assertIncludes(
     '<meta property="og:url"',
     '<link rel="canonical"',
     "if (props.isRoutePending || isSystemPluginActive(props.settings, 'vp_von_seo')) return;",
-    "const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');",
-    '{shouldRenderVonSEO && (',
+    '<ThemeSeo',
+    'isRoutePending={isRoutePending}',
   ],
   'VonSEO Disabled Fallback Contract: PHP SSR keeps default SEO output while React VonSEO stays idle when the plugin is disabled.',
   'VonSEO Disabled Fallback Contract: disabled VonSEO behavior or SSR fallback SEO markers are missing.'
@@ -14373,7 +14382,7 @@ const sameSiteCategoryNavigationThemes = [
 ];
 const sameSiteCategoryNavigationIssues = sameSiteCategoryNavigationThemes.filter((file) => {
   const content = read(file);
-  return !content.includes('getSameSiteCategoryNavigation') || !content.includes('onCategoryClick');
+  return !content.includes('openNavigationTarget(') || !content.includes('onCategoryClick');
 });
 
 if (sameSiteCategoryNavigationIssues.length === 0) {
@@ -15447,8 +15456,8 @@ assertIncludes(
     '$additionalSchemaNodes[] = [',
     "'@type' => 'BreadcrumbList'",
     "'name' => $categoryName",
-    'name: selectedPost.category',
-    'position: 3',
+    "const categoryName = selectedPost.category?.trim() || 'Uncategorized';",
+    'position: index + 1',
   ],
   'Post Breadcrumb Category Contract: SSR and React expose Home > Category > Post as a standalone BreadcrumbList graph node for multi-word categories.',
   'Post Breadcrumb Category Contract: SSR or React can still nest BreadcrumbList under Article or make Google infer two-word categories from URL segments.'
@@ -17575,20 +17584,13 @@ const themeNavigationIssues = themeNavigationFiles.flatMap((file) => {
   const content = read(file);
   const missing = [];
 
-  if (!content.includes('shouldUseTabletBurgerMenu(')) {
-    missing.push('shouldUseTabletBurgerMenu');
-  }
-
-  if (!content.includes('getVisibleNavigationItems(')) {
-    missing.push('getVisibleNavigationItems');
-  }
-
-  if (!content.includes('getOverflowNavigationItems(')) {
-    missing.push('getOverflowNavigationItems');
-  }
-
-  if (!content.includes('useTabletBurgerMenu ?')) {
-    missing.push('dynamic tablet breakpoint');
+  for (const marker of [
+    'getNavigationLayout(',
+    'visibleNavigationItems.map(',
+    'overflowNavigationItems.map(',
+    'compactNavigationClassName}',
+  ]) {
+    if (!content.includes(marker)) missing.push(marker);
   }
 
   return missing.length ? [`${file}: ${missing.join(', ')}`] : [];
@@ -18859,7 +18861,13 @@ const v1268ProfileCardContents = [
   read('src/themes/prism/components/PrismProfile.tsx'),
 ];
 const v1268PrismProfileContent = v1268ProfileCardContents[2];
-const v12610AccountProfileContents = v1268ThemeNavigationContents.slice(0, 5);
+const accountMenuItemsContent = read('src/themes/shared/components/AccountMenuItems.tsx');
+// Themes either render the shared menu or keep their own profile link.
+const v12610AccountProfileContents = v1268ThemeNavigationContents
+  .slice(0, 5)
+  .map((content) =>
+    content.includes('<AccountMenuItems') ? content + accountMenuItemsContent : content
+  );
 const v12610NotFoundContent = read('src/components/NotFoundPage.tsx');
 let v1268PublicNavigationRuntimePass;
 let v12610PublicLinkBehaviorRuntimePass;
@@ -19061,7 +19069,7 @@ if (
   v12610AccountProfileContents.every(
     (content) =>
       content.includes('href={getPublicProfileHref(user.username)}') &&
-      content.includes('handleCrawlableLinkClick(event, () => {')
+      /handleCrawlableLinkClick\(\s*event,/.test(content)
   ) &&
   v12610PublicLinkBehaviorRuntimePass &&
   v12610NotFoundContent.includes('href={getPublicHomeHref()}') &&

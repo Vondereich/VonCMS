@@ -319,6 +319,19 @@ $same(
   'Guest settings allowlist',
 );
 
+// AI Check returns the whole article, so its allowance follows the article size.
+require_once $public . '/api/ai_provider_helper.php';
+foreach (
+  [[0, 32768, 60], [20000, 42768, 80], [60000, 62768, 120], [500000, 65536, 120]]
+  as [$bytes, $tokens, $seconds]
+) {
+  $same(
+    ['tokens' => $tokens, 'seconds' => $seconds],
+    $call('voncms_ai_rewrite_limits', $bytes),
+    "AI Check allowance for $bytes bytes",
+  );
+}
+
 // Scheduled articles reach IndexNow when they go live, not only when an editor presses Publish.
 final class IndexNow
 {

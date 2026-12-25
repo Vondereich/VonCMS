@@ -5,25 +5,17 @@ import { Post, NavItem } from '../../types';
 import { ArrowLeft, User as UserIcon, Menu, X, FileQuestion, Moon, Sun, Rss } from 'lucide-react';
 import { ThemeLayoutProps } from '../types';
 import { getUserDisplayRole } from '../../utils/profileUtils';
-import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../utils/navigation';
-import {
-  getBasePathPrefix,
-  getPublicHomeHref,
-  isPublicHomeTarget,
-  getPublicProfileHref,
-} from '../../utils/siteUtils';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
+import { getBasePathPrefix, getPublicHomeHref, getPublicProfileHref } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
+  getNavigationLayout,
+  openNavigationTarget,
+  AccountMenuItems,
   ContentRenderer,
   VpSidebarWidget,
   StickySidebar,
@@ -44,11 +36,7 @@ import {
   sanitizeHtml,
   useArticlePresentation,
 } from '../shared';
-import {
-  getHeaderIdentityState,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
-} from '../../utils/siteUtils';
+import { getHeaderIdentityState, normalizeSiteUrl } from '../../utils/siteUtils';
 import UserAvatar from './components/UserAvatar';
 import TrendingTicker from './components/TrendingTicker';
 import HomeView from './components/HomeView';
@@ -107,7 +95,6 @@ const DefaultLayout: React.FC<
   // Shared Hooks
   const { showPopup, closePopup } = useAdsPopup(settings.ads); // No currentView = show popup on any view
   const { targetProfile } = usePublicProfile(selectedProfile, allUsers, settings.adminProfile);
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
   useClickOutside(
     dropdownRef,
     useCallback(() => setShowUserDropdown(false), []),
@@ -155,14 +142,14 @@ const DefaultLayout: React.FC<
     return brightness > 128 ? '#1e293b' : '#ffffff';
   }, [navColor]);
 
-  const navigationItems = settings.navigation || [];
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
-  const desktopNavigationClassName = `${
-    useTabletBurgerMenu ? 'hidden lg:flex' : 'hidden md:flex'
-  } items-center space-x-10`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    desktopNavigationVisibility,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings.navigation);
+  const desktopNavigationClassName = `${desktopNavigationVisibility} items-center space-x-10`;
 
   const rssPath = `${getBasePathPrefix()}/rss`;
   const headerIdentity = getHeaderIdentityState(settings);
@@ -184,21 +171,13 @@ const DefaultLayout: React.FC<
 
   const handleNavigationItem = (nav: NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (isPublicHomeTarget(nav.url)) return goHome();
-    if (nav.url.startsWith('page:')) {
-      const pageId = nav.url.split(':')[1];
-      const page = pages.find((item) => item.id === pageId);
-      if (onPageClick) return onPageClick(page?.slug || pageId);
-      return;
-    }
-    if (nav.url.startsWith('post:')) {
-      return viewPost(nav.url.split(':')[1]);
-    }
-    const categoryTarget = getSameSiteCategoryNavigation(nav.url);
-    if (categoryTarget !== null && onCategoryClick) {
-      return onCategoryClick(categoryTarget);
-    }
-    window.location.href = normalizeSiteUrl(nav.url);
+    openNavigationTarget(nav.url, {
+      pages,
+      onHome: goHome,
+      onPageClick,
+      onPostClick: viewPost,
+      onCategoryClick,
+    });
   };
 
   return (
@@ -221,16 +200,15 @@ const DefaultLayout: React.FC<
     >
       {/* SEO Injector updates title/meta/JSON-LD for crawlers and social previews */}
 
-      {shouldRenderVonSEO && (
-        <VonSEO
-          settings={settings}
-          currentView={currentView}
-          selectedPost={selectedPost}
-          selectedPage={selectedPage}
-          selectedProfile={targetProfile}
-          selectedCategory={selectedCategory}
-        />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedPost={selectedPost}
+        selectedPage={selectedPage}
+        selectedProfile={targetProfile}
+        selectedCategory={selectedCategory}
+      />
 
       {/* Dark Mode Text Contrast Fix */}
       <ProseDarkModeStyles />
@@ -442,88 +420,25 @@ const DefaultLayout: React.FC<
                           </div>
                         </div>
 
-                        {/* Menu Items */}
-                        <div className="py-2">
-                          {/* View Profile */}
-                          <a
-                            href={getPublicProfileHref(user.username)}
-                            onClick={(event) =>
-                              handleCrawlableLinkClick(event, () => {
-                                viewProfile(user.username);
-                                setShowUserDropdown(false);
-                              })
-                            }
-                            className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-neutral-900 dark:hover:text-white"
-                          >
-                            <svg
-                              className="w-4 h-4"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                              />
-                            </svg>
-                            View Profile
-                          </a>
-
-                          {/* Dashboard (Admin/Moderator/Writer only) */}
-                          {['Admin', 'Moderator', 'Writer'].includes(user.role) && (
-                            <button
-                              onClick={() => {
-                                onNavigateAdmin();
-                                setShowUserDropdown(false);
-                              }}
-                              className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-primary-600 dark:hover:text-primary-400"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                                />
-                              </svg>
-                              Dashboard
-                            </button>
-                          )}
-
-                          {/* Divider */}
-                          <div className="my-2 border-t border-neutral-200 dark:border-neutral-700"></div>
-
-                          {/* Logout */}
-                          <button
-                            onClick={() => {
-                              onLogout();
-                              setShowUserDropdown(false);
-                            }}
-                            className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                          >
-                            <svg
-                              className="w-4 h-4"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                              />
-                            </svg>
-                            Logout
-                          </button>
-                        </div>
+                        <AccountMenuItems
+                          user={user}
+                          onViewProfile={viewProfile}
+                          onNavigateAdmin={onNavigateAdmin}
+                          onLogout={onLogout}
+                          onClose={() => setShowUserDropdown(false)}
+                          profileProps={{
+                            className:
+                              'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-neutral-900 dark:hover:text-white',
+                          }}
+                          dashboardProps={{
+                            className:
+                              'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-primary-600 dark:hover:text-primary-400',
+                          }}
+                          dividerProps={{ className: 'border-neutral-200 dark:border-neutral-700' }}
+                          logoutProps={{
+                            className: 'text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20',
+                          }}
+                        />
                       </div>
                     )}
                   </div>

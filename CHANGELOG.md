@@ -6,6 +6,12 @@ Changes and package dates for the v1.28 and v1.27 series. See [GitHub Releases](
 
 - **Structured data after a click.** Moving between pages inside the site now gives the same structured data as opening the page directly: profiles use `ProfilePage`, Pages carry their image, and only articles and Pages list breadcrumbs. Search engines already read the complete version on first load.
 - **One settings list.** Saving, the dashboard and public pages now read setting names from the same list, which also marks what guests may see. A new setting is added in one place.
+- **Shared theme parts.** The six themes now share one version of menu links, the tablet menu, the SEO switch and the signed-in account menu, so a fix reaches all of them. The Theme SDK offers the same parts to custom themes.
+- **Gemini 4 models.** AI Settings now offers Gemini Helium (free and paid keys), Gemini 4 Neon and Gemini 4 Carbon (paid keys only). The default stays `gemini-3.6-flash`. Generated articles now have up to 32,768 output tokens and 120 seconds, because Gemini counts its reasoning as output and could use up the old 4,096 limit before the article was finished.
+- **AI Check on long articles.** The answer limit and waiting time now grow with the article, so long articles no longer stop with "incomplete". Other dashboard actions keep working while the AI answers.
+- **Time zones.** General Settings lists 82 zones, including India, Russia and more of Asia, Europe and Latin America. Offsets are worked out for the current year.
+- **Corporate Pro contact.** The footer shows only the email, phone and address you filled in, never sample details.
+- **Cleanup.** Unused code and one unused package were removed.
 
 ### [v1.28.12] - In Development
 

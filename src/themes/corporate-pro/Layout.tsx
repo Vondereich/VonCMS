@@ -3,7 +3,7 @@ import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useCallback, useRef } from 'react';
 import { Post, Page, User, Comment, SiteSettings } from '../../types';
 import { Menu, X, Mail, Phone, MapPin, Rss, Sun, Moon } from 'lucide-react';
-import { getBasePathPrefix, getPublicHomeHref, isPublicHomeTarget } from '../../utils/siteUtils';
+import { getBasePathPrefix, getPublicHomeHref } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
@@ -14,15 +14,12 @@ import ServicesSection from './sections/ServicesSection';
 import AboutSection from './sections/AboutSection';
 import LatestPostsSection from './sections/LatestPostsSection';
 import CallToActionSection from './sections/CallToActionSection';
-import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../utils/navigation';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
+  getNavigationLayout,
+  openNavigationTarget,
   ContentRenderer,
   ShareButtons,
   VpComments,
@@ -44,12 +41,7 @@ import {
   formatDateTime,
   getPostPublishTimestamp,
 } from '../shared';
-import {
-  getHeaderIdentityState,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
-} from '../../utils/siteUtils';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
+import { getHeaderIdentityState } from '../../utils/siteUtils';
 import CorporateProfile from './components/CorporateProfile';
 
 interface ThemeLayoutProps {
@@ -115,7 +107,6 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     onCategoryClick,
     onUpdateUser,
   } = props;
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   // Plugin Hooks
   const leadPost = getArticleLeadPost(selectedPost, pendingPost);
@@ -151,14 +142,14 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
   // --- Local State ---
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const navigationItems = settings.navigation || [];
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
-  const desktopNavigationClassName = `${
-    useTabletBurgerMenu ? 'hidden lg:flex' : 'hidden md:flex'
-  } items-center gap-8`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    desktopNavigationVisibility,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings.navigation);
+  const desktopNavigationClassName = `${desktopNavigationVisibility} items-center gap-8`;
 
   // Load More State
   const postsPerPage = settings.postsPerPage || 6;
@@ -201,35 +192,14 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     const trimmed = url.trim();
     if (trimmed === '' || trimmed === '#') return;
 
-    if (isPublicHomeTarget(trimmed)) {
-      onBackToHome();
-      setMobileMenuOpen(false);
-      return;
-    }
-
-    if (trimmed.startsWith('page:')) {
-      const pageId = trimmed.split(':')[1];
-      const pg = pages.find((p) => p.id === pageId);
-      onPageClick(pg?.slug || pageId);
-      setMobileMenuOpen(false);
-      return;
-    }
-
-    if (trimmed.startsWith('post:')) {
-      const postId = trimmed.split(':')[1];
-      onPostClick(postId);
-      setMobileMenuOpen(false);
-      return;
-    }
-
-    const categoryTarget = getSameSiteCategoryNavigation(trimmed);
-    if (categoryTarget !== null && onCategoryClick) {
-      onCategoryClick(categoryTarget);
-      setMobileMenuOpen(false);
-      return;
-    }
-
-    window.location.href = normalizeSiteUrl(trimmed);
+    openNavigationTarget(trimmed, {
+      pages,
+      onHome: onBackToHome,
+      onPageClick,
+      onPostClick,
+      onCategoryClick,
+    });
+    setMobileMenuOpen(false);
   };
 
   // SECURE AD BLOCK: Uses sanitizeHtml
@@ -237,6 +207,13 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
   // --- Components ---
 
   const headerIdentity = getHeaderIdentityState(settings);
+  const corporateSettings = settings.theme?.corporatePro;
+  // Only details the owner filled in; sample text must never reach visitors.
+  const contactRows = [
+    { key: 'email', icon: Mail, value: corporateSettings?.contactEmail },
+    { key: 'phone', icon: Phone, value: corporateSettings?.contactPhone },
+    { key: 'address', icon: MapPin, value: corporateSettings?.contactAddress },
+  ].filter(({ value }) => value?.trim());
 
   const header = (
     <header
@@ -563,25 +540,22 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
               </li>
             </ul>
           </div>
-          <div className="min-w-0">
-            <h4 className="font-bold text-slate-900 dark:text-white mb-6">Contact</h4>
-            <ul className="space-y-4">
-              <li className="flex items-start gap-3 text-slate-600 dark:text-neutral-400">
-                <Mail size={18} className="shrink-0 text-(--corporate-link)" />
-                <span className="min-w-0 wrap-break-word">
-                  {settings.theme?.corporatePro?.contactEmail || 'info@corporatepro.com'}
-                </span>
-              </li>
-              <li className="flex items-center gap-3 text-slate-600 dark:text-neutral-400">
-                <Phone size={18} className="text-(--corporate-link)" />
-                {settings.theme?.corporatePro?.contactPhone || '+1 (555) 123-4567'}
-              </li>
-              <li className="flex items-center gap-3 text-slate-600 dark:text-neutral-400">
-                <MapPin size={18} className="text-(--corporate-link)" />
-                {settings.theme?.corporatePro?.contactAddress || 'Business District, City'}
-              </li>
-            </ul>
-          </div>
+          {contactRows.length > 0 && (
+            <div className="min-w-0">
+              <h4 className="font-bold text-slate-900 dark:text-white mb-6">Contact</h4>
+              <ul className="space-y-4">
+                {contactRows.map(({ key, icon: Icon, value }) => (
+                  <li
+                    key={key}
+                    className="flex items-start gap-3 text-slate-600 dark:text-neutral-400"
+                  >
+                    <Icon size={18} className="shrink-0 text-(--corporate-link)" />
+                    <span className="min-w-0 wrap-break-word">{value}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
         <div className="border-t border-slate-100 dark:border-neutral-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-slate-500 dark:text-neutral-500 text-sm">
@@ -647,13 +621,12 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
           if ((currentView === 'single-post' && selectedPost) || isPostRoutePending) {
             return (
               <>
-                {shouldRenderVonSEO && (
-                  <VonSEO
-                    settings={settings}
-                    currentView={currentView}
-                    selectedPost={selectedPost}
-                  />
-                )}
+                <ThemeSeo
+                  isRoutePending={isRoutePending}
+                  settings={settings}
+                  currentView={currentView}
+                  selectedPost={selectedPost}
+                />
                 <HeaderAd />
                 <main className="pt-32 pb-20 max-w-7xl mx-auto px-5">
                   <ThemeSkeleton
@@ -777,13 +750,12 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
           if (currentView === 'page' && selectedPage) {
             return (
               <>
-                {shouldRenderVonSEO && (
-                  <VonSEO
-                    settings={settings}
-                    currentView={currentView}
-                    selectedPage={selectedPage}
-                  />
-                )}
+                <ThemeSeo
+                  isRoutePending={isRoutePending}
+                  settings={settings}
+                  currentView={currentView}
+                  selectedPage={selectedPage}
+                />
                 <HeaderAd />
                 <div className="bg-slate-50 dark:bg-neutral-900 py-32 mt-0 text-center border-b border-slate-100 dark:border-neutral-800">
                   <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 dark:text-white">
@@ -803,13 +775,12 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
           if (currentView === 'profile' && targetProfile) {
             return (
               <>
-                {shouldRenderVonSEO && (
-                  <VonSEO
-                    settings={settings}
-                    currentView={currentView}
-                    selectedProfile={targetProfile}
-                  />
-                )}
+                <ThemeSeo
+                  isRoutePending={isRoutePending}
+                  settings={settings}
+                  currentView={currentView}
+                  selectedProfile={targetProfile}
+                />
                 <CorporateProfile
                   key={targetProfile.username}
                   targetUser={targetProfile}
@@ -826,13 +797,12 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
           // 4. Homepage (Default)
           return (
             <>
-              {shouldRenderVonSEO && (
-                <VonSEO
-                  settings={settings}
-                  currentView={currentView}
-                  selectedCategory={selectedCategory}
-                />
-              )}
+              <ThemeSeo
+                isRoutePending={isRoutePending}
+                settings={settings}
+                currentView={currentView}
+                selectedCategory={selectedCategory}
+              />
               <HeaderAd />
               <main
                 className={selectedCategory || homeSectionIds[0] !== 'hero' ? 'pt-24' : undefined}

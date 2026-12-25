@@ -6,20 +6,13 @@ import { ThemeLayoutProps } from '../../types';
 import {
   getHeaderIdentityState,
   getPublicHomeHref,
-  isPublicHomeTarget,
   getPublicProfileHref,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
 } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
 import ThemeLogo from '../../shared/components/ThemeLogo';
 import PublicNavigationLink from '../../shared/components/PublicNavigationLink';
 import { SafeImage } from '../../../components/SafeImage';
-import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../../utils/navigation';
+import { getNavigationLayout, openNavigationTarget } from '../../../utils/navigation';
 import { PortfolioColors } from '../portfolioTheme';
 
 type PortfolioNavProps = Pick<
@@ -69,15 +62,17 @@ const PortfolioNav = ({
   const [isScrolled, setIsScrolled] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const navigationItems = settings?.navigation || [];
   const headerIdentity = getHeaderIdentityState(settings);
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    useTabletBurgerMenu,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings?.navigation);
   const desktopNavigationItemClassName = `${
     useTabletBurgerMenu ? 'hidden lg:block' : 'hidden md:block'
   } text-sm font-medium transition-colors hover:opacity-80 bg-transparent border-none cursor-pointer`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 50);
@@ -87,22 +82,13 @@ const PortfolioNav = ({
 
   const handleNavigationItem = (nav: NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (isPublicHomeTarget(nav.url)) return onBackToHome();
-    if (nav.url.startsWith('page:') && onPageClick) {
-      const pageId = nav.url.split(':')[1];
-      const page = pages?.find(
-        (item: import('../../../types').Page) => item.id === pageId || item.slug === pageId
-      );
-      return onPageClick(page?.slug || pageId);
-    }
-    if (nav.url.startsWith('post:') && onPostClick) {
-      return onPostClick(nav.url.split(':')[1]);
-    }
-    const categoryTarget = getSameSiteCategoryNavigation(nav.url);
-    if (categoryTarget !== null && onCategoryClick) {
-      return onCategoryClick(categoryTarget);
-    }
-    window.location.href = normalizeSiteUrl(nav.url);
+    openNavigationTarget(nav.url, {
+      pages,
+      onHome: onBackToHome,
+      onPageClick,
+      onPostClick,
+      onCategoryClick,
+    });
   };
 
   return (

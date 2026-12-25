@@ -509,6 +509,9 @@ try {
         var_export(VONCMS_CREDENTIAL_KEY_FILE, true) .
         ');' .
         <<<'PHP'
+        session_id('qa'.bin2hex(random_bytes(8)));
+        session_start(['use_cookies'=>'0','cache_limiter'=>'']);
+        register_shutdown_function(static function(){if(session_status()!==PHP_SESSION_ACTIVE)session_start(['use_cookies'=>'0','cache_limiter'=>'']);session_destroy();});
         $_SESSION['user']=['id'=>$GLOBALS['QA_ID'],'role'=>$GLOBALS['QA_ROLE']];
         function sendApiHeaders($methods='') {}
         class ResponseHelper {
@@ -664,6 +667,8 @@ try {
     $transport .= <<<'PHP'
 
     function voncms_ai_generate_with_fallback(string $key,string $model,array $payload,int $timeout): array {
+      // A held session would freeze the writer's other dashboard requests while the AI answers.
+      if(session_status()===PHP_SESSION_ACTIVE) throw new RuntimeException('AI request holds the session lock');
       $GLOBALS['QA_PROVIDER_CALLS'][]=hash('sha256',$key);
       $fail=$GLOBALS['QA_PROVIDER_FAILURE'];
       return ['ok'=>!$fail,'http_code'=>$fail?401:200,'error_code'=>$fail?'AI_AUTH_FAILED':'','model'=>$model,'fallback_used'=>false,'data'=>['candidates'=>[['content'=>['parts'=>[['text'=>'<p>Fixture text</p>']]],'finishReason'=>'STOP']]]];

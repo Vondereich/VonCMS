@@ -9,7 +9,10 @@ import { getReadableForeground } from '../shared/themeColors';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
+  getNavigationLayout,
+  openNavigationTarget,
+  AccountMenuItems,
   ContentRenderer,
   VpComments,
   getContentAuthorUsername,
@@ -53,23 +56,14 @@ import { SafeImage } from '../../components/SafeImage';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import ThemeImage from '../shared/ThemeImage';
 import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../utils/navigation';
-import {
   getHeaderIdentityState,
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
-  isPublicHomeTarget,
   getPublicProfileHref,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
 } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
 
 // TechPress Avatar Component with Gravatar Support
 const TechPressAvatar: React.FC<{
@@ -109,6 +103,13 @@ const TechPressAvatar: React.FC<{
 // ==========================================
 
 // ===== CONFIG HELPER =====
+const hoverBackground = (color: string) => ({
+  onMouseEnter: (event: React.MouseEvent<HTMLElement>) =>
+    (event.currentTarget.style.background = color),
+  onMouseLeave: (event: React.MouseEvent<HTMLElement>) =>
+    (event.currentTarget.style.background = 'transparent'),
+});
+
 const getThemeConfig = (settings: SiteSettings) => {
   const defaults = {
     footerText: `Powered by VonCMS @ ${new Date().getFullYear()}. All rights reserved.`,
@@ -628,14 +629,14 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const navigationItems = settings.navigation || [];
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
-  const desktopNavigationClassName = `${
-    useTabletBurgerMenu ? 'hidden lg:flex' : 'hidden md:flex'
-  } items-center gap-6 text-sm font-semibold`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    desktopNavigationVisibility,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings.navigation);
+  const desktopNavigationClassName = `${desktopNavigationVisibility} items-center gap-6 text-sm font-semibold`;
 
   // Shared Hooks (v1.9.5)
   const { showPopup, closePopup } = useAdsPopup(settings.ads);
@@ -698,24 +699,14 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   // 4. Latest updates: Remaining items after hero and highlights
   const latestNews = storyPosts.slice(4);
 
-  const handleNavClick = (nav: NavItem) => {
-    if (isPublicHomeTarget(nav.url)) {
-      handleReturnHome();
-    } else if (nav.url.startsWith('page:') && onPageClick) {
-      const pageId = nav.url.split(':')[1];
-      const pg = pages.find((p) => p.id === pageId);
-      onPageClick(pg?.slug || pageId);
-    } else if (nav.url.startsWith('post:') && onPostClick) {
-      onPostClick(nav.url.split(':')[1]);
-    } else {
-      const categoryTarget = getSameSiteCategoryNavigation(nav.url);
-      if (categoryTarget !== null && onCategoryClick) {
-        onCategoryClick(categoryTarget);
-        return;
-      }
-      window.location.href = normalizeSiteUrl(nav.url);
-    }
-  };
+  const handleNavClick = (nav: NavItem) =>
+    openNavigationTarget(nav.url, {
+      pages,
+      onHome: handleReturnHome,
+      onPageClick,
+      onPostClick,
+      onCategoryClick,
+    });
 
   const headerIdentity = getHeaderIdentityState(settings);
   // Keep the DOM element type stable across renders, including while typing in search.
@@ -904,98 +895,26 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
                       </div>
                     </div>
 
-                    {/* Menu Items */}
-                    <div className="py-2">
-                      {/* View Profile */}
-                      <a
-                        href={getPublicProfileHref(user.username)}
-                        onClick={(event) =>
-                          handleCrawlableLinkClick(event, () => {
-                            onViewProfile(user.username);
-                            setShowUserDropdown(false);
-                          })
-                        }
-                        className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3"
-                        style={{ color: colors.text }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = colors.border)}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                      >
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                          />
-                        </svg>
-                        View Profile
-                      </a>
-
-                      {/* Dashboard (Admin/Moderator/Writer only) */}
-                      {['Admin', 'Moderator', 'Writer'].includes(user.role) && (
-                        <button
-                          onClick={() => {
-                            onNavigateAdmin();
-                            setShowUserDropdown(false);
-                          }}
-                          className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3"
-                          style={{ color: colors.text }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = colors.border)}
-                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                            />
-                          </svg>
-                          Dashboard
-                        </button>
-                      )}
-
-                      {/* Divider */}
-                      <div className="my-2 border-t" style={{ borderColor: colors.border }}></div>
-
-                      {/* Logout */}
-                      <button
-                        onClick={() => {
-                          onLogout();
-                          setShowUserDropdown(false);
-                        }}
-                        className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-red-600 dark:text-red-400"
-                        onMouseEnter={(e) =>
-                          (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)')
-                        }
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                      >
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                          />
-                        </svg>
-                        Logout
-                      </button>
-                    </div>
+                    <AccountMenuItems
+                      user={user}
+                      onViewProfile={onViewProfile}
+                      onNavigateAdmin={onNavigateAdmin}
+                      onLogout={onLogout}
+                      onClose={() => setShowUserDropdown(false)}
+                      profileProps={{
+                        style: { color: colors.text },
+                        ...hoverBackground(colors.border),
+                      }}
+                      dashboardProps={{
+                        style: { color: colors.text },
+                        ...hoverBackground(colors.border),
+                      }}
+                      dividerProps={{ style: { borderColor: colors.border } }}
+                      logoutProps={{
+                        className: 'text-red-600 dark:text-red-400',
+                        ...hoverBackground('rgba(239, 68, 68, 0.1)'),
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -1153,20 +1072,18 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   // Single Post View
   // Derive targetProfile for VonSEO (same logic as used for profile view)
   const targetProfileForSEO = selectedProfile ? targetProfile : null;
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   if ((currentView === 'single-post' && selectedPost) || isPostRoutePending) {
     return renderLayout(
       <>
-        {shouldRenderVonSEO && (
-          <VonSEO
-            settings={settings}
-            currentView={currentView}
-            selectedPost={selectedPost}
-            selectedPage={selectedPage}
-            selectedProfile={targetProfileForSEO}
-          />
-        )}
+        <ThemeSeo
+          isRoutePending={isRoutePending}
+          settings={settings}
+          currentView={currentView}
+          selectedPost={selectedPost}
+          selectedPage={selectedPage}
+          selectedProfile={targetProfileForSEO}
+        />
         {/* HEADER AD SLOT */}
         {settings.ads.adsEnabled && settings.ads.headerAd && (
           <div
@@ -1432,15 +1349,14 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   if (currentView === 'page' && selectedPage) {
     return renderLayout(
       <>
-        {shouldRenderVonSEO && (
-          <VonSEO
-            settings={settings}
-            currentView={currentView}
-            selectedPost={selectedPost}
-            selectedPage={selectedPage}
-            selectedProfile={targetProfileForSEO}
-          />
-        )}
+        <ThemeSeo
+          isRoutePending={isRoutePending}
+          settings={settings}
+          currentView={currentView}
+          selectedPost={selectedPost}
+          selectedPage={selectedPage}
+          selectedProfile={targetProfileForSEO}
+        />
         {/* HEADER AD SLOT */}
         {settings.ads.adsEnabled && settings.ads.headerAd && (
           <div
@@ -1488,15 +1404,14 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   if (currentView === 'profile' && targetProfile) {
     return renderLayout(
       <>
-        {shouldRenderVonSEO && (
-          <VonSEO
-            settings={settings}
-            currentView={currentView}
-            selectedPost={selectedPost}
-            selectedPage={selectedPage}
-            selectedProfile={targetProfileForSEO}
-          />
-        )}
+        <ThemeSeo
+          isRoutePending={isRoutePending}
+          settings={settings}
+          currentView={currentView}
+          selectedPost={selectedPost}
+          selectedPage={selectedPage}
+          selectedProfile={targetProfileForSEO}
+        />
         <main className="max-w-5xl mx-auto px-5 py-12 flex-1 w-full">
           <a
             href={getPublicHomeHref()}
@@ -1529,16 +1444,15 @@ const TechPressLayout: React.FC<ThemeLayoutProps> = ({
   return renderLayout(
     <>
       {/* SEO Injector */}
-      {shouldRenderVonSEO && (
-        <VonSEO
-          settings={settings}
-          currentView={currentView}
-          selectedPost={selectedPost}
-          selectedPage={selectedPage}
-          selectedProfile={targetProfileForSEO}
-          selectedCategory={selectedCategory}
-        />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedPost={selectedPost}
+        selectedPage={selectedPage}
+        selectedProfile={targetProfileForSEO}
+        selectedCategory={selectedCategory}
+      />
       {selectedCategory && (
         <div
           className="max-w-7xl mx-auto w-full px-5 py-8 border-b text-center relative"

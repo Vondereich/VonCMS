@@ -3,19 +3,16 @@ import React, { useState, useMemo } from 'react';
 import { NavItem } from '../../types';
 import { Menu, X, ChevronLeft, Search, ChevronDown, Moon, Sun } from 'lucide-react';
 import { ThemeLayoutProps } from '../types';
-import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../utils/navigation';
-import { getPublicHomeHref, isPublicHomeTarget, getPublicProfileHref } from '../../utils/siteUtils';
+import { getPublicHomeHref, getPublicProfileHref } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
+  getNavigationLayout,
+  openNavigationTarget,
   ContentRenderer,
   VpComments,
   getContentAuthorUsername,
@@ -48,12 +45,7 @@ import {
   formatDateTime,
   getPostPublishTimestamp,
 } from '../shared';
-import {
-  getHeaderIdentityState,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
-} from '../../utils/siteUtils';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
+import { getHeaderIdentityState } from '../../utils/siteUtils';
 import { DigestSettings, defaultDigestSettings, getColors } from './digestTheme';
 import DigestThemeStyles from './components/DigestThemeStyles';
 import TrendingTicker from './components/TrendingTicker';
@@ -121,7 +113,6 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     '--color-primary': string;
     '--digest-accent': string;
   };
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   // State
   const searchQuery = publicSearchQuery;
@@ -131,14 +122,14 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
 
   const [showMoreDropdown, setShowMoreDropdown] = useState(false);
 
-  const navigationItems = settings.navigation || [];
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
-  const desktopNavigationClassName = `${
-    useTabletBurgerMenu ? 'hidden lg:flex' : 'hidden md:flex'
-  } items-center gap-6`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    desktopNavigationVisibility,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings.navigation);
+  const desktopNavigationClassName = `${desktopNavigationVisibility} items-center gap-6`;
 
   const handleReturnHome = () => {
     onBackToHome();
@@ -205,24 +196,14 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   const gridPosts = heroArticle ? listPosts.slice(1) : listPosts;
 
   // Navigation handler
-  const handleNavClick = (nav: NavItem) => {
-    if (isPublicHomeTarget(nav.url)) {
-      handleReturnHome();
-    } else if (nav.url.startsWith('page:') && onPageClick) {
-      const pageId = nav.url.split(':')[1];
-      const pg = pages.find((p) => p.id === pageId);
-      onPageClick(pg?.slug || pageId);
-    } else if (nav.url.startsWith('post:') && onPostClick) {
-      onPostClick(nav.url.split(':')[1]);
-    } else {
-      const categoryTarget = getSameSiteCategoryNavigation(nav.url);
-      if (categoryTarget !== null && onCategoryClick) {
-        onCategoryClick(categoryTarget);
-        return;
-      }
-      window.location.href = normalizeSiteUrl(nav.url);
-    }
-  };
+  const handleNavClick = (nav: NavItem) =>
+    openNavigationTarget(nav.url, {
+      pages,
+      onHome: handleReturnHome,
+      onPageClick,
+      onPostClick,
+      onCategoryClick,
+    });
 
   const headerIdentity = getHeaderIdentityState(settings);
 
@@ -553,9 +534,12 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
     const hasSinglePostSidebar = digestSettings.showSidebar && hasActiveSidebarContent(settings);
     return renderLayout(
       <>
-        {shouldRenderVonSEO && (
-          <VonSEO settings={settings} currentView={currentView} selectedPost={selectedPost} />
-        )}
+        <ThemeSeo
+          isRoutePending={isRoutePending}
+          settings={settings}
+          currentView={currentView}
+          selectedPost={selectedPost}
+        />
 
         {/* Header Ad */}
         {settings.ads?.adsEnabled && settings.ads?.headerAd && (
@@ -793,9 +777,12 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   if (currentView === 'page' && selectedPage) {
     return renderLayout(
       <>
-        {shouldRenderVonSEO && (
-          <VonSEO settings={settings} currentView={currentView} selectedPage={selectedPage} />
-        )}
+        <ThemeSeo
+          isRoutePending={isRoutePending}
+          settings={settings}
+          currentView={currentView}
+          selectedPage={selectedPage}
+        />
 
         {/* Header Ad */}
         {settings.ads?.adsEnabled && settings.ads?.headerAd && (
@@ -837,9 +824,12 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   if (currentView === 'profile' && targetProfile) {
     return renderLayout(
       <>
-        {shouldRenderVonSEO && (
-          <VonSEO settings={settings} currentView={currentView} selectedProfile={targetProfile} />
-        )}
+        <ThemeSeo
+          isRoutePending={isRoutePending}
+          settings={settings}
+          currentView={currentView}
+          selectedProfile={targetProfile}
+        />
 
         <main className="flex-1 max-w-6xl mx-auto px-5 py-12 w-full">
           <a
@@ -873,9 +863,12 @@ const DigestLayout: React.FC<ThemeLayoutProps> = ({
   // ===== HOME / CATEGORY VIEW =====
   return renderLayout(
     <>
-      {shouldRenderVonSEO && (
-        <VonSEO settings={settings} currentView={currentView} selectedCategory={selectedCategory} />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedCategory={selectedCategory}
+      />
 
       <div className="max-w-7xl mx-auto px-5 py-8 border-b" style={{ borderColor: colors.border }}>
         <div className="relative group mx-auto w-full max-w-full md:w-2xl lg:w-208 xl:w-232">

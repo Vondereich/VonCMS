@@ -79,13 +79,17 @@ $prompt =
   $text .
   "\nEND ARTICLE CONTENT";
 
+$limits = voncms_ai_rewrite_limits(strlen($text));
+// The model fallback may use the allowance twice.
+set_time_limit($limits['seconds'] * 2 + 30);
 $aiResult = voncms_ai_generate_text(
   $pdo ?? null,
   $prompt,
   $requestedModel,
   $providedApiKey,
-  30,
+  $limits['seconds'],
   'The AI returned an empty response. Please try again.',
+  $limits['tokens'],
 );
 $generatedText = $aiResult['text'];
 

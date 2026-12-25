@@ -25,23 +25,18 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
-  isPublicHomeTarget,
-  getPublicProfileHref,
 } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
 import ThemeImage from '../shared/ThemeImage';
-import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../utils/navigation';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
+  getNavigationLayout,
+  openNavigationTarget,
+  AccountMenuItems,
   ContentRenderer,
   VpComments,
   getContentAuthorUsername,
@@ -74,11 +69,7 @@ import {
 } from '../shared';
 
 import PrismProfile from './components/PrismProfile';
-import {
-  getHeaderIdentityState,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
-} from '../../utils/siteUtils';
+import { getHeaderIdentityState } from '../../utils/siteUtils';
 
 // Utility for rendering ads safely (Raw HTML)
 
@@ -166,14 +157,14 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const navigationItems = settings.navigation || [];
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
-  const desktopNavigationClassName = `${
-    useTabletBurgerMenu ? 'hidden lg:flex' : 'hidden md:flex'
-  } items-center gap-1`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    desktopNavigationVisibility,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings.navigation);
+  const desktopNavigationClassName = `${desktopNavigationVisibility} items-center gap-1`;
 
   const handleClearSearch = () => {
     onPublicSearchChange?.('');
@@ -186,17 +177,13 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
 
   const handleNavigationItem = (nav: import('../../types').NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (isPublicHomeTarget(nav.url)) return handleReturnHome();
-    if (nav.url.startsWith('page:')) {
-      const pageId = nav.url.split(':')[1];
-      const page = pages.find((candidate) => candidate.id === pageId || candidate.slug === pageId);
-      if (onPageClick) return onPageClick(page?.slug || pageId);
-      return;
-    }
-    if (nav.url.startsWith('post:')) return onPostClick(nav.url.split(':')[1]);
-    const categoryTarget = getSameSiteCategoryNavigation(nav.url);
-    if (categoryTarget !== null && onCategoryClick) return onCategoryClick(categoryTarget);
-    window.location.href = normalizeSiteUrl(nav.url);
+    openNavigationTarget(nav.url, {
+      pages,
+      onHome: handleReturnHome,
+      onPageClick,
+      onPostClick,
+      onCategoryClick,
+    });
   };
 
   const publishedPosts = useMemo(() => posts.filter((p) => p.status === 'published'), [posts]);
@@ -238,7 +225,6 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   };
 
   const colors = colorMap[prismConfig.colorScheme] || colorMap.cyan;
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   const dynamicStyle = {
     '--color-primary': colors.primary,
@@ -328,16 +314,15 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
     >
       <ProseDarkModeStyles />
       <style>{prismGlobalStyles}</style>
-      {shouldRenderVonSEO && (
-        <VonSEO
-          settings={settings}
-          currentView={currentView}
-          selectedPost={selectedPost}
-          selectedPage={selectedPage}
-          selectedProfile={targetProfile}
-          selectedCategory={selectedCategory}
-        />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedPost={selectedPost}
+        selectedPage={selectedPage}
+        selectedProfile={targetProfile}
+        selectedCategory={selectedCategory}
+      />
 
       {/* Background Grid Effect */}
       <div
@@ -510,88 +495,21 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                         </div>
                       </div>
 
-                      {/* Menu Items */}
-                      <div className="py-2">
-                        {/* View Profile */}
-                        <a
-                          href={getPublicProfileHref(user.username)}
-                          onClick={(event) =>
-                            handleCrawlableLinkClick(event, () => {
-                              onViewProfile(user.username);
-                              setShowUserDropdown(false);
-                            })
-                          }
-                          className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-slate-300 hover:bg-white/5 hover:text-white"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                            />
-                          </svg>
-                          View Profile
-                        </a>
-
-                        {/* Dashboard (Admin/Moderator/Writer only) */}
-                        {['Admin', 'Moderator', 'Writer'].includes(user.role) && (
-                          <button
-                            onClick={() => {
-                              onNavigateAdmin();
-                              setShowUserDropdown(false);
-                            }}
-                            className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-slate-300 hover:bg-white/5 hover:text-(--color-primary)"
-                          >
-                            <svg
-                              className="w-4 h-4"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                              />
-                            </svg>
-                            Dashboard
-                          </button>
-                        )}
-
-                        {/* Divider */}
-                        <div className="my-2 border-t border-white/10"></div>
-
-                        {/* Logout */}
-                        <button
-                          onClick={() => {
-                            onLogout();
-                            setShowUserDropdown(false);
-                          }}
-                          className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-red-400 hover:bg-red-500/10"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                            />
-                          </svg>
-                          Logout
-                        </button>
-                      </div>
+                      <AccountMenuItems
+                        user={user}
+                        onViewProfile={onViewProfile}
+                        onNavigateAdmin={onNavigateAdmin}
+                        onLogout={onLogout}
+                        onClose={() => setShowUserDropdown(false)}
+                        profileProps={{
+                          className: 'text-slate-300 hover:bg-white/5 hover:text-white',
+                        }}
+                        dashboardProps={{
+                          className: 'text-slate-300 hover:bg-white/5 hover:text-(--color-primary)',
+                        }}
+                        dividerProps={{ className: 'border-white/10' }}
+                        logoutProps={{ className: 'text-red-400 hover:bg-red-500/10' }}
+                      />
                     </div>
                   )}
                 </div>

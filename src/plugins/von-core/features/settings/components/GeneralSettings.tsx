@@ -10,6 +10,7 @@ import {
   SITE_DATE_FORMAT_OPTIONS,
   resolveHeaderIdentityMode,
 } from '../../../../../utils/siteUtils';
+import { getTimeZoneOptions } from '../../../../../utils/timeZones';
 import { Upload, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { AdminPalettePicker } from './AdminPalettePicker';
 
@@ -496,35 +497,11 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             onChange={(e) => onChange('timeZone', e.target.value)}
             className="w-full p-3 rounded-lg border border-slate-300 dark:border-admin-border-strong bg-slate-50 dark:bg-admin-canvas dark:text-white"
           >
-            <option value="UTC">UTC (GMT+0)</option>
-            <option value="Africa/Cairo">Africa/Cairo (GMT+2)</option>
-            <option value="Africa/Johannesburg">Africa/Johannesburg (GMT+2)</option>
-            <option value="Africa/Lagos">Africa/Lagos (GMT+1)</option>
-            <option value="Africa/Nairobi">Africa/Nairobi (GMT+3)</option>
-            <option value="Asia/Dubai">Asia/Dubai (GMT+4)</option>
-            <option value="Asia/Riyadh">Asia/Riyadh (GMT+3)</option>
-            <option value="Asia/Jerusalem">Asia/Jerusalem (GMT+2/3)</option>
-            <option value="Europe/London">Europe/London (GMT+0/1)</option>
-            <option value="Europe/Paris">Europe/Paris (GMT+1/2)</option>
-            <option value="Europe/Istanbul">Europe/Istanbul (GMT+3)</option>
-            <option value="Asia/Karachi">Asia/Karachi (GMT+5)</option>
-            <option value="Asia/Dhaka">Asia/Dhaka (GMT+6)</option>
-            <option value="Asia/Bangkok">Asia/Bangkok (GMT+7)</option>
-            <option value="Asia/Jakarta">Asia/Jakarta (GMT+7)</option>
-            <option value="Asia/Kuala_Lumpur">Asia/Kuala_Lumpur (GMT+8)</option>
-            <option value="Asia/Singapore">Asia/Singapore (GMT+8)</option>
-            <option value="Asia/Manila">Asia/Manila (GMT+8)</option>
-            <option value="Asia/Tokyo">Asia/Tokyo (GMT+9)</option>
-            <option value="Asia/Seoul">Asia/Seoul (GMT+9)</option>
-            <option value="Australia/Sydney">Australia/Sydney (GMT+10/11)</option>
-            <option value="Pacific/Auckland">Pacific/Auckland (GMT+12/13)</option>
-            <option value="America/New_York">America/New_York (GMT-5/-4)</option>
-            <option value="America/Chicago">America/Chicago (GMT-6/-5)</option>
-            <option value="America/Denver">America/Denver (GMT-7/-6)</option>
-            <option value="America/Los_Angeles">America/Los_Angeles (GMT-8/-7)</option>
-            <option value="America/Anchorage">America/Anchorage (GMT-9/-8)</option>
-            <option value="America/Sao_Paulo">America/Sao_Paulo (GMT-3/-2)</option>
-            <option value="Pacific/Honolulu">Pacific/Honolulu (GMT-10)</option>
+            {getTimeZoneOptions(settings.timeZone).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
         <div>
