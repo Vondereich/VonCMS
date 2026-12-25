@@ -117,6 +117,10 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
                 react.useEffectEvent === React.useEffectEvent
                   ? (callback) => callback
                   : react.useEffectEvent,
+              useLayoutEffect:
+                react.useLayoutEffect && react.useLayoutEffect !== React.useLayoutEffect
+                  ? react.useLayoutEffect
+                  : noop,
             };
       return { __esModule: true, ...hooks, default: hooks };
     }
@@ -168,6 +172,8 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
         )
           return load(candidate + extension, react, mocks, runtime);
     }
+    if (name === 'react-router' && file.endsWith('/settings/SettingsManager.tsx'))
+      return { useLocation: () => ({ search: '', key: 'default' }) };
     if (name.endsWith('site.config')) return { API: {} };
     if (file === 'src/utils/siteUtils.ts' && name === './textUtils') return shared;
     if (name.endsWith('/hooks/useProfileEditor'))
@@ -190,6 +196,7 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
       exports: module.exports,
       require: requireMock,
       console,
+      URLSearchParams,
       window: { location: { href: 'http://localhost/zangetsu/' } },
       ...runtime,
     },
