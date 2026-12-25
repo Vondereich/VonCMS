@@ -24193,6 +24193,20 @@ const cacheFiles = () => fs.existsSync(storage)
     );
   }
 
+  // Old backups go only once the new release is active; a failed update deletes none.
+  const updaterSource = read('public/api/system/updater.php');
+  const pruneCalls = updaterSource.split('$this->pruneBackups(').length - 1;
+  const pruneAt = updaterSource.indexOf('$this->pruneBackups($backupFile)');
+  if (
+    pruneCalls === 1 &&
+    pruneAt > updaterSource.indexOf("$this->log('Swap complete')") &&
+    pruneAt < updaterSource.indexOf("'status' => 'success',")
+  ) {
+    pass('OTA Backup Retention: old update backups are removed only after a successful swap.');
+  } else {
+    fail('OTA Backup Retention: old update backups can be removed before the update succeeds.');
+  }
+
   const updaterRollbackProbe = spawnSync(
     phpBinary,
     [resolveFromRoot('server/test-updater-rollback.php')],
