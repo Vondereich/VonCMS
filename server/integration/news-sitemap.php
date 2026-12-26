@@ -141,7 +141,7 @@ function newsClockPublishScheduled(PDO $pdo, string $root): void
   if (
     !is_string($source) ||
     preg_match(
-      '/function voncms_publish_scheduled_posts\(PDO \$pdo\): int\s*\{\s*(\$now = date.*?\$stmt->execute\(\[\$now\]\);)/s',
+      '/function voncms_publish_scheduled_posts\(PDO \$pdo\): int\s*\{\s*(\$now = date.*?throw \$error;\s*\})/s',
       $source,
       $matches,
     ) !== 1

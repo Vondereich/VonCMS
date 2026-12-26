@@ -192,11 +192,8 @@ if (in_array($argv[1] ?? '', ['--mysql', '--mysql-worker'], true)) {
         throw new RuntimeException('Holder did not acquire real database lock');
       }
       $waiter = $start([$mode, $waiterType, $waiterSlug, 'wait', 'commit']);
-      $read = [$waiter[1][1]];
-      $write = $except = null;
-      if (stream_select($read, $write, $except, 0, 200000) !== 0) {
-        throw new RuntimeException('Competing connection bypassed held database lock');
-      }
+      // Windows reports an empty process pipe as readable, so the waiter's own clock is the proof.
+      usleep(400000);
       $waiterResult = null;
       if ($action === 'timeout') {
         $waiterResult = $finish($waiter);
@@ -211,8 +208,10 @@ if (in_array($argv[1] ?? '', ['--mysql', '--mysql-worker'], true)) {
         $waiterResult = $finish($waiter);
       }
       $children = [];
+      if (!is_array($waiterResult) || $waiterResult['elapsed'] < 0.35) {
+        throw new RuntimeException('Competing connection bypassed held database lock');
+      }
       if (
-        !is_array($waiterResult) ||
         $holderResult['status'] !== ($action === 'fail' ? 500 : 200) ||
         $waiterResult['status'] !== $expected
       ) {

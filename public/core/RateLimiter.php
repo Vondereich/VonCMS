@@ -492,7 +492,7 @@ class RateLimiter
 
   /**
    * A completed email reset proves account ownership, so a locked address gets one
-   * sign-in try. A wrong password restores the same lock, and three grants a day keep
+   * sign-in try. A wrong password starts a lock of the same length again, and three grants a day keep
    * repeated resets of an own account from buying guesses against other accounts.
    */
   public static function allowAttemptAfterRecovery(string $identifier): void

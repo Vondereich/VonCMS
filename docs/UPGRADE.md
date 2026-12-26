@@ -4,6 +4,8 @@ Most modern VonCMS installs can be updated from the admin panel.
 
 **Upgrading to v1.29.0.** This update brings Simple Lite Cache for public pages, wide featured images in all six themes, loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import and Gemini 4 models. An up-to-date v1.28.10 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
 
+- **Apache and LiteSpeed:** the update keeps your `.htaccess`. Run **System Tools > Repair `.htaccess`** once to add the new rule that blocks hidden folders such as `.git`. `/.well-known/` stays open.
+- **Unused file:** `list_themes.php` is no longer part of VonCMS. The update leaves it in place; you can delete it.
 - **Nginx:** add `fastcgi_read_timeout 270s;` as shown in the [VPS guide](VPS.md) so long AI answers are not cut off after 60 seconds.
 - **Existing contact forms** keep their saved From value. To make Reply go to the visitor, set From to `[your-name] <[your-email]>` in the form's Mail settings.
 - **API clients:** posts can no longer be scheduled for a past date and time. `save_post.php` answers `400` to such a request.

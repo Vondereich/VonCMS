@@ -439,8 +439,7 @@ if (!function_exists('voncms_public_cache_set')) {
 
 if (!function_exists('voncms_public_cache_remember_array')) {
   /**
-   * Read a positive public projection or rebuild it under its own key.
-   * With $wait off, a request that finds the key busy reads live data instead of queueing.
+   * Read a positive public projection or rebuild it while holding the key's lock file.
    * Keep large full-text records out of the bounded file cache.
    * @param callable(): (array<string, mixed>|null) $load
    * @param callable(array<string, mixed>): bool $validate

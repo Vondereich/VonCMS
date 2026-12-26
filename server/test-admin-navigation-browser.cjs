@@ -10523,13 +10523,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     await evaluate(
       'Array.from(document.querySelectorAll("button")).find(button=>button.textContent.trim()==="Themes").click()'
     );
-    await wait(`!!document.querySelector('input[aria-label="Search themes"]')`);
-    assert.equal(
-      await evaluate(
-        'document.querySelector("nav button[title=Extensions]").getAttribute("aria-expanded")'
-      ),
-      'true',
-      'query-only tab navigation must reopen the relevant group'
+    // Query-only tab navigation must reopen the relevant group, in an effect after the tab shows.
+    await wait(
+      `!!document.querySelector('input[aria-label="Search themes"]')&&document.querySelector("nav button[title=Extensions]").getAttribute("aria-expanded")==="true"`
     );
     await evaluate('history.back()');
     await wait(`!!document.querySelector('input[aria-label="Search plugins"]')`);

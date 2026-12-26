@@ -39,7 +39,7 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 - **Loading that matches the theme.** Lists and articles load as grey shapes drawn from the theme's own layout, and images hold their space.
 - **Pages without JavaScript.** The simple HTML version that many bots read carries the full article content, images, listings and profiles.
 - **Wide featured images.** All six themes show the featured image across the article header.
-- **Simple Lite Cache.** Public pages reuse cached settings and article lists for guests.
+- **Simple Lite Cache.** Public pages reuse cached settings, and the article lists that themes load are cached for guests.
 - **WordPress import.** Images can come from a copied `wp-content/uploads` folder. Shared addresses no longer stop an import, and trashed items stay out.
 - **More languages.** Turkish, Greek, Cyrillic and other non-English titles get readable Latin addresses.
 - **Editor.** Text pasted from Word and other sites keeps its spaces, sentences and lists.

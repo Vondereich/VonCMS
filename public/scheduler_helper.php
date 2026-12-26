@@ -46,7 +46,16 @@ function voncms_submit_published_posts(PDO $pdo, array $postIds): void
         while (ob_get_level() > 0 && ob_end_flush());
         flush();
       }
-      $indexNow->pingBatch(array_map($indexNow->buildPostUrlForPost(...), $postIds));
+      // A post may have been deleted or unpublished since; that must not cost the others theirs.
+      $isLive = $pdo->prepare("SELECT 1 FROM posts WHERE id = ? AND status = 'published'");
+      $urls = [];
+      foreach ($postIds as $postId) {
+        $isLive->execute([$postId]);
+        if ($isLive->fetchColumn() !== false) {
+          $urls[] = $indexNow->buildPostUrlForPost($postId);
+        }
+      }
+      $indexNow->pingBatch($urls);
     } catch (Throwable $error) {
       error_log('VonCMS IndexNow after scheduled publishing failed: ' . $error->getMessage());
     }
@@ -57,7 +66,7 @@ function voncms_publish_scheduled_posts(PDO $pdo): int
 {
   $now = date('Y-m-d H:i:s');
   $due = $pdo->prepare(
-    "SELECT id FROM posts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 100",
+    "SELECT id FROM posts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? ORDER BY scheduled_at, id",
   );
   $due->execute([$now]);
   $dueIds = array_map('intval', $due->fetchAll(PDO::FETCH_COLUMN));
@@ -68,16 +77,31 @@ function voncms_publish_scheduled_posts(PDO $pdo): int
     ? 'published_at = COALESCE(published_at, scheduled_at), '
     : '';
   $stmt = $pdo->prepare(
-    "UPDATE posts SET status = 'published', {$publicationAssignment}updated_at = scheduled_at WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?",
+    "UPDATE posts SET status = 'published', {$publicationAssignment}updated_at = scheduled_at WHERE id = ? AND status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?",
   );
-  $stmt->execute([$now]);
-  $publishedCount = (int) $stmt->rowCount();
-  if ($publishedCount > 0) {
+  // Cron and visitor traffic can overlap. Publishing one ID at a time shows which posts are ours.
+  $publishedIds = [];
+  $pdo->beginTransaction();
+  try {
+    foreach ($dueIds as $dueId) {
+      $stmt->execute([$dueId, $now]);
+      if ($stmt->rowCount() === 1) {
+        $publishedIds[] = $dueId;
+      }
+    }
+    $pdo->commit();
+  } catch (Throwable $error) {
+    if ($pdo->inTransaction()) {
+      $pdo->rollBack();
+    }
+    throw $error;
+  }
+  if ($publishedIds !== []) {
     voncms_public_cache_clear();
-    voncms_submit_published_posts($pdo, $dueIds);
+    voncms_submit_published_posts($pdo, $publishedIds);
   }
 
-  return $publishedCount;
+  return count($publishedIds);
 }
 
 function voncms_purge_expired_security_logs(PDO $pdo, int $retentionDays = 30): int

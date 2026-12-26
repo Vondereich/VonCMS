@@ -354,12 +354,31 @@ final class IndexNow
   }
   public function buildPostUrlForPost(int $id): string
   {
+    $post = $this->pdo->prepare('SELECT id FROM posts WHERE id = ?');
+    $post->execute([$id]);
+    if ($post->fetchColumn() === false) {
+      throw new RuntimeException('Post not found');
+    }
     return 'https://s.test/' . $id;
   }
   public function pingBatch(array $urls): array
   {
     self::$pinged = [...self::$pinged, ...$urls];
     return ['success' => true, 'message' => ''];
+  }
+}
+/** Runs one competing change after the due posts are read and before the first is published. */
+final class SchedulerRacePdo extends PDO
+{
+  public string $competing = '';
+  public function prepare(string $query, array $options = []): PDOStatement|false
+  {
+    if ($this->competing !== '' && str_starts_with($query, 'UPDATE posts')) {
+      $change = $this->competing;
+      $this->competing = '';
+      $this->exec($change);
+    }
+    return parent::prepare($query, $options);
   }
 }
 require $public . '/scheduler_helper.php';
@@ -372,12 +391,62 @@ if (extension_loaded('pdo_sqlite')) {
   $same(1, voncms_publish_scheduled_posts($pdo), 'One due article');
   $same([], IndexNow::$pinged, 'The visitor is not kept waiting for IndexNow');
   $same(0, voncms_publish_scheduled_posts($pdo), 'Nothing left to publish');
-  register_shutdown_function(static function () use (&$checks, &$failures): void {
-    $checks++;
-    if (IndexNow::$pinged !== ['https://s.test/1']) {
-      $failures[] = 'IndexNow after scheduled publishing: ' . json_encode(IndexNow::$pinged);
+  $sent = static function (string $label, array $ids) use (&$checks, &$failures): void {
+    register_shutdown_function(static function () use ($label, $ids, &$checks, &$failures): void {
+      $checks++;
+      $expected = array_map(static fn(int $id): string => 'https://s.test/' . $id, $ids);
+      if (IndexNow::$pinged !== $expected) {
+        $failures[] = "IndexNow, $label: sent " . json_encode(IndexNow::$pinged);
+      }
+      IndexNow::$pinged = [];
+    });
+  };
+  $sent('one due article', [1]);
+
+  $scheduled = static function (int $count): SchedulerRacePdo {
+    $pdo = new SchedulerRacePdo('sqlite::memory:', null, null, [
+      PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    ]);
+    $pdo->exec(
+      'CREATE TABLE posts (id INTEGER PRIMARY KEY, status TEXT, scheduled_at TEXT, updated_at TEXT, published_at TEXT)',
+    );
+    $insert = $pdo->prepare(
+      "INSERT INTO posts VALUES (?, 'scheduled', '2020-01-01 00:00:00', NULL, NULL)",
+    );
+    foreach (range(1, $count) as $id) {
+      $insert->execute([$id]);
     }
-  });
+    return $pdo;
+  };
+  foreach ([100, 101, 150] as $count) {
+    $pdo = $scheduled($count);
+    $same($count, voncms_publish_scheduled_posts($pdo), "$count due articles");
+    $same(0, voncms_publish_scheduled_posts($pdo), "$count due articles, second run");
+    $same(
+      $count,
+      (int) $pdo
+        ->query(
+          "SELECT COUNT(*) FROM posts WHERE status = 'published' AND updated_at = scheduled_at",
+        )
+        ->fetchColumn(),
+      "$count due articles keep their scheduled time",
+    );
+    $sent("$count due articles", range(1, $count));
+  }
+
+  // Another worker or an editor may take a post first; only this run's own posts are submitted.
+  foreach (['published', 'draft'] as $status) {
+    $pdo = $scheduled(3);
+    $pdo->competing = "UPDATE posts SET status = '$status' WHERE id = 2";
+    $same(2, voncms_publish_scheduled_posts($pdo), "One article became $status first");
+    $sent("one article became $status first", [1, 3]);
+  }
+
+  // Changes made before the submission starts count too, and never cost the other posts theirs.
+  $pdo = $scheduled(4);
+  $same(4, voncms_publish_scheduled_posts($pdo), 'Four due articles');
+  $pdo->exec("DELETE FROM posts WHERE id = 1; UPDATE posts SET status = 'draft' WHERE id = 3");
+  $sent('one deleted and one unpublished afterwards', [2, 4]);
 }
 
 register_shutdown_function(static function () use (&$checks, &$failures): void {
