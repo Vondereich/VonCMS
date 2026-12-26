@@ -15,7 +15,7 @@ export const FloatingGiftPlugin: PluginDefinition<
   id: 'vp_gift_widget',
   name: 'Holiday Gift Widget',
   description: 'Adds a floating gift icon at the bottom right corner.',
-  version: '1.28',
+  version: '1.29',
   author: 'VonCMS Team',
   render: (location: PluginLocation, props) => {
     if (location !== 'footer_bottom') return null;

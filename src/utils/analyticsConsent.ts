@@ -2,6 +2,7 @@ import { BASE_PATH } from '../config/site.config';
 
 const ANALYTICS_CONSENT_COOKIE = 'von_consent';
 const CONSENT_RETENTION_DAYS = 365;
+const CONSENT_CHANGE_EVENT = 'voncms-analytics-consent-change';
 
 export type AnalyticsConsentDecision = 'accepted' | 'declined' | 'unset';
 
@@ -54,4 +55,34 @@ export const writeAnalyticsConsent = (accepted: boolean): void => {
   const secureAttribute = window.location.protocol === 'https:' ? ';Secure' : '';
 
   document.cookie = `${ANALYTICS_CONSENT_COOKIE}=${accepted ? 'true' : 'false'};expires=${expiresAt.toUTCString()};path=${getConsentCookiePath()};SameSite=Lax${secureAttribute}`;
+};
+
+const consentChangeStorageKey = () => `${CONSENT_CHANGE_EVENT}:${getConsentCookiePath()}`;
+
+export const notifyAnalyticsConsentChange = (): void => {
+  // Notify the current document before it reloads, and other tabs of this installation.
+  window.dispatchEvent(new Event(CONSENT_CHANGE_EVENT));
+  try {
+    const key = consentChangeStorageKey();
+    window.localStorage.setItem(key, 'changed');
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage may be unavailable. Other documents also check on visibility/page restore.
+  }
+};
+
+export const observeAnalyticsConsent = (onChange: () => void): (() => void) => {
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === consentChangeStorageKey() && event.newValue === 'changed') onChange();
+  };
+  window.addEventListener(CONSENT_CHANGE_EVENT, onChange);
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener('pageshow', onChange);
+  document.addEventListener('visibilitychange', onChange);
+  return () => {
+    window.removeEventListener(CONSENT_CHANGE_EVENT, onChange);
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener('pageshow', onChange);
+    document.removeEventListener('visibilitychange', onChange);
+  };
 };

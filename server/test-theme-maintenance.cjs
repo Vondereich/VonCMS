@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { findPhpBinary } = require('./lint-php.cjs');
 const { readPhpJson } = require('./integration/maintenance/php-json.cjs');
+const { readSplitSource } = require('./integration/split-sources.cjs');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -61,6 +62,7 @@ const shared = {
   getPostPublishTimestamp: (post) => post.publishedAt,
   getResponsiveImageAttributes: () => ({}),
   hasEmbeddedVideoMarkup: () => false,
+  useArticlePresentation: (image, content) => ({ showHero: !!image, bodyHtml: content || '' }),
   hasActiveSidebarContent: () => false,
   PUBLIC_SEARCH_MAX_LENGTH: 200,
   normalizePublicSearchInput: (value) => value,
@@ -84,6 +86,10 @@ const helpers = {
   isOwnUserProfile: () => true,
   handleCrawlableLinkClick: noop,
 };
+
+for (const name of ['getNavigationLayout', 'openNavigationTarget'])
+  helpers[name] = shared[name] = (...args) =>
+    load('src/utils/navigation.ts', React, { './siteUtils': helpers })[name](...args);
 
 // Exercise real theme/component code with fixed public data and no network or database writes.
 function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', sourceOverride) {
@@ -111,6 +117,10 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
                 react.useEffectEvent === React.useEffectEvent
                   ? (callback) => callback
                   : react.useEffectEvent,
+              useLayoutEffect:
+                react.useLayoutEffect && react.useLayoutEffect !== React.useLayoutEffect
+                  ? react.useLayoutEffect
+                  : noop,
             };
       return { __esModule: true, ...hooks, default: hooks };
     }
@@ -120,11 +130,19 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
     if (name === 'react-gravatar' || name.endsWith('/Gravatar'))
       return { __esModule: true, default: Blank };
     if (name === 'lucide-react') return new Proxy({}, { get: () => Blank });
+    if (name.endsWith('/shared') && mocks['../shared']) return mocks['../shared'];
     if (name.endsWith('/shared')) return new Proxy(shared, { get: (o, key) => o[key] ?? Blank });
     if (/settingsDraft(?:\.ts)?$/.test(name)) return load('src/utils/settingsDraft.ts');
     if (name.endsWith('/shared/themeSettings')) return load('src/themes/shared/themeSettings.ts');
     if (name.endsWith('/shared/themeColors')) return load('src/themes/shared/themeColors.ts');
     if (name.endsWith('/utils/dateFormat')) return load('src/utils/dateFormat.ts');
+    if (name.endsWith('/utils/timeZones')) return load('src/utils/timeZones.ts');
+    if (name.endsWith('/ThemeSkeleton'))
+      return load('src/themes/shared/components/ThemeSkeleton.tsx');
+    if (name.endsWith('/skeletonContext'))
+      return react === React
+        ? load('src/components/skeletonContext.ts')
+        : { SkeletonContext: Blank, useIsSkeleton: () => false };
     if (name === './schedule' && file.includes('promo-bar/'))
       return load('src/plugins/von-core/features/plugins/built-in/promo-bar/schedule.ts');
     if (name.endsWith('/providers/VonProviders'))
@@ -134,24 +152,37 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
       return load('src/themes/corporate-pro/config.ts');
     if (name.endsWith('/settings/LayoutPanel'))
       return load('src/themes/corporate-pro/settings/LayoutPanel.tsx');
+    if (name.endsWith('/components/CookieBanner'))
+      return { CookieBanner: ({ children }) => children, CookiePreferencesButton: Blank };
     if (name.endsWith('/components/PublicNavigationLink'))
       return {
         __esModule: true,
         default: (props) =>
           React.createElement('a', { className: props.className, href: '#' }, props.children),
       };
-    if (name.startsWith('./') && file.includes('themes/corporate-pro/')) {
+    const themeFolder = /^src\/themes\/(?:portfolio|digest|default|corporate-pro)\//.exec(
+      file
+    )?.[0];
+    if (themeFolder && name.startsWith('.')) {
       const candidate = path.posix.join(path.posix.dirname(file), name);
       for (const extension of ['.ts', '.tsx'])
-        if (fs.existsSync(path.join(root, candidate + extension)))
-          return load(candidate + extension, react);
+        if (
+          candidate.startsWith(themeFolder) &&
+          fs.existsSync(path.join(root, candidate + extension))
+        )
+          return load(candidate + extension, react, mocks, runtime);
     }
+    if (name === 'react-router' && file.endsWith('/settings/SettingsManager.tsx'))
+      return { useLocation: () => ({ search: '', key: 'default' }) };
     if (name.endsWith('site.config')) return { API: {} };
     if (file === 'src/utils/siteUtils.ts' && name === './textUtils') return shared;
+    if (name.endsWith('/hooks/useProfileEditor'))
+      return load('src/hooks/useProfileEditor.ts', react);
     if (name.includes('/utils/') || name.includes('/hooks/')) return proxy;
     return new Proxy({ __esModule: true, default: Blank }, { get: (o, key) => o[key] ?? Blank });
   };
   const code = ts.transpileModule((sourceOverride ?? read(file)) + extraExports, {
+    fileName: file,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
@@ -165,6 +196,7 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
       exports: module.exports,
       require: requireMock,
       console,
+      URLSearchParams,
       window: { location: { href: 'http://localhost/zangetsu/' } },
       ...runtime,
     },
@@ -176,6 +208,11 @@ function load(file, react = React, mocks = {}, runtime = {}, extraExports = '', 
 const apiErrorHelpers = load('src/utils/api.ts', React, { './security': { getCsrfToken: noop } });
 helpers.getErrorMessage = apiErrorHelpers.getErrorMessage;
 shared.AuthorLink = load('src/themes/shared/components/AuthorLink.tsx').default;
+shared.ArticleLead = load('src/themes/shared/components/ArticleLead.tsx').default;
+const { default: ThemeSkeleton, ...skeletonHelpers } = load(
+  'src/themes/shared/components/ThemeSkeleton.tsx'
+);
+Object.assign(shared, { ThemeSkeleton }, skeletonHelpers);
 shared.getContentAuthorUsername = load('src/utils/profileUtils.ts').getContentAuthorUsername;
 helpers.getSavedProfileUpdates = load('src/utils/profileUtils.ts').getSavedProfileUpdates;
 helpers.redirectAfterProfilePasswordChange = load(
@@ -351,7 +388,7 @@ function checkStickySidebar() {
     ['digest', 1],
     ['techpress', 2],
   ]) {
-    const layout = read(`src/themes/${theme}/Layout.tsx`);
+    const layout = readSplitSource(read, `src/themes/${theme}/Layout.tsx`);
     assert.equal((layout.match(/<StickySidebar\s/g) || []).length, count);
     assert.equal((layout.match(/<\/StickySidebar>/g) || []).length, count);
   }
@@ -828,6 +865,9 @@ function checkAdsManager() {
   const AdBlock = load('src/themes/shared/components/AdBlock.tsx', adReact, {
     'react-router': { useLocation: () => ({ pathname: '/zangetsu/' }) },
     '../../../utils/security': { sanitizeHtml: (html) => html, AD_ALLOWED_STYLE_PROPS: new Set() },
+    '../../../utils/adsense': load('src/utils/adsense.ts', React, {
+      './googleCodes': load('src/utils/googleCodes.ts'),
+    }),
   }).default;
   for (const content of [
     '<div><style>body{color:red}</style>QA</div>',
@@ -844,6 +884,40 @@ function checkAdsManager() {
       'QA plain banner'
     )
   );
+
+  const adsenseLoader =
+    '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000" crossorigin="anonymous"></script>';
+  const adsenseUnit =
+    '<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-0000000000000000" data-ad-slot="1234567890" data-ad-format="auto" data-full-width-responsive="true"></ins>';
+  const adsensePush =
+    '<script>\n     (adsbygoogle = window.adsbygoogle || []).push({});\n</script>';
+  const adsense = `${adsenseLoader}\n<!-- unit -->\n${adsenseUnit}\n${adsensePush}`;
+  // Google does not allow AdSense inside a frame, so its own unit code renders in the page.
+  for (const content of [
+    adsense,
+    `<div style="text-align: center;">${adsense}</div>`,
+    `${adsenseUnit}${adsensePush}`,
+  ]) {
+    const html = render(AdBlock, { content, slotId: 'header' });
+    assert.match(html, /<ins class="adsbygoogle"[^>]*data-ad-slot="1234567890"/);
+    assert.doesNotMatch(html, /<script/i, 'pasted scripts never reach the page');
+  }
+  // Anything beyond the standard unit stays isolated, and so does every popup.
+  for (const [content, slotId] of [
+    [adsense, 'popup'],
+    [`${adsense}<script>window.qa=1</script>`, 'header'],
+    [`${adsense}<script src="https://example.org/ad.js"></script>`, 'header'],
+    [`${adsense}<style>body{color:red}</style>`, 'header'],
+    [adsense.replace('push({})', 'push({google_ad_client:qa()})'), 'header'],
+    [adsense.replaceAll('ca-pub-0000000000000000', 'ca-pub-12'), 'header'],
+    [adsense.replace('data-ad-slot="1234567890"', ''), 'header'],
+    [
+      adsense.replace('pagead2.googlesyndication.com', 'pagead2.googlesyndication.com.example.org'),
+      'header',
+    ],
+  ]) {
+    assert.doesNotMatch(render(AdBlock, { content, slotId }), /<ins|<script|<style/i, content);
+  }
 
   function popupHarness() {
     let state = false,
@@ -994,13 +1068,14 @@ function checkSettingsPresentation() {
   }
   const Google = load(`${directory}GoogleSettings.tsx`, React, {
     '../../../../../utils/pluginRuntime': load('src/utils/pluginRuntime.ts'),
+    '../../../../../utils/googleCodes': load('src/utils/googleCodes.ts'),
   }).GoogleSettings;
   const googleSettings = (value, enableTracking = true) => ({
     ...settings,
     activePlugins: ['vp_analytics'],
     seo: { googleSearchConsole: value },
-    analytics: { googleAnalyticsId: value, enableTracking },
-    ads: { ...settings.ads, adsenseVerification: value },
+    analytics: { googleAnalyticsId: value.trim() ? 'G-QA' : value, enableTracking },
+    ads: { ...settings.ads, adsenseVerification: value.trim() ? 'pub-1234567890123456' : value },
   });
   for (const value of ['', '   ']) {
     const html = render(Google, { ...props, settings: googleSettings(value) });
@@ -1010,6 +1085,31 @@ function checkSettingsPresentation() {
   const configured = render(Google, { ...props, settings: googleSettings('QA-ID') });
   assert.equal((configured.match(/CONFIGURED/g) || []).length, 3);
   assert.doesNotMatch(configured, /NOT CONFIGURED|\bVERIFIED\b|\bACTIVE\b/);
+  const unreadable = render(Google, {
+    ...props,
+    settings: {
+      ...googleSettings('google-site-verification: google12.html'),
+      analytics: { googleAnalyticsId: 'UA-12345-1', enableTracking: true },
+      ads: { ...settings.ads, adsenseVerification: '12345' },
+    },
+  });
+  assert.equal((unreadable.match(/CHECK CODE/g) || []).length, 3, 'unusable codes are flagged');
+  assert.doesNotMatch(unreadable, /CONFIGURED/);
+  const pasted = render(Google, {
+    ...props,
+    settings: {
+      ...googleSettings('google-site-verification=QA-token'),
+      analytics: {
+        googleAnalyticsId:
+          '<script src="https://www.googletagmanager.com/gtag/js?id=G-QA1"></script>',
+        enableTracking: true,
+      },
+      ads: { ...settings.ads, adsenseVerification: '1234567890123456' },
+    },
+  });
+  for (const used of ['QA-token', 'G-QA1', 'ca-pub-1234567890123456'])
+    assert.ok(pasted.includes('Used on the site as <code>' + used + '</code>'), used);
+  assert.ok(!configured.includes('Used on the site as <code>QA-ID'), 'a bare code needs no note');
   const disabled = render(Google, { ...props, settings: googleSettings('QA-ID', false) });
   assert.match(disabled, /TRACKING DISABLED/);
   assert.equal((disabled.match(/CONFIGURED/g) || []).length, 2);
@@ -1233,6 +1333,34 @@ async function checkNewsletterPagination() {
   );
 }
 
+// Decorative copies of a title must not be part of the text that crawlers and screen readers get.
+function assertHeadingsSaidOnce(php, html, label) {
+  const result = spawnSync(
+    php,
+    [
+      '-r',
+      `
+      $doc = new DOMDocument();
+      libxml_use_internal_errors(true);
+      $html = file_get_contents('php://stdin');
+      if (!$doc->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET)) {
+        throw new RuntimeException('Cannot parse rendered HTML');
+      }
+      $headings = [];
+      foreach ($doc->getElementsByTagName('h1') as $heading) {
+        $headings[] = $heading->textContent;
+      }
+      echo json_encode($headings, JSON_THROW_ON_ERROR);
+      `,
+    ],
+    { encoding: 'utf8', input: html }
+  );
+  const headings = readPhpJson(result, label).map((text) => text.trim());
+  for (const heading of headings)
+    assert.ok(!/^(.+?)\s*\1+$/s.test(heading), `${label}: the H1 repeats its text: ${heading}`);
+  return headings;
+}
+
 function checkLeanPublicThemeRendering() {
   const php = findPhpBinary();
   assert.ok(php, 'Public projection parity needs PHP, not a reimplemented JS filter');
@@ -1317,6 +1445,9 @@ function checkLeanPublicThemeRendering() {
         `${item.basePath}/${item.id}/${view}: trimmed settings changed rendered content`
       );
       assert.ok(!actual.includes('DORMANT_'));
+      const headings = assertHeadingsSaidOnce(php, actual, `${item.id}/${view}`);
+      if (view !== 'home')
+        assert.ok(headings.includes(posts[0].title), `${item.id}/${view}: the title is an H1`);
       renders++;
     }
     let hydrated;
@@ -1345,6 +1476,16 @@ function checkLeanPublicThemeRendering() {
       [item.key]
     );
   });
+  const profile = render(load('src/themes/prism/components/PrismProfile.tsx').default, {
+    targetUser: user,
+    currentUser: null,
+    posts: [],
+    comments: [],
+    onBack: noop,
+    onViewPost: noop,
+    settings,
+  });
+  assert.deepEqual(assertHeadingsSaidOnce(php, profile, 'Prism profile'), [user.display_name]);
   console.log(
     `PASS Lean Public Settings: ${renders} actual six-theme home/article/Page render comparisons and 12 PHP-to-React hydration cases at root/subfolder; controlled React/renderers, not an installed browser.`
   );
@@ -2659,7 +2800,9 @@ async function checkAnalyticsReadOnly() {
   const googleFile = 'src/plugins/von-core/features/settings/components/GoogleSettings.tsx';
   const analyticsFile =
     'src/plugins/von-core/features/extensions/components/VonAnalyticsSettings.tsx';
-  const Google = load(googleFile).GoogleSettings;
+  const Google = load(googleFile, React, {
+    '../../../../../utils/googleCodes': load('src/utils/googleCodes.ts'),
+  }).GoogleSettings;
   let cases = 0;
   for (const permission of [false, undefined, 'true', true]) {
     for (const analytics of [
@@ -2834,6 +2977,9 @@ async function checkAnalyticsReadOnly() {
 async function checkAiSettingsModels() {
   const current = [
     'gemini-3.6-flash',
+    'gemini-helium',
+    'gemini-4-neon',
+    'gemini-4-carbon',
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
     'gemini-flash-latest',
@@ -3236,8 +3382,8 @@ function checkDiscussionPostLinks() {
   const collectionReads = [];
   let route = '/admin/discussion';
   const appSource = ts.createSourceFile(
-    'src/App.tsx',
-    read('src/App.tsx'),
+    'src/routes/AdminContentRouteLoader.tsx',
+    read('src/routes/AdminContentRouteLoader.tsx'),
     ts.ScriptTarget.Latest,
     true,
     ts.ScriptKind.TSX
@@ -3254,7 +3400,7 @@ function checkDiscussionPostLinks() {
     "import React, {useRef,useEffect,useLayoutEffect} from 'react'; import {useLocation} from 'react-router';\n" +
     routeLoader.getText(appSource);
   const Loader = load(
-    'src/App.tsx',
+    'src/routes/AdminContentRouteLoader.tsx',
     {
       ...React,
       useRef: (value) => ({ current: value }),
@@ -3658,10 +3804,11 @@ async function checkAvatarState() {
     'src/plugins/von-core/features/users/UserManager.tsx',
     'src/plugins/von-core/features/discussion/DiscussionManager.tsx',
     'src/plugins/von-core/features/public/components/Comments.tsx',
-    'src/themes/corporate-pro/Layout.tsx',
-    'src/themes/portfolio/Layout.tsx',
-    'src/themes/default/Layout.tsx',
-    'src/themes/digest/Layout.tsx',
+    'src/themes/corporate-pro/components/CorporateProfile.tsx',
+    'src/themes/portfolio/components/PortfolioProfile.tsx',
+    'src/themes/portfolio/components/PortfolioNav.tsx',
+    'src/themes/default/components/UserAvatar.tsx',
+    'src/themes/digest/components/DigestAvatar.tsx',
     'src/themes/prism/Layout.tsx',
     'src/themes/prism/components/PrismProfile.tsx',
     'src/themes/techpress/Layout.tsx',
@@ -3705,9 +3852,9 @@ async function checkAvatarState() {
   const target = { ...user, ...original, email: 'private@example.invalid' };
   for (const [file, name] of [
     ['src/hooks/useProfileEditor.ts', null],
-    ['src/themes/corporate-pro/Layout.tsx', 'CorporateProfile'],
-    ['src/themes/portfolio/Layout.tsx', 'PortfolioProfile'],
-    ['src/themes/digest/Layout.tsx', 'DigestProfile'],
+    ['src/themes/corporate-pro/components/CorporateProfile.tsx', 'CorporateProfile'],
+    ['src/themes/portfolio/components/PortfolioProfile.tsx', 'PortfolioProfile'],
+    ['src/themes/digest/components/DigestProfile.tsx', 'DigestProfile'],
     ['src/themes/prism/components/PrismProfile.tsx', 'PrismProfile'],
   ]) {
     const h = harness(),
@@ -3733,32 +3880,23 @@ async function checkAvatarState() {
         };
       },
     };
-    const prefix =
-      file.includes('corporate-pro') || file.includes('portfolio') || file.includes('digest')
-        ? '../../'
-        : file.includes('prism')
-          ? '../../../'
-          : '../';
-    const module = load(
-      file,
-      h.hooks,
-      {
-        [prefix + 'utils/api']: transport,
-        [prefix + 'utils/profileUtils']: {
-          ...profileUtils,
-          ...helpers,
-          redirectAfterProfilePasswordChange: load(
-            'src/utils/profileUtils.ts',
-            React,
-            { '../config/site.config': { BASE_PATH: '/zangetsu/' } },
-            { window: { location: { assign: (url) => redirects.push(url) } } }
-          ).redirectAfterProfilePasswordChange,
-        },
+    const editor = load('src/hooks/useProfileEditor.ts', h.hooks, {
+      '../utils/api': transport,
+      '../utils/profileUtils': {
+        ...profileUtils,
+        ...helpers,
+        redirectAfterProfilePasswordChange: load(
+          'src/utils/profileUtils.ts',
+          React,
+          { '../config/site.config': { BASE_PATH: '/zangetsu/' } },
+          { window: { location: { assign: (url) => redirects.push(url) } } }
+        ).redirectAfterProfilePasswordChange,
       },
-      {},
-      name ? `\nexport { ${name} as AvatarProfileFixture };` : ''
-    );
-    const component = name ? module.AvatarProfileFixture : module.useProfileEditor;
+    });
+    // Theme profiles run the real shared editor, so every theme meets the same save contract.
+    const component = name
+      ? load(file, h.hooks, { '../../../hooks/useProfileEditor': editor }).default
+      : editor.useProfileEditor;
     const props = {
       targetUser: target,
       profileUser: target,
@@ -3804,6 +3942,8 @@ async function checkAvatarState() {
     await save();
     draw();
     assert.equal(published.length, 1, file + ' failed save must not publish auth state');
+    if (name)
+      assert.equal(h.slots[0].value, true, file + ' failed save must keep the edit form open');
     // A response for submitted A must not replace B typed while that request waits.
     ok = true;
     hold = true;
@@ -3863,7 +4003,7 @@ async function checkAvatarState() {
     hold = false;
     props.targetUser = target;
     view = draw();
-    const passwordSlot = name ? 5 : 4;
+    const passwordSlot = 4;
     h.slots[passwordSlot].value = true;
     h.slots[passwordSlot + 1].value = 'Old1!fixture';
     h.slots[passwordSlot + 2].value = 'New1!fixture';
@@ -3942,6 +4082,9 @@ async function checkAvatarState() {
     {
       './usePublicProfile': { updatePublicProfileCache: (...args) => cached.push(args) },
       '../utils/api': { vonFetch: async () => ({ ok: false }) },
+      '../utils/inactivityTimer': {
+        createInactivityTimer: () => ({ touch: noop, stop: noop }),
+      },
     },
     {
       setTimeout: () => 1,
@@ -4365,6 +4508,10 @@ async function checkNativeCrawlerTracking() {
             selectedPost: view === 'single-post' ? posts[0] : null,
             selectedPage: view === 'page' ? { id: '8', title: 'QA Page' } : null,
           };
+          Component({ ...props, isAuthLoading: true });
+          for (const effect of effects.splice(0)) effect();
+          await Promise.resolve();
+          assert.equal(calls.length, 0, 'A view waits for the session check that owns the token');
           Component(props);
           for (const effect of effects) effect();
           await Promise.resolve();
@@ -4501,30 +4648,96 @@ function checkGoogleTrackingRuntime() {
   const file = 'src/components/AnalyticsInjector.tsx';
   for (const legacyFlag of [undefined, false, true]) {
     const scripts = new Map();
-    const browserWindow = {
-      location: { href: 'https://qa.test/zangetsu/news/item', pathname: '/zangetsu/news/item' },
+    let consentAllowed = true;
+    let consentListener;
+    let cleanup;
+    let dependencies;
+    let titleListener;
+    let route;
+    const refs = [];
+    let ref = 0;
+    const browserWindow = { location: {}, setTimeout: () => 1, clearTimeout: () => {} };
+    const visit = (pathname, search = '') => {
+      route = { pathname, search };
+      browserWindow.location = { href: 'https://qa.test' + pathname + search, pathname };
     };
     const browserDocument = {
       title: 'QA article',
+      querySelector: () => ({}),
       getElementById: (id) => scripts.get(id),
       createElement: () => ({}),
       head: { appendChild: (script) => scripts.set(script.id, script) },
     };
     const { AnalyticsInjector } = load(
       file,
-      { ...React, useEffect: (effect) => effect() },
       {
-        'react-router': { useLocation: () => ({ pathname: '/zangetsu/news/item' }) },
-        '../utils/analyticsPrivacy': {
-          resolveAnalyticsPageLocation: () => browserWindow.location.href,
+        ...React,
+        useRef: (value) => (refs[ref] ??= { current: value }) && refs[ref++],
+        useEffect: (effect, next) => {
+          if (dependencies?.every((value, index) => Object.is(value, next[index]))) return;
+          dependencies = next;
+          cleanup?.();
+          cleanup = effect();
         },
-        '../utils/analyticsConsent': { analyticsTrackingAllowed: () => true },
       },
-      { window: browserWindow, document: browserDocument }
+      {
+        'react-router': { useLocation: () => route },
+        '../utils/analyticsPrivacy': load('src/utils/analyticsPrivacy.ts', React, {}, { URL }),
+        '../utils/googleCodes': load('src/utils/googleCodes.ts'),
+        '../utils/analyticsConsent': {
+          analyticsTrackingAllowed: () => consentAllowed,
+          observeAnalyticsConsent: (listener) => {
+            consentListener = listener;
+            return () => {
+              consentListener = undefined;
+            };
+          },
+        },
+      },
+      {
+        window: browserWindow,
+        document: browserDocument,
+        MutationObserver: class {
+          constructor(listener) {
+            this.listener = listener;
+          }
+          observe() {
+            titleListener = this.listener;
+          }
+          disconnect() {
+            titleListener = undefined;
+          }
+        },
+      }
     );
     const analytics = { googleAnalyticsId: 'G-QA', enableTracking: true, anonymizeIP: legacyFlag };
-    AnalyticsInjector({ analytics });
-    AnalyticsInjector({ analytics });
+    const render = (value) => {
+      ref = 0;
+      AnalyticsInjector({ analytics: value });
+    };
+    const views = () =>
+      browserWindow.dataLayer
+        .map((args) => Array.from(args))
+        .filter((args) => args[0] === 'event' && args[1] === 'page_view')
+        .map((args) => [args[2].page_path, args[2].page_title]);
+    visit('/zangetsu/news/item');
+    render(analytics);
+    render({ ...analytics });
+    assert.deepEqual(
+      structuredClone(views()),
+      [['/zangetsu/news/item', 'QA article']],
+      'refreshed settings must not count the first page again'
+    );
+    visit('/zangetsu/news/next');
+    render(analytics);
+    assert.equal(views().length, 1, 'the next page waits for its own title');
+    browserDocument.title = 'Next article';
+    titleListener();
+    assert.equal(titleListener, undefined, 'one title change sends one view');
+    assert.deepEqual(structuredClone(views()[1]), ['/zangetsu/news/next', 'Next article']);
+    visit('/zangetsu/news/next');
+    render(analytics);
+    assert.equal(titleListener, undefined, 'the same address is not a new view');
     assert.equal(scripts.size, 1, 'SPA navigation must not duplicate the Google loader');
     const calls = browserWindow.dataLayer.map((args) => Array.from(args));
     const configs = calls.filter((args) => args[0] === 'config');
@@ -4535,16 +4748,57 @@ function checkGoogleTrackingRuntime() {
       'legacy privacy flag must not be presented as GA4 control'
     );
     assert.equal(calls.filter((args) => args[0] === 'event' && args[1] === 'page_view').length, 2);
-    AnalyticsInjector({ analytics: { ...analytics, enableTracking: false } });
+    assert.equal(browserWindow['ga-disable-G-QA'], false);
+    consentAllowed = false;
+    consentListener();
+    assert.equal(browserWindow['ga-disable-G-QA'], true);
+    visit('/zangetsu/news/declined');
+    render(analytics);
+    assert.equal(titleListener, undefined);
+    assert.equal(
+      browserWindow.dataLayer.length,
+      calls.length,
+      'withdrawn consent blocks SPA views'
+    );
+    consentAllowed = true;
+    consentListener();
+    assert.equal(browserWindow['ga-disable-G-QA'], false);
+    render({ ...analytics, enableTracking: false });
     assert.equal(
       browserWindow.dataLayer.length,
       calls.length,
       'disabled tracking must not emit another view'
     );
+    assert.equal(consentListener, undefined, 'disabled tracking releases the consent observer');
   }
   console.log(
-    'PASS Google Tracking Runtime: single loader, manual SPA views, tracking OFF and retired privacy flag behavior; Google delivery was not contacted.'
+    'PASS Google Tracking Runtime: single loader, one view per page with its own title, tracking OFF and retired privacy flag behavior; Google delivery was not contacted.'
   );
+}
+
+function checkAdminExitRuntime() {
+  for (const adsLoaded of [false, true]) {
+    const moves = [];
+    const { openAdminFromSite } = load(
+      'src/utils/openAdmin.ts',
+      React,
+      { '../config/site.config': { BASE_PATH: '/zangetsu/' } },
+      {
+        window: { location: { assign: (path) => moves.push(['load', path]) } },
+        document: {
+          querySelector: (selector) =>
+            adsLoaded && selector.includes('adsbygoogle.js') ? {} : null,
+        },
+      }
+    );
+    openAdminFromSite((path) => moves.push(['route', path]), '/admin/editor?type=post&id=7');
+    assert.deepEqual(structuredClone(moves), [
+      adsLoaded
+        ? ['load', '/zangetsu/admin/editor?type=post&id=7']
+        : ['route', '/admin/editor?type=post&id=7'],
+    ]);
+  }
+  console.log('PASS Admin exit: a page running AdSense opens the dashboard as a fresh document.');
 }
 
 async function checkMediaSettingsRuntime() {
@@ -5077,7 +5331,7 @@ function checkRelatedMemoOwnership() {
 }
 
 function checkPortfolioNavigationResolver() {
-  const file = 'src/themes/portfolio/Layout.tsx';
+  const file = 'src/themes/portfolio/components/PortfolioNav.tsx';
   const ast = ts.createSourceFile(
     file,
     read(file),
@@ -5103,17 +5357,26 @@ function checkPortfolioNavigationResolver() {
   const calls = [];
   const runtime = {
     module: { exports: {} },
-    isPublicHomeTarget: load('src/utils/siteUtils.ts').isPublicHomeTarget,
     setIsMobileMenuOpen: (value) => calls.push(['menu', value]),
     onBackToHome: () => calls.push(['home']),
     onPageClick: (value) => calls.push(['page', value]),
     onPostClick: (value) => calls.push(['post', value]),
     onCategoryClick: (value) => calls.push(['category', value]),
     pages: [{ id: '91', slug: 'qa-page' }],
-    getSameSiteCategoryNavigation: (url) => (url === '/?category=News' ? 'News' : null),
-    normalizeSiteUrl: (url) => url,
     window: { location: { href: 'unchanged' } },
   };
+  runtime.openNavigationTarget = load(
+    'src/utils/navigation.ts',
+    React,
+    {
+      './siteUtils': {
+        isPublicHomeTarget: load('src/utils/siteUtils.ts').isPublicHomeTarget,
+        getSameSiteCategoryNavigation: (url) => (url === '/?category=News' ? 'News' : null),
+        normalizeSiteUrl: (url) => url,
+      },
+    },
+    { window: runtime.window }
+  ).openNavigationTarget;
   vm.runInNewContext(code, runtime, { filename: file });
   for (const closeMobileMenu of [false, true]) {
     for (const [url, expected] of [
@@ -5157,11 +5420,17 @@ function checkHomeMenuTargets() {
       { '../config/site.config': { BASE_PATH: base } },
       { window, URL }
     );
+    const { openNavigationTarget } = load(
+      'src/utils/navigation.ts',
+      React,
+      { './siteUtils': utils },
+      { window }
+    );
     for (const [theme, handler] of Object.entries(names)) {
       const file = 'src/themes/' + theme + '/Layout.tsx';
       const ast = ts.createSourceFile(
         file,
-        read(file),
+        readSplitSource(read, file),
         ts.ScriptTarget.Latest,
         true,
         ts.ScriptKind.TSX
@@ -5181,9 +5450,12 @@ function checkHomeMenuTargets() {
       const calls = [];
       const home = () => calls.push('home');
       const runtime = {
-        ...utils,
+        openNavigationTarget,
         module: { exports: {} },
-        window,
+        pages: [],
+        onPageClick: noop,
+        onPostClick: noop,
+        viewPost: noop,
         goHome: home,
         handleReturnHome: home,
         onBackToHome: home,
@@ -5211,6 +5483,131 @@ function checkHomeMenuTargets() {
   console.log(
     'PASS Home menu targets: six actual handlers at root/subfolder with category and external-link controls.'
   );
+}
+
+function checkSharedThemeParts() {
+  const window = { location: { href: 'unchanged' } };
+  const navigation = load('src/utils/navigation.ts', React, { './siteUtils': helpers }, { window });
+  const calls = [];
+  const actions = {
+    pages: [{ id: '91', slug: 'qa-page' }],
+    onHome: () => calls.push('home'),
+    onPageClick: (value) => calls.push('page ' + value),
+    onPostClick: (value) => calls.push('post ' + value),
+  };
+  for (const [url, call, href] of [
+    ['home', 'home', 'unchanged'],
+    ['page:91', 'page qa-page', 'unchanged'],
+    ['page:unknown', 'page unknown', 'unchanged'],
+    ['post:17', 'post 17', 'unchanged'],
+    ['https://qa.test/', null, 'https://qa.test/'],
+  ]) {
+    calls.length = 0;
+    window.location.href = 'unchanged';
+    navigation.openNavigationTarget(url, actions);
+    assert.deepEqual(calls, call ? [call] : [], url);
+    assert.equal(window.location.href, href, url);
+  }
+  const five = navigation.getNavigationLayout([1, 2, 3, 4, 5]);
+  assert.deepEqual([...five.visibleNavigationItems], [1, 2, 3, 4]);
+  assert.deepEqual([...five.overflowNavigationItems], [5]);
+  assert.equal(five.desktopNavigationVisibility, 'hidden lg:flex');
+  assert.equal(five.compactNavigationClassName, 'lg:hidden');
+  const three = navigation.getNavigationLayout([1, 2, 3]);
+  assert.equal(three.desktopNavigationVisibility, 'hidden md:flex');
+  assert.equal(three.compactNavigationClassName, 'md:hidden');
+  assert.deepEqual([...navigation.getNavigationLayout(undefined).visibleNavigationItems], []);
+
+  for (const [isRoutePending, active, expected] of [
+    [false, true, 'seo:home'],
+    [true, true, ''],
+    [false, false, ''],
+  ]) {
+    const ThemeSeo = load('src/themes/shared/components/ThemeSeo.tsx', React, {
+      '../../../utils/pluginRuntime': { isSystemPluginActive: () => active },
+      '../../../plugins/von-core/features/seo/VonSEO': {
+        __esModule: true,
+        default: (props) => 'seo:' + props.currentView,
+      },
+    }).default;
+    assert.equal(
+      renderToStaticMarkup(
+        React.createElement(ThemeSeo, { isRoutePending, settings, currentView: 'home' })
+      ),
+      expected
+    );
+  }
+
+  const AccountMenuItems = load('src/themes/shared/components/AccountMenuItems.tsx', React, {
+    '../../../utils/linkEvents': { handleCrawlableLinkClick: (_event, action) => action() },
+  }).default;
+  const menuCalls = [];
+  const menuProps = {
+    user: { username: 'tester', role: 'Writer' },
+    onViewProfile: (name) => menuCalls.push('profile ' + name),
+    onNavigateAdmin: () => menuCalls.push('admin'),
+    onLogout: () => menuCalls.push('logout'),
+    onClose: () => menuCalls.push('close'),
+    profileProps: { className: 'item', style: { color: 'red' } },
+  };
+  const items = [];
+  const collect = (node) => {
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (!node?.props) return;
+    if (node.props.onClick) items.push(node);
+    collect(node.props.children);
+  };
+  collect(AccountMenuItems(menuProps));
+  items.forEach((item) => item.props.onClick({}));
+  assert.deepEqual(menuCalls, ['profile tester', 'close', 'admin', 'close', 'logout', 'close']);
+  const html = renderToStaticMarkup(React.createElement(AccountMenuItems, menuProps));
+  assert.match(html, /<a href="\/zangetsu\/profile\/tester"[^>]*item[^>]*>.*View Profile<\/a>/);
+  const reader = { ...menuProps, user: { username: 'tester', role: 'Reader' } };
+  assert.doesNotMatch(
+    renderToStaticMarkup(React.createElement(AccountMenuItems, reader)),
+    /Dashboard/
+  );
+  console.log('PASS Shared theme parts: menu links, tablet menu, VonSEO gate and account menu.');
+}
+
+function checkCorporateContact() {
+  const Corporate = load('src/themes/corporate-pro/Layout.tsx').default;
+  const page = (corporatePro) =>
+    render(Corporate, {
+      ...base,
+      settings: { ...settings, theme: { ...settings.theme, corporatePro } },
+    });
+  const empty = page({});
+  assert.doesNotMatch(empty, /corporatepro\.com|555|Business District|>Contact</);
+  const filled = page({ contactPhone: '03-1234' });
+  assert.match(filled, />Contact<[\s\S]*03-1234/);
+  assert.doesNotMatch(filled, /corporatepro\.com|Business District/);
+  console.log('PASS Corporate Pro contact: sample details never reach visitors.');
+}
+
+function checkTimeZoneOptions() {
+  const { getTimeZoneOptions } = load('src/utils/timeZones.ts');
+  const options = getTimeZoneOptions('UTC');
+  const label = (zone) => options.find((option) => option.value === zone)?.label;
+  assert.equal(options[0].value, 'UTC');
+  assert.equal(label('Asia/Kuala_Lumpur'), 'Asia/Kuala_Lumpur (GMT+8)');
+  assert.equal(label('Asia/Kolkata'), 'Asia/Kolkata (GMT+5:30)');
+  assert.equal(label('Europe/Moscow'), 'Europe/Moscow (GMT+3)');
+  assert.equal(label('Europe/London'), 'Europe/London (GMT+0/+1)');
+  assert.equal(label('America/New_York'), 'America/New_York (GMT-5/-4)');
+  assert.equal(new Set(options.map((option) => option.value)).size, options.length);
+  // A zone saved by another tool stays selected instead of silently showing another one.
+  assert.ok(getTimeZoneOptions('Asia/Calcutta').some((option) => option.value === 'Asia/Calcutta'));
+  const known = spawnSync(
+    findPhpBinary(),
+    ['-n', '-r', 'echo json_encode(DateTimeZone::listIdentifiers());'],
+    {
+      encoding: 'utf8',
+    }
+  );
+  const identifiers = new Set(JSON.parse(known.stdout));
+  for (const option of options) assert.ok(identifiers.has(option.value), option.value);
+  console.log(`PASS Time zones: ${options.length} choices, all known to PHP.`);
 }
 
 async function checkDiscoveryRouteFetch() {
@@ -5556,8 +5953,12 @@ if (process.argv.includes('--authors')) {
   checkPromoBarOptionalCta();
   checkRelatedMemoOwnership();
   checkPortfolioNavigationResolver();
+  checkSharedThemeParts();
+  checkCorporateContact();
+  checkTimeZoneOptions();
   checkHomeMenuTargets();
   checkGoogleTrackingRuntime();
+  checkAdminExitRuntime();
   checkThemeStartupMetadata();
   checkContentManagerActions();
   checkContentManagerExcerpts();

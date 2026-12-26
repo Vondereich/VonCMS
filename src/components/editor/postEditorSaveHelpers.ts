@@ -95,6 +95,41 @@ export const normalizeScheduledInputValue = (value?: string) => {
   return normalized.slice(0, 16);
 };
 
+export const PAST_SCHEDULE_MESSAGE = 'Scheduled publication must be set to a future date and time.';
+
+const siteScheduleClock = (now: Date, timeZone?: string): string => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+      timeZone: timeZone || 'UTC',
+    }).formatToParts(now);
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((entry) => entry.type === type)?.value;
+    return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}`;
+  } catch {
+    return now.toISOString().slice(0, 19);
+  }
+};
+
+export const minimumScheduleInput = (timeZone?: string, now = new Date()): string => {
+  const localClock = new Date(`${siteScheduleClock(now, timeZone)}Z`);
+  const nextMinute = new Date((Math.floor(localClock.getTime() / 60000) + 1) * 60000);
+  return nextMinute.toISOString().slice(0, 16);
+};
+
+export const isFutureSchedule = (value: string, timeZone?: string, now = new Date()): boolean => {
+  const normalized = value.trim().replace(' ', 'T');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(normalized)) return false;
+  const withSeconds = normalized.length === 16 ? `${normalized}:00` : normalized;
+  return withSeconds > siteScheduleClock(now, timeZone);
+};
+
 export const formatScheduledTarget = (value?: string) => {
   if (!value) return '';
   const normalized = value.includes('T') ? value : value.replace(' ', 'T');

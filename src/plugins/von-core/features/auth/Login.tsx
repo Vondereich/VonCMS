@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
-import { hasPasswordSpecialCharacter } from '../../../../utils/security';
+import PasswordRequirements from '../../../../components/PasswordRequirements';
+import {
+  getPasswordProblem,
+  NEW_PASSWORD_PLACEHOLDER,
+} from '../../../../utils/passwordRequirements';
 import React, { useState } from 'react';
 import {
   LockKeyhole,
@@ -24,6 +28,12 @@ interface LoginProps {
   isModal?: boolean;
   settings?: SiteSettings;
 }
+
+const getLockedMessage = (seconds: number): string => {
+  const [amount, unit] =
+    seconds < 3600 ? [Math.ceil(seconds / 60), 'minute'] : [Math.ceil(seconds / 3600), 'hour'];
+  return `Too many attempts. Try again in ${amount} ${unit}${amount === 1 ? '' : 's'}.`;
+};
 
 type AuthView = 'login' | 'register' | 'register-success' | 'forgot' | 'reset';
 
@@ -57,22 +67,7 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
     emailSent: boolean;
   } | null>(null);
 
-  // Rate Limiting State
-  const [attempts, setAttempts] = useState(0);
-  const [lockoutTime, setLockoutTime] = useState<number | null>(null);
-
   React.useEffect(() => {
-    // Check for Lockout
-    const stored = localStorage.getItem('login_lockout');
-    if (stored) {
-      const unlockTime = parseInt(stored, 10);
-      if (Date.now() < unlockTime) {
-        setLockoutTime(unlockTime);
-      } else {
-        localStorage.removeItem('login_lockout');
-      }
-    }
-
     // Check for Session Message (Auto-Kick Reason)
     const sessionMsg = sessionStorage.getItem('von_session_message');
     if (sessionMsg) {
@@ -96,14 +91,6 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
   // === LOGIN HANDLER ===
   const handleLoginSubmit = async (e: React.SyntheticEvent, resendVerification = false) => {
     e.preventDefault();
-
-    if (lockoutTime && Date.now() < lockoutTime) {
-      setMessage({
-        type: 'error',
-        text: `Too many attempts. Try again in ${Math.ceil((lockoutTime - Date.now()) / 60000)} minutes.`,
-      });
-      return;
-    }
 
     if (!username) {
       setMessage({ type: 'error', text: 'Please enter your username or email.' });
@@ -158,9 +145,13 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
           setCsrfToken(data.csrf_token);
         }
         onLogin(data.user);
-        setAttempts(0);
-        localStorage.removeItem('login_lockout');
       } else {
+        // The server owns the lock and says how long it lasts.
+        const lockedFor = Number(response.headers.get('Retry-After')) || 0;
+        if (lockedFor > 0) {
+          setMessage({ type: 'error', text: getLockedMessage(lockedFor) });
+          return;
+        }
         const needsVerification =
           response.status === 403 && data.error === 'Please verify your email before logging in.';
         if (needsVerification) setVerificationRequired(true);
@@ -171,23 +162,10 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
           });
           return;
         }
-        const newAttempts = attempts + 1;
-        setAttempts(newAttempts);
-
-        if (newAttempts >= 5) {
-          const lockout = Date.now() + 15 * 60 * 1000;
-          setLockoutTime(lockout);
-          localStorage.setItem('login_lockout', lockout.toString());
-          setMessage({
-            type: 'error',
-            text: 'Too many failed attempts. Locked out for 15 minutes.',
-          });
-        } else {
-          setMessage({
-            type: 'error',
-            text: data.error || data.message || 'Invalid username or password.',
-          });
-        }
+        setMessage({
+          type: 'error',
+          text: data.error || data.message || 'Invalid username or password.',
+        });
       }
     } catch {
       if (submittedRevision === credentialRevision.current) {
@@ -211,16 +189,9 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
       setMessage({ type: 'error', text: 'Please enter a valid email address.' });
       return;
     }
-    if (
-      password.length < 8 ||
-      !/[A-Z]/.test(password) ||
-      !/[0-9]/.test(password) ||
-      !hasPasswordSpecialCharacter(password)
-    ) {
-      setMessage({
-        type: 'error',
-        text: 'Password must be at least 8 characters with at least one uppercase, one number, and one special character.',
-      });
+    const passwordProblem = getPasswordProblem(password);
+    if (passwordProblem) {
+      setMessage({ type: 'error', text: passwordProblem });
       return;
     }
     if (password !== confirmPassword) {
@@ -301,6 +272,11 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
   const handleNewPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const passwordProblem = getPasswordProblem(password);
+    if (passwordProblem) {
+      setMessage({ type: 'error', text: passwordProblem });
+      return;
+    }
     if (password !== confirmPassword) {
       setMessage({ type: 'error', text: 'Passwords do not match.' });
       return;
@@ -530,6 +506,8 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                     className="absolute inset-y-0 right-4 flex items-center text-slate-400 hover:text-slate-600 dark:text-gray-400 dark:hover:text-gray-200"
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -659,9 +637,10 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className={registrationInputClass}
-                      placeholder="Min 8 characters"
+                      placeholder={NEW_PASSWORD_PLACEHOLDER}
                       required
                     />
+                    <PasswordRequirements password={password} />
                   </div>
                   <div>
                     <label className={registrationLabelClass} htmlFor="login-525">
@@ -832,9 +811,10 @@ const VpLogin: React.FC<LoginProps> = ({ onLogin, isModal = false, settings }) =
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className={inputClass.replace('py-3.5', 'py-3')}
-                  placeholder="Min 8 characters"
+                  placeholder={NEW_PASSWORD_PLACEHOLDER}
                   required
                 />
+                <PasswordRequirements password={password} />
               </div>
               <div>
                 <span className={labelClass}>Confirm Password</span>

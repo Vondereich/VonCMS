@@ -278,7 +278,7 @@ try {
 
     $updatePosts = $pdo->prepare(
       "UPDATE posts
-       SET category = :new_category
+       SET category = :new_category, updated_at = updated_at
        WHERE category IS NOT NULL
          AND TRIM(category) <> ''
          AND LOWER(TRIM(category)) = LOWER(:old_category)",
@@ -327,7 +327,7 @@ try {
 
     $updatePosts = $pdo->prepare(
       "UPDATE posts
-       SET category = :replacement_category
+       SET category = :replacement_category, updated_at = updated_at
        WHERE category IS NOT NULL
          AND TRIM(category) <> ''
          AND LOWER(TRIM(category)) = LOWER(:category)",

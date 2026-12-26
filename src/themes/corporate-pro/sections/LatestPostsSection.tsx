@@ -6,7 +6,8 @@ import {
   getResponsiveImageAttributes,
   LoadMoreButton,
   PublicDiscoveryRefreshStatus,
-  PublicDiscoverySkeleton,
+  ThemeSkeleton,
+  skeletonPosts,
 } from '../../shared';
 import type { usePublicPostsQuery } from '../../shared';
 import ThemeImage from '../../shared/ThemeImage';
@@ -88,7 +89,7 @@ const LatestPostsSection = ({
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   Category: <span className="text-(--corporate-link)">{selectedCategory}</span>
                 </h3>
-                {visiblePosts.length > 0 && (
+                {(isInitialDiscoveryLoading || visiblePosts.length > 0) && (
                   <p className="text-sm text-slate-500 dark:text-neutral-400">
                     Showing server-backed results beyond the homepage preload.
                   </p>
@@ -110,16 +111,14 @@ const LatestPostsSection = ({
             </div>
           </div>
         )}
-        {isInitialDiscoveryLoading ? (
-          <PublicDiscoverySkeleton />
-        ) : publicPosts.error && visiblePosts.length === 0 ? (
+        {!isInitialDiscoveryLoading && publicPosts.error && visiblePosts.length === 0 ? (
           <p
             role="alert"
             className="py-12 text-center text-sm text-slate-600 dark:text-neutral-400"
           >
             {publicPosts.error}
           </p>
-        ) : visiblePosts.length === 0 ? (
+        ) : !isInitialDiscoveryLoading && visiblePosts.length === 0 ? (
           <p
             role="status"
             className="py-12 text-center text-sm text-slate-600 dark:text-neutral-400"
@@ -128,68 +127,76 @@ const LatestPostsSection = ({
           </p>
         ) : (
           <>
-            <div className="grid md:grid-cols-3 gap-8">
-              {visiblePosts.map((post, index) => (
-                <React.Fragment key={post.id}>
-                  {/* In-Feed Ad Every 6 Posts */}
-                  {(index + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
-                    settings.ads.adsEnabled &&
-                    settings.ads.inFeedAd && (
-                      <div className="col-span-full py-12 border-y border-slate-100 dark:border-neutral-800 bg-transparent">
-                        <div className="max-w-7xl mx-auto px-5 ad-slot-flex">
-                          <AdBlock content={settings.ads.inFeedAd} slotId={`infeed-${index}`} />
-                        </div>
-                      </div>
-                    )}
-                  <article className="group cursor-pointer" onClick={() => onPostClick(post.id)}>
-                    <div className="aspect-16/10 overflow-hidden rounded-xl mb-6 bg-slate-100 dark:bg-neutral-800 relative">
-                      <ThemeImage
-                        {...getResponsiveImageAttributes(
-                          post,
-                          'gridThreeFromMd',
-                          'https://via.placeholder.com/800x600'
+            <ThemeSkeleton active={isInitialDiscoveryLoading}>
+              <div className="grid md:grid-cols-3 gap-8">
+                {(isInitialDiscoveryLoading ? skeletonPosts(6) : visiblePosts).map(
+                  (post, index) => (
+                    <React.Fragment key={post.id}>
+                      {/* In-Feed Ad Every 6 Posts */}
+                      {!isInitialDiscoveryLoading &&
+                        (index + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
+                        settings.ads.adsEnabled &&
+                        settings.ads.inFeedAd && (
+                          <div className="col-span-full py-12 border-y border-slate-100 dark:border-neutral-800 bg-transparent">
+                            <div className="max-w-7xl mx-auto px-5 ad-slot-flex">
+                              <AdBlock content={settings.ads.inFeedAd} slotId={`infeed-${index}`} />
+                            </div>
+                          </div>
                         )}
-                        alt={decodeEntities(post.title)}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                      <a
-                        href={getPublicCategoryHref(post.category)}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleCrawlableLinkClick(event, () => onCategoryClick?.(post.category));
-                        }}
-                        className="absolute top-4 left-4 bg-white/90 dark:bg-neutral-900/90 backdrop-blur-xs px-3 py-1 rounded-sm text-xs font-bold uppercase tracking-wider text-slate-800 transition-colors hover:text-(--corporate-link) dark:text-neutral-200 dark:hover:text-(--corporate-accent-light)"
+                      <article
+                        className="group cursor-pointer"
+                        onClick={() => onPostClick(post.id)}
                       >
-                        {post.category}
-                      </a>
-                    </div>
-                    <h3 className="text-xl font-bold mb-3 group-hover:text-(--corporate-link) transition-colors line-clamp-2 text-slate-900 dark:text-white wrap-anywhere">
-                      <a
-                        href={getPermalink(post, settings)}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleCrawlableLinkClick(event, () => onPostClick(post.id));
-                        }}
-                      >
-                        {decodeEntities(post.title)}
-                      </a>
-                    </h3>
-                    <p className="text-slate-600 dark:text-neutral-400 mb-4 line-clamp-3 text-sm">
-                      {post.excerpt}
-                    </p>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-slate-400 dark:text-neutral-500 group-hover:text-(--corporate-link) transition-colors uppercase tracking-wide">
-                        Read Article
-                      </span>
-                      <span className="text-xs font-semibold text-slate-400 dark:text-neutral-500">
-                        {post.readTime || '5 min read'}
-                      </span>
-                    </div>
-                  </article>
-                </React.Fragment>
-              ))}
-            </div>
+                        <div className="aspect-16/10 overflow-hidden rounded-xl mb-6 bg-slate-100 dark:bg-neutral-800 relative">
+                          {post.image && (
+                            <ThemeImage
+                              {...getResponsiveImageAttributes(post, 'gridThreeFromMd')}
+                              alt={decodeEntities(post.title)}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            />
+                          )}
+                          <a
+                            href={getPublicCategoryHref(post.category)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCrawlableLinkClick(event, () =>
+                                onCategoryClick?.(post.category)
+                              );
+                            }}
+                            className="absolute top-4 left-4 bg-white/90 dark:bg-neutral-900/90 backdrop-blur-xs px-3 py-1 rounded-sm text-xs font-bold uppercase tracking-wider text-slate-800 transition-colors hover:text-(--corporate-link) dark:text-neutral-200 dark:hover:text-(--corporate-accent-light)"
+                          >
+                            {post.category}
+                          </a>
+                        </div>
+                        <h3 className="text-xl font-bold mb-3 group-hover:text-(--corporate-link) transition-colors line-clamp-2 text-slate-900 dark:text-white wrap-anywhere">
+                          <a
+                            href={getPermalink(post, settings)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCrawlableLinkClick(event, () => onPostClick(post.id));
+                            }}
+                          >
+                            {decodeEntities(post.title)}
+                          </a>
+                        </h3>
+                        <p className="text-slate-600 dark:text-neutral-400 mb-4 line-clamp-3 text-sm">
+                          {post.excerpt}
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-slate-400 dark:text-neutral-500 group-hover:text-(--corporate-link) transition-colors uppercase tracking-wide">
+                            Read Article
+                          </span>
+                          <span className="text-xs font-semibold text-slate-400 dark:text-neutral-500">
+                            {post.readTime || '5 min read'}
+                          </span>
+                        </div>
+                      </article>
+                    </React.Fragment>
+                  )
+                )}
+              </div>
+            </ThemeSkeleton>
             <div className="mt-12">
               <LoadMoreButton
                 loading={loadingMore}

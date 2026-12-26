@@ -2,11 +2,45 @@ import React from 'react';
 import { SiteSettings } from '../../../../../types';
 import { BarChart3, DollarSign, Search, CheckCircle, HelpCircle } from 'lucide-react';
 import { isSystemPluginActive } from '../../../../../utils/pluginRuntime';
+import {
+  adsensePublisher,
+  googleAnalyticsId,
+  isAdsensePublisher,
+  isSearchConsoleToken,
+  searchConsoleToken,
+} from '../../../../../utils/googleCodes';
 
 interface GoogleSettingsProps {
   settings: SiteSettings;
   onChange: import('../../../../../types').SettingsFieldChange<SiteSettings>;
 }
+
+const CheckCodeBadge = () => (
+  <span className="flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-100 dark:bg-amber-900/20 dark:text-amber-400 px-2 py-1 rounded-full">
+    <HelpCircle size={12} /> CHECK CODE
+  </span>
+);
+
+/** Explains what the site uses when it differs from the pasted text, or how to correct it. */
+const CodeNote: React.FC<{ value: string; used: string; valid: boolean; hint: string }> = ({
+  value,
+  used,
+  valid,
+  hint,
+}) => {
+  if (!value.trim() || (valid && used === value)) return null;
+  return (
+    <p role="status" className="text-xs text-slate-500 mt-2 dark:text-gray-400">
+      {valid ? (
+        <>
+          Used on the site as <code>{used}</code>
+        </>
+      ) : (
+        hint
+      )}
+    </p>
+  );
+};
 
 export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChange }) => {
   const canManageAnalytics = settings._canManageSecrets === true;
@@ -38,6 +72,11 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
   const analyticsPluginActive = isSystemPluginActive(settings, 'vp_analytics');
   const analyticsInactive = !analyticsPluginActive || settings.analytics?.enableTracking === false;
   const adsenseId = settings.ads?.adsenseVerification || '';
+  const verificationToken = searchConsoleToken(googleVerification);
+  const verificationValid = isSearchConsoleToken(verificationToken);
+  const measurementId = googleAnalyticsId(analyticsId);
+  const publisherId = adsensePublisher(adsenseId);
+  const publisherValid = isAdsensePublisher(publisherId);
 
   return (
     <div className="space-y-8 animate-fade-in max-w-4xl mx-auto">
@@ -99,7 +138,9 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
               </p>
             </div>
           </div>
-          {googleVerification.trim() ? (
+          {googleVerification.trim() && !verificationValid ? (
+            <CheckCodeBadge />
+          ) : googleVerification.trim() ? (
             <span className="flex items-center gap-1 text-xs font-bold text-green-600 bg-green-100 dark:bg-green-900/20 px-2 py-1 rounded-full">
               <CheckCircle size={12} /> CONFIGURED
             </span>
@@ -122,7 +163,7 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
                 type="text"
                 value={googleVerification}
                 onChange={(e) => updateSeo('googleSearchConsole', e.target.value)}
-                placeholder="e.g. google-site-verification=..."
+                placeholder="e.g. Jm4Wpi-T25Q4Te4kL..."
                 className="w-full pl-10 pr-4 py-3 border border-slate-200 dark:border-admin-border rounded-lg dark:bg-admin-canvas dark:text-white font-mono text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:focus:ring-gray-400"
               />
               <Search
@@ -130,6 +171,12 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
                 size={16}
               />
             </div>
+            <CodeNote
+              value={googleVerification}
+              used={verificationToken}
+              valid={verificationValid}
+              hint="Google cannot read this code. In Search Console, choose the HTML tag method and paste that tag."
+            />
             <p className="text-xs text-slate-500 mt-2 flex items-center gap-1 dark:text-gray-400">
               <HelpCircle size={12} />
               <span>
@@ -171,7 +218,9 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
               </p>
             </div>
           </div>
-          {analyticsId.trim() ? (
+          {analyticsId.trim() && !measurementId ? (
+            <CheckCodeBadge />
+          ) : analyticsId.trim() ? (
             <span
               className={`flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full ${analyticsInactive ? 'text-slate-500 bg-slate-100 dark:bg-admin-hover dark:text-gray-400' : 'text-green-600 bg-green-100 dark:bg-green-900/20'}`}
             >
@@ -221,6 +270,12 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
                 size={16}
               />
             </div>
+            <CodeNote
+              value={analyticsId}
+              used={measurementId}
+              valid={measurementId !== ''}
+              hint="No measurement ID found, so nothing is tracked. Enter the ID that starts with G- from your Google Analytics web stream. Google retired UA- IDs."
+            />
           </div>
 
           <p className="text-xs text-slate-500 dark:text-gray-400">
@@ -274,7 +329,9 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
               </p>
             </div>
           </div>
-          {adsenseId.trim() ? (
+          {adsenseId.trim() && !publisherValid ? (
+            <CheckCodeBadge />
+          ) : adsenseId.trim() ? (
             <span className="flex items-center gap-1 text-xs font-bold text-green-600 bg-green-100 dark:bg-green-900/20 px-2 py-1 rounded-full">
               <CheckCircle size={12} /> CONFIGURED
             </span>
@@ -315,10 +372,16 @@ export const GoogleSettings: React.FC<GoogleSettingsProps> = ({ settings, onChan
                 size={16}
               />
             </div>
+            <CodeNote
+              value={adsenseId}
+              used={publisherId}
+              valid={publisherValid}
+              hint="Ads cannot load with this ID. Enter the publisher ID from AdSense: pub- followed by 16 digits."
+            />
             <p className="text-xs text-slate-500 mt-2 dark:text-gray-400">
               The verification tag is added to the <code>&lt;head&gt;</code>. The AdSense loader
-              runs only when Master Ad Switch is enabled. A saved ID does not confirm Google
-              approval or ad delivery.
+              runs only when Master Ad Switch is enabled, and not on login, admin or 404 pages. A
+              saved ID does not confirm Google approval or ad delivery.
             </p>
           </div>
         </div>

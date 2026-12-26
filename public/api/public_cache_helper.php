@@ -70,15 +70,123 @@ if (!function_exists('voncms_public_cache_key')) {
   }
 }
 
+if (!function_exists('voncms_public_cache_bucket')) {
+  function voncms_public_cache_bucket(string $cacheKey): ?string
+  {
+    return preg_match(
+      '/^([a-z0-9_-]+)-[a-f0-9]{64}\.json(?:\.[a-f0-9]+\.tmp)?$/D',
+      $cacheKey,
+      $match,
+    ) === 1
+      ? $match[1]
+      : null;
+  }
+}
+
+if (!function_exists('voncms_public_cache_buckets_for_change')) {
+  /**
+   * Map a committed change to the projections that read it.
+   * - settings-public: settings, post categories, and post/page navigation targets
+   * - posts-list: posts, authors, and site settings such as the time zone
+   * Any other or unknown change invalidates everything.
+   * @return array<int, string>
+   */
+  function voncms_public_cache_buckets_for_change(string $change): array
+  {
+    return match ($change) {
+      'page' => ['settings-public'],
+      'user' => ['posts-list'],
+      default => ['settings-public', 'posts-list'],
+    };
+  }
+}
+
+if (!function_exists('voncms_public_cache_ensure_directory')) {
+  function voncms_public_cache_ensure_directory(): bool
+  {
+    $cacheDir = voncms_public_cache_directory();
+    if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0755, true) && !is_dir($cacheDir)) {
+      return false;
+    }
+
+    // On Windows, let the actual file open/write decide rather than the directory attribute.
+    return PHP_OS_FAMILY === 'Windows' || is_writable($cacheDir);
+  }
+}
+
+if (!function_exists('voncms_public_cache_generation_path')) {
+  function voncms_public_cache_generation_path(string $bucket): string
+  {
+    return voncms_public_cache_directory() . '/.generation-' . $bucket;
+  }
+}
+
+if (!function_exists('voncms_public_cache_generation')) {
+  /**
+   * Every purge replaces the bucket's random token. Entries are stored under the token that was
+   * current before their data was read, so an older rebuild can never become visible afterwards.
+   */
+  function voncms_public_cache_generation(string $bucket): ?string
+  {
+    $path = voncms_public_cache_generation_path($bucket);
+    clearstatcache(true, $path);
+    if (!file_exists($path)) {
+      return 'initial';
+    }
+
+    $token = is_file($path) ? @file_get_contents($path) : false;
+    return is_string($token) && preg_match('/^[a-f0-9]{32}$/D', $token) === 1 ? $token : null;
+  }
+}
+
+if (!function_exists('voncms_public_cache_advance_generation')) {
+  function voncms_public_cache_advance_generation(string $bucket): bool
+  {
+    if (!voncms_public_cache_ensure_directory()) {
+      return false;
+    }
+
+    // Overwrite in place: a reader sees the old token, the new one, or a mix that matches no entry.
+    $handle = @fopen(voncms_public_cache_generation_path($bucket), 'c');
+    if (!is_resource($handle)) {
+      return false;
+    }
+    try {
+      return @fwrite($handle, bin2hex(random_bytes(16))) === 32 && @fflush($handle);
+    } catch (Throwable $e) {
+      return false;
+    } finally {
+      @fclose($handle);
+    }
+  }
+}
+
 if (!function_exists('voncms_public_cache_path')) {
+  /** Resolve the file for a key in its current generation. */
   function voncms_public_cache_path(string $cacheKey): ?string
   {
-    $fileName = basename($cacheKey);
-    if ($fileName === '' || !preg_match('/^[a-z0-9_-]+-[a-f0-9]{64}\.json$/', $fileName)) {
+    $bucket = voncms_public_cache_bucket($cacheKey);
+    $generation = $bucket === null ? null : voncms_public_cache_generation($bucket);
+    if ($bucket === null || $generation === null) {
       return null;
     }
 
-    return voncms_public_cache_directory() . '/' . $fileName;
+    return voncms_public_cache_directory() .
+      '/' .
+      $bucket .
+      '-' .
+      hash('sha256', $cacheKey . '|' . $generation) .
+      '.json';
+  }
+}
+
+if (!function_exists('voncms_public_settings_cache_key')) {
+  function voncms_public_settings_cache_key(): string
+  {
+    return voncms_public_cache_key('settings-public', [
+      'scope' => 'guest',
+      'profileProjection' => 4,
+    ]);
   }
 }
 
@@ -95,54 +203,59 @@ if (!function_exists('voncms_public_cache_is_known_file')) {
 }
 
 if (!function_exists('voncms_public_cache_gate_path')) {
-  function voncms_public_cache_gate_path(): string
+  /** Spread keys over 64 fixed lock files so request-controlled keys cannot grow the directory. */
+  function voncms_public_cache_gate_path(string $cacheKey): string
   {
-    return voncms_public_cache_directory() . '/.rebuild-purge.lock';
+    $stripe = hexdec(substr(hash('sha256', $cacheKey), 0, 2)) % 64;
+    return voncms_public_cache_directory() . sprintf('/.rebuild-%02d.lock', $stripe);
   }
 }
 
 if (!function_exists('voncms_public_cache_acquire_gate')) {
   /**
-   * @return resource|false
+   * Claim one key's rebuild. The storage path is resolved before the caller reads live data.
+   * Purges do not take this lock; the generation in the path keeps an older rebuild out.
+   * @return array{handle: resource, path: string}|null
    */
-  function voncms_public_cache_acquire_gate()
+  function voncms_public_cache_acquire_gate(string $cacheKey): ?array
   {
-    $cacheDir = voncms_public_cache_directory();
-    if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0755, true) && !is_dir($cacheDir)) {
-      return false;
+    if (!voncms_public_cache_ensure_directory()) {
+      return null;
     }
 
-    // On Windows, let the actual file open/write decide rather than the directory attribute.
-    if (PHP_OS_FAMILY !== 'Windows' && !is_writable($cacheDir)) {
-      return false;
-    }
-
-    $handle = @fopen(voncms_public_cache_gate_path(), 'c+');
+    $handle = @fopen(voncms_public_cache_gate_path($cacheKey), 'c+');
     if (!is_resource($handle)) {
-      return false;
+      return null;
     }
 
     if (!@flock($handle, LOCK_EX)) {
       @fclose($handle);
-      return false;
+      return null;
     }
 
-    return $handle;
+    $path = voncms_public_cache_path($cacheKey);
+    if ($path === null) {
+      @flock($handle, LOCK_UN);
+      @fclose($handle);
+      return null;
+    }
+
+    return ['handle' => $handle, 'path' => $path];
   }
 }
 
 if (!function_exists('voncms_public_cache_release_gate')) {
   /**
-   * @param mixed $handle
+   * @param array{handle: resource, path: string}|null $gate
    */
-  function voncms_public_cache_release_gate($handle): void
+  function voncms_public_cache_release_gate(?array $gate): void
   {
-    if (!is_resource($handle)) {
+    if ($gate === null || !is_resource($gate['handle'])) {
       return;
     }
 
-    @flock($handle, LOCK_UN);
-    @fclose($handle);
+    @flock($gate['handle'], LOCK_UN);
+    @fclose($gate['handle']);
   }
 }
 
@@ -174,7 +287,7 @@ if (!function_exists('voncms_public_cache_prune')) {
         continue;
       }
 
-      $modifiedAt = filemtime($entry);
+      $modifiedAt = @filemtime($entry);
       $isTempFile = str_ends_with($fileName, '.tmp');
       if ($isTempFile) {
         if ($modifiedAt !== false && $now - $modifiedAt > $ttlSeconds) {
@@ -209,6 +322,24 @@ if (!function_exists('voncms_public_cache_prune')) {
   }
 }
 
+if (!function_exists('voncms_public_cache_prune_if_due')) {
+  /**
+   * Cleaning reads every file in the folder, so writes share one cleaning every few seconds.
+   * Between cleanings a busy site can briefly hold more files than the limit.
+   */
+  function voncms_public_cache_prune_if_due(): void
+  {
+    $marker = voncms_public_cache_directory() . '/.pruned';
+    clearstatcache(true, $marker);
+    // abs() keeps cleaning alive when the server clock moves backwards.
+    if (is_file($marker) && abs(time() - (int) @filemtime($marker)) < 5) {
+      return;
+    }
+    @touch($marker);
+    voncms_public_cache_prune(60, 250);
+  }
+}
+
 if (!function_exists('voncms_public_cache_get')) {
   function voncms_public_cache_get(string $cacheKey, int $ttlSeconds): ?string
   {
@@ -226,12 +357,13 @@ if (!function_exists('voncms_public_cache_get')) {
       return null;
     }
 
-    $modifiedAt = filemtime($cacheFile);
+    // Purge may remove the file between the checks and the actual read.
+    $modifiedAt = @filemtime($cacheFile);
     if ($modifiedAt === false || time() - $modifiedAt > $ttlSeconds) {
       return null;
     }
 
-    $json = file_get_contents($cacheFile);
+    $json = @file_get_contents($cacheFile);
     if (!is_string($json) || trim($json) === '') {
       return null;
     }
@@ -247,9 +379,9 @@ if (!function_exists('voncms_public_cache_get')) {
 
 if (!function_exists('voncms_public_cache_set')) {
   /**
-   * @param resource|null $gateHandle
+   * @param array{handle: resource, path: string}|null $gate Gate acquired before reading live data.
    */
-  function voncms_public_cache_set(string $cacheKey, string $json, $gateHandle = null): void
+  function voncms_public_cache_set(string $cacheKey, string $json, ?array $gate = null): void
   {
     if (trim($json) === '') {
       return;
@@ -260,31 +392,23 @@ if (!function_exists('voncms_public_cache_set')) {
       return;
     }
 
-    $cacheFile = voncms_public_cache_path($cacheKey);
-    if ($cacheFile === null) {
+    $ownsGate = $gate === null;
+    $gate ??= voncms_public_cache_acquire_gate($cacheKey);
+    if ($gate === null) {
       return;
     }
 
-    $cacheDir = dirname($cacheFile);
-    if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0755, true) && !is_dir($cacheDir)) {
-      return;
-    }
-
-    if (PHP_OS_FAMILY !== 'Windows' && !is_writable($cacheDir)) {
-      return;
-    }
-
-    $ownsGate = !is_resource($gateHandle);
-    if ($ownsGate) {
-      $gateHandle = voncms_public_cache_acquire_gate();
-      if (!is_resource($gateHandle)) {
-        return;
+    $cacheFile = $gate['path'];
+    if ($cacheFile !== voncms_public_cache_path($cacheKey)) {
+      // Purged during the rebuild: the entry would already be unreachable.
+      if ($ownsGate) {
+        voncms_public_cache_release_gate($gate);
       }
+      return;
     }
-
     $tempFile = null;
     try {
-      voncms_public_cache_prune(60, 250);
+      voncms_public_cache_prune_if_due();
       $tempFile = $cacheFile . '.' . bin2hex(random_bytes(6)) . '.tmp';
       $bytesWritten = @file_put_contents($tempFile, $json, LOCK_EX);
       if ($bytesWritten === false || $bytesWritten !== strlen($json)) {
@@ -300,7 +424,6 @@ if (!function_exists('voncms_public_cache_set')) {
         @unlink($tempFile);
         return;
       }
-      voncms_public_cache_prune(60, 250);
     } catch (Throwable $e) {
       // Cache writes are best-effort.
     } finally {
@@ -308,17 +431,76 @@ if (!function_exists('voncms_public_cache_set')) {
         @unlink($tempFile);
       }
       if ($ownsGate) {
-        voncms_public_cache_release_gate($gateHandle);
+        voncms_public_cache_release_gate($gate);
       }
+    }
+  }
+}
+
+if (!function_exists('voncms_public_cache_remember_array')) {
+  /**
+   * Read a positive public projection or rebuild it while holding the key's lock file.
+   * Keep large full-text records out of the bounded file cache.
+   * @param callable(): (array<string, mixed>|null) $load
+   * @param callable(array<string, mixed>): bool $validate
+   * @return array<string, mixed>|null
+   */
+  function voncms_public_cache_remember_array(
+    string $cacheKey,
+    callable $load,
+    callable $validate,
+  ): ?array {
+    $read = static function () use ($cacheKey, $validate): ?array {
+      $json = voncms_public_cache_get($cacheKey, 60);
+      $value = $json === null ? null : json_decode($json, true);
+      if (!is_array($value)) {
+        return null;
+      }
+      $projection = [];
+      foreach ($value as $name => $item) {
+        if (!is_string($name)) {
+          return null;
+        }
+        $projection[$name] = $item;
+      }
+      return $validate($projection) ? $projection : null;
+    };
+
+    $cached = $read();
+    if ($cached !== null) {
+      return $cached;
+    }
+
+    $gate = voncms_public_cache_acquire_gate($cacheKey);
+    if ($gate === null) {
+      return $load();
+    }
+
+    try {
+      $cached = $read();
+      if ($cached !== null) {
+        return $cached;
+      }
+      $value = $load();
+      if ($value !== null) {
+        $json = json_encode($value);
+        if (is_string($json) && strlen($json) <= 256 * 1024) {
+          voncms_public_cache_set($cacheKey, $json, $gate);
+        }
+      }
+      return $value;
+    } finally {
+      voncms_public_cache_release_gate($gate);
     }
   }
 }
 
 if (!function_exists('voncms_public_cache_clear_files')) {
   /**
+   * @param array<int, string>|null $buckets
    * @return array{removed: int, errors: array<int, string>}
    */
-  function voncms_public_cache_clear_files(): array
+  function voncms_public_cache_clear_files(?array $buckets = null): array
   {
     $cacheDir = voncms_public_cache_directory();
     $result = ['removed' => 0, 'errors' => []];
@@ -334,13 +516,14 @@ if (!function_exists('voncms_public_cache_clear_files')) {
 
     foreach ($entries as $entry) {
       $fileName = basename((string) $entry);
-      if (!voncms_public_cache_is_known_file($fileName)) {
+      $bucket = voncms_public_cache_bucket($fileName);
+      if ($bucket === null || ($buckets !== null && !in_array($bucket, $buckets, true))) {
         continue;
       }
 
       if (@unlink($entry)) {
         $result['removed']++;
-      } else {
+      } elseif (file_exists($entry)) {
         $result['errors'][] = $fileName;
       }
     }
@@ -351,19 +534,22 @@ if (!function_exists('voncms_public_cache_clear_files')) {
 
 if (!function_exists('voncms_public_cache_clear')) {
   /**
+   * Invalidate after a commit. $change is 'page', 'user', 'settings', or 'all'.
+   * Advancing the generation is what invalidates; removing the files only reclaims space.
    * @return array{removed: int, errors: array<int, string>}
    */
-  function voncms_public_cache_clear(): array
+  function voncms_public_cache_clear(string $change = 'all'): array
   {
-    $gateHandle = voncms_public_cache_acquire_gate();
-    if (!is_resource($gateHandle)) {
-      return ['removed' => 0, 'errors' => ['cache-gate']];
+    $buckets = voncms_public_cache_buckets_for_change($change);
+    $advanced = true;
+    foreach ($buckets as $bucket) {
+      $advanced = voncms_public_cache_advance_generation($bucket) && $advanced;
     }
 
-    try {
-      return voncms_public_cache_clear_files();
-    } finally {
-      voncms_public_cache_release_gate($gateHandle);
+    $result = voncms_public_cache_clear_files($change === 'all' ? null : $buckets);
+    if (!$advanced) {
+      $result['errors'][] = 'cache-generation';
     }
+    return $result;
   }
 }

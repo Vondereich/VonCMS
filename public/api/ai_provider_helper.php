@@ -23,6 +23,9 @@ require_once __DIR__ . '/role_capability_helper.php';
 function voncms_ai_supported_models(): array
 {
   return [
+    'gemini-helium',
+    'gemini-4-neon',
+    'gemini-4-carbon',
     'gemini-3.8-flash',
     // Retain previously saved model names; the settings menu offers current models only.
     'gemini-3.7-flash',
@@ -878,13 +881,40 @@ function voncms_ai_generate_with_fallback(
       CURLOPT_POST => true,
       CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . $apiKey],
       CURLOPT_POSTFIELDS => $encodedPayload,
+      CURLOPT_CONNECTTIMEOUT => 10,
       CURLOPT_TIMEOUT => $timeoutSeconds,
       CURLOPT_SSL_VERIFYPEER => true,
     ]);
     $response = curl_exec($ch);
     $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlFailed = $response === false || curl_errno($ch) !== 0;
-    curl_close($ch);
+    $curlError = curl_errno($ch);
+    // CURLE_OPERATION_TIMEDOUT also covers a host that never connected. Only the TLS time tells them
+    // apart on every libcurl: newer ones set the pretransfer time without a connection.
+    $answerTimedOut = $curlError === 28 && curl_getinfo($ch, CURLINFO_APPCONNECT_TIME) > 0;
+    $curlFailed = $response === false || $curlError !== 0;
+
+    $data = $curlFailed ? [] : json_decode((string) $response, true);
+    $providerError = is_array($data) && is_array($data['error'] ?? null) ? $data['error'] : [];
+    $providerStatus = is_string($providerError['status'] ?? null)
+      ? strtoupper($providerError['status'])
+      : '';
+    $canFallback =
+      $index === 0 && count($models) > 1 && $httpCode === 404 && $providerStatus === 'NOT_FOUND';
+    if ($canFallback) {
+      continue;
+    }
+    if ($curlFailed || $httpCode !== 200 || !is_array($data)) {
+      // The cause only: never the key, the prompt or the provider's own text.
+      error_log(
+        sprintf(
+          'VonCMS AI provider failure: %s HTTP %d cURL %d %s',
+          $candidateModel,
+          $httpCode,
+          $curlError,
+          preg_replace('/[^A-Z_]/', '', $providerStatus),
+        ),
+      );
+    }
 
     if ($curlFailed) {
       return [
@@ -893,12 +923,11 @@ function voncms_ai_generate_with_fallback(
         'data' => [],
         'model' => $candidateModel,
         'fallback_used' => $index > 0,
-        'error_code' => 'AI_NETWORK_ERROR',
+        'error_code' => $answerTimedOut ? 'AI_TIMEOUT' : 'AI_NETWORK_ERROR',
       ];
     }
 
-    $data = json_decode((string) $response, true);
-    if (!is_array($data)) {
+    if ($httpCode === 200 && !is_array($data)) {
       return [
         'ok' => false,
         'http_code' => 502,
@@ -920,10 +949,6 @@ function voncms_ai_generate_with_fallback(
       ];
     }
 
-    $providerError = is_array($data['error'] ?? null) ? $data['error'] : [];
-    $providerStatus = is_string($providerError['status'] ?? null)
-      ? strtoupper($providerError['status'])
-      : '';
     $invalidApiKey = false;
     foreach (
       is_array($providerError['details'] ?? null) ? $providerError['details'] : []
@@ -933,11 +958,6 @@ function voncms_ai_generate_with_fallback(
         $invalidApiKey = true;
         break;
       }
-    }
-    $canFallback =
-      $index === 0 && count($models) > 1 && $httpCode === 404 && $providerStatus === 'NOT_FOUND';
-    if ($canFallback) {
-      continue;
     }
 
     return [
@@ -951,6 +971,8 @@ function voncms_ai_generate_with_fallback(
           => 'AI_AUTH_FAILED',
         $httpCode === 429 => 'AI_QUOTA_EXCEEDED',
         $httpCode === 404 => 'AI_MODEL_UNAVAILABLE',
+        $httpCode === 503 => 'AI_PROVIDER_BUSY',
+        $httpCode === 504 => 'AI_TIMEOUT',
         default => 'AI_PROVIDER_ERROR',
       },
     ];
@@ -963,5 +985,146 @@ function voncms_ai_generate_with_fallback(
     'model' => $model,
     'fallback_used' => false,
     'error_code' => 'AI_PROVIDER_ERROR',
+  ];
+}
+
+/**
+ * Allowance for an answer that repeats the whole article, such as a grammar check.
+ * A token is at least two bytes of text; the first 32,768 leave room for model reasoning,
+ * which Gemini counts as output. The time is the same for every article, because the model
+ * reasons for about as long on a short one.
+ *
+ * @return array{tokens: int, seconds: int}
+ */
+function voncms_ai_rewrite_limits(int $bytes): array
+{
+  return [
+    'tokens' => min(65536, 32768 + intdiv($bytes, 2)),
+    'seconds' => 120,
+  ];
+}
+
+function voncms_ai_failure_message(string $code): string
+{
+  return match ($code) {
+    'AI_AUTH_FAILED' => 'The Gemini API key was rejected.',
+    'AI_QUOTA_EXCEEDED' => 'The Gemini provider quota has been reached.',
+    'AI_MODEL_UNAVAILABLE' => 'The selected Gemini model is unavailable.',
+    'AI_NETWORK_ERROR' => 'The AI service could not be reached.',
+    'AI_INVALID_RESPONSE' => 'The AI service returned an invalid response.',
+    'AI_TIMEOUT'
+      => 'Gemini took too long to answer. Please try again, or choose a faster model in Settings.',
+    'AI_PROVIDER_BUSY'
+      => 'Gemini is busy right now. Please try again in a few minutes, or choose another model in Settings.',
+    default => 'The AI provider could not complete the request.',
+  };
+}
+
+/**
+ * Run one writing request for the signed-in user and return clean text.
+ * Every failure ends the request with the public error for that cause.
+ *
+ * @return array{text: string, model: string, shared: bool, fallback_used: bool}
+ */
+function voncms_ai_generate_text(
+  mixed $pdo,
+  string $prompt,
+  mixed $requestedModel,
+  string $providedApiKey,
+  int $timeoutSeconds,
+  string $emptyMessage,
+  int $maxOutputTokens = 32768,
+): array {
+  $payload = [
+    'contents' => [
+      [
+        'parts' => [['text' => $prompt]],
+      ],
+    ],
+    'generationConfig' => [
+      'maxOutputTokens' => $maxOutputTokens,
+    ],
+  ];
+
+  if (!($pdo instanceof PDO)) {
+    ResponseHelper::sendError('AI configuration is temporarily unavailable.', 503);
+  }
+
+  $userId = DataBoundary::userText('id');
+  try {
+    $aiRequest = voncms_ai_resolve_request($pdo, $requestedModel, $providedApiKey, $userId);
+  } catch (Throwable $e) {
+    $status = in_array($e->getCode(), [400, 403], true) ? (int) $e->getCode() : 503;
+    voncms_ai_send_error(
+      $status === 503
+        ? 'AI credential storage is unavailable. Check your personal key or ask the owner to run Database Repair.'
+        : $e->getMessage(),
+      $status,
+      'AI_PERSONAL_KEY_UNAVAILABLE',
+    );
+  }
+  if ($aiRequest === null) {
+    voncms_ai_send_error(
+      'No usable Gemini API key is configured. Set your personal key in User Manager or ask the owner about shared access.',
+      400,
+      'AI_KEY_UNAVAILABLE',
+    );
+  }
+
+  if ($userId === '' || !voncms_ai_authorize_quota($userId, $aiRequest['shared'])) {
+    voncms_ai_send_error(
+      'AI request limit reached. Please try again later.',
+      429,
+      'AI_RATE_LIMITED',
+    );
+  }
+
+  // Let the writer's other dashboard requests run while the AI answers.
+  if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+  }
+  $aiResponse = voncms_ai_generate_with_fallback(
+    $aiRequest['api_key'],
+    $aiRequest['model'],
+    $payload,
+    $timeoutSeconds,
+  );
+  if (!$aiResponse['ok']) {
+    voncms_ai_send_error(
+      voncms_ai_failure_message($aiResponse['error_code']),
+      $aiResponse['http_code'],
+      $aiResponse['error_code'],
+    );
+  }
+
+  $providerFields = voncms_ai_response_fields($aiResponse['data']);
+  $generatedText = $providerFields['text'];
+  if (!empty($providerFields['blocked'])) {
+    voncms_ai_send_error(
+      'The AI provider blocked this request for safety reasons.',
+      422,
+      'AI_SAFETY_BLOCKED',
+    );
+  }
+  if ($providerFields['finishReason'] !== '' && $providerFields['finishReason'] !== 'STOP') {
+    voncms_ai_send_error(
+      'The AI response was incomplete. Nothing was applied.',
+      502,
+      'AI_RESPONSE_INCOMPLETE',
+    );
+  }
+  if (empty($generatedText)) {
+    voncms_ai_send_error($emptyMessage, 502, 'AI_EMPTY_RESPONSE');
+  }
+
+  // Remove Markdown code fences when the provider adds them around the answer.
+  $generatedText = preg_replace('/^```[a-z]*\s*/i', '', $generatedText) ?? $generatedText;
+  $generatedText = preg_replace('/```\s*$/', '', $generatedText) ?? $generatedText;
+
+  return [
+    'text' => trim($generatedText),
+    'model' => $aiResponse['model'],
+    'shared' => $aiRequest['shared'],
+    'fallback_used' => $aiResponse['fallback_used'],
   ];
 }

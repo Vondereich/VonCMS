@@ -277,9 +277,139 @@ if (!function_exists('voncms_noscript_safe_link_href')) {
   }
 }
 
+if (!function_exists('voncms_noscript_safe_image_src')) {
+  /** Allow web and site addresses only. Addresses without a leading slash start at the site root. */
+  function voncms_noscript_safe_image_src(mixed $src, string $basePath = '/'): string
+  {
+    $src = str_replace(' ', '%20', trim((string) $src));
+    if (
+      $src !== '' &&
+      !str_starts_with($src, '#') &&
+      !str_starts_with($src, '/') &&
+      preg_match('/^[a-z][a-z0-9+.-]*:/i', $src) !== 1
+    ) {
+      $src = rtrim($basePath, '/') . '/' . $src;
+    }
+    $safe = voncms_noscript_safe_link_href($src);
+    return preg_match('#^(?:/|https?://)#i', $safe) === 1 ? $safe : '';
+  }
+}
+
+if (!function_exists('voncms_add_noscript_featured_image')) {
+  /**
+   * Put the featured image first, unless the article text already shows the same file.
+   * Saved links can keep an older domain, so the text then uses the working featured address.
+   * @param string $content Output of voncms_render_noscript_post_content().
+   * @param array<string, mixed> $post
+   */
+  function voncms_add_noscript_featured_image(
+    string $content,
+    array $post,
+    string $basePath = '/',
+  ): string {
+    $image = $post['image_url'] ?? '';
+    $src = is_string($image) ? voncms_noscript_safe_image_src($image, $basePath) : '';
+    if ($src === '') {
+      return $content;
+    }
+
+    $identity = static fn(string $address): string => voncms_resolve_upload_relative_path(
+      $address,
+    ) ?? $address;
+    $tag = '<img src="' . htmlspecialchars($src, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+    $shown = 0;
+    $content = (string) preg_replace_callback(
+      '/<img src="([^"]*)"/',
+      static function (array $match) use ($identity, $src, $tag, &$shown): string {
+        if ($identity(html_entity_decode($match[1], ENT_QUOTES, 'UTF-8')) !== $identity($src)) {
+          return $match[0];
+        }
+        $shown++;
+        return $tag;
+      },
+      $content,
+    );
+    if ($shown > 0) {
+      return $content;
+    }
+
+    $title = is_scalar($post['title'] ?? null) ? (string) $post['title'] : '';
+    $alt = html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    return '<p>' .
+      $tag .
+      ' alt="' .
+      htmlspecialchars($alt, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+      '"></p>' .
+      $content;
+  }
+}
+
+if (!function_exists('voncms_render_noscript_media_link')) {
+  /** A plain link for an embedded player or uploaded video, which need JavaScript or a player. */
+  function voncms_render_noscript_media_link(DOMElement $node, string $basePath = '/'): string
+  {
+    $src = $node->getAttribute('src');
+    if ($src === '') {
+      foreach ($node->getElementsByTagName('source') as $source) {
+        $src = $source->getAttribute('src');
+        if ($src !== '') {
+          break;
+        }
+      }
+    }
+    $href = voncms_noscript_safe_image_src($src, $basePath);
+    if ($href === '') {
+      return '';
+    }
+
+    $host = strtolower((string) parse_url($href, PHP_URL_HOST));
+    $path = (string) parse_url($href, PHP_URL_PATH);
+    $isVideo = strtolower($node->tagName) === 'video';
+    parse_str((string) parse_url($href, PHP_URL_QUERY), $query);
+    $token = static fn(string $name): string => is_string($query[$name] ?? null) &&
+    preg_match('/^[A-Za-z0-9_-]+$/D', $query[$name]) === 1
+      ? $query[$name]
+      : '';
+    if (
+      preg_match('/(?:^|\.)youtube(?:-nocookie)?\.com$/', $host) === 1 &&
+      preg_match('#^/embed/([A-Za-z0-9_-]{11})/?$#D', $path, $match) === 1
+    ) {
+      // These two player pages look like video IDs. A live channel keeps its player address.
+      if ($match[1] === 'videoseries' && $token('list') !== '') {
+        $href = 'https://www.youtube.com/playlist?list=' . $token('list');
+      } elseif (!in_array($match[1], ['videoseries', 'live_stream'], true)) {
+        $href = 'https://www.youtube.com/watch?v=' . $match[1];
+      }
+      $host = 'youtube.com';
+      $isVideo = true;
+    } elseif (
+      $host === 'player.vimeo.com' &&
+      preg_match('#^/video/([0-9]+)/?$#D', $path, $match) === 1
+    ) {
+      // Unlisted videos also need their "h" value.
+      $href = 'https://vimeo.com/' . $match[1] . ($token('h') === '' ? '' : '/' . $token('h'));
+      $host = 'vimeo.com';
+      $isVideo = true;
+    } elseif (preg_match('/(?:^|\.)tiktok\.com$/', $host) === 1) {
+      $isVideo = true;
+    }
+
+    $label = trim($node->getAttribute('title'));
+    if ($label === '') {
+      $label = strtolower($node->tagName) === 'video' ? rawurldecode(basename($path)) : $host;
+    }
+    return '<a href="' .
+      htmlspecialchars($href, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+      '">' .
+      ($isVideo ? 'Video: ' : 'Embedded content: ') .
+      htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+      '</a><br>';
+  }
+}
+
 if (!function_exists('voncms_render_noscript_post_node')) {
   /** Render only safe article structure; never echo stored HTML directly. */
-  function voncms_render_noscript_post_node(DOMNode $node): string
+  function voncms_render_noscript_post_node(DOMNode $node, string $basePath = '/'): string
   {
     if ($node instanceof DOMText) {
       return htmlspecialchars($node->nodeValue ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -297,7 +427,6 @@ if (!function_exists('voncms_render_noscript_post_node')) {
           'style',
           'noscript',
           'template',
-          'iframe',
           'object',
           'embed',
           'svg',
@@ -306,7 +435,6 @@ if (!function_exists('voncms_render_noscript_post_node')) {
           'button',
           'textarea',
           'select',
-          'img',
         ],
         true,
       )
@@ -317,9 +445,36 @@ if (!function_exists('voncms_render_noscript_post_node')) {
       return '<' . $tag . '>';
     }
 
+    $sizes = static function (string ...$names) use ($node): string {
+      $attributes = '';
+      foreach ($names as $name) {
+        $value = trim($node->getAttribute($name));
+        if (preg_match('/^[1-9][0-9]{0,4}$/D', $value) === 1) {
+          $attributes .= ' ' . $name . '="' . $value . '"';
+        }
+      }
+      return $attributes;
+    };
+    if ($tag === 'img') {
+      $src = voncms_noscript_safe_image_src($node->getAttribute('src'), $basePath);
+      return $src === ''
+        ? ''
+        : '<img src="' .
+            htmlspecialchars($src, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+            '" alt="' .
+            htmlspecialchars($node->getAttribute('alt'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+            '"' .
+            $sizes('width', 'height') .
+            '>';
+    }
+
+    if ($tag === 'iframe' || $tag === 'video') {
+      return voncms_render_noscript_media_link($node, $basePath);
+    }
+
     $children = '';
     foreach ($node->childNodes as $child) {
-      $children .= voncms_render_noscript_post_node($child);
+      $children .= voncms_render_noscript_post_node($child, $basePath);
     }
 
     if ($tag === 'a') {
@@ -345,6 +500,14 @@ if (!function_exists('voncms_render_noscript_post_node')) {
       return '<a' . $attributes . '>' . $children . '</a>';
     }
 
+    if ($tag === 'td' || $tag === 'th') {
+      return '<' . $tag . $sizes('colspan', 'rowspan') . '>' . $children . '</' . $tag . '>';
+    }
+
+    if ($tag === 'ol') {
+      return '<ol' . $sizes('start') . '>' . $children . '</ol>';
+    }
+
     if ($tag === 'h1') {
       $tag = 'h2';
     }
@@ -360,7 +523,6 @@ if (!function_exists('voncms_render_noscript_post_node')) {
           'h5',
           'h6',
           'ul',
-          'ol',
           'li',
           'blockquote',
           'pre',
@@ -372,6 +534,14 @@ if (!function_exists('voncms_render_noscript_post_node')) {
           'u',
           's',
           'del',
+          'figure',
+          'figcaption',
+          'table',
+          'caption',
+          'thead',
+          'tbody',
+          'tfoot',
+          'tr',
         ],
         true,
       )
@@ -383,7 +553,7 @@ if (!function_exists('voncms_render_noscript_post_node')) {
 }
 
 if (!function_exists('voncms_render_noscript_post_content')) {
-  function voncms_render_noscript_post_content(mixed $content): string
+  function voncms_render_noscript_post_content(mixed $content, string $basePath = '/'): string
   {
     $content = (string) $content;
     if ($content === '') {
@@ -414,7 +584,7 @@ if (!function_exists('voncms_render_noscript_post_content')) {
     }
     $rendered = '';
     foreach ($root->childNodes as $child) {
-      $rendered .= voncms_render_noscript_post_node($child);
+      $rendered .= voncms_render_noscript_post_node($child, $basePath);
     }
     return trim($rendered);
   }

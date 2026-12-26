@@ -15,22 +15,94 @@ unset($schedulerHelperPath, $requestedScriptPath);
 require_once __DIR__ . '/api/public_cache_helper.php';
 require_once __DIR__ . '/api/publication_time_helper.php';
 
+/**
+ * Submit newly live articles after the visitor's response. IndexNow is optional and never stops
+ * publishing. PHP-FPM and LiteSpeed close the response first; elsewhere it stays open up to 3 seconds.
+ * @param list<int> $postIds
+ */
+function voncms_submit_published_posts(PDO $pdo, array $postIds): void
+{
+  register_shutdown_function(static function () use ($pdo, $postIds): void {
+    try {
+      if (!class_exists('IndexNow', false)) {
+        $indexNowFile = __DIR__ . '/api/system/IndexNow.php';
+        if (!is_file($indexNowFile)) {
+          return;
+        }
+        require_once $indexNowFile;
+      }
+      $indexNow = new IndexNow($pdo);
+      if (!$indexNow->isEnabled()) {
+        return;
+      }
+      // Send the page and release the session before the outside request.
+      if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+      }
+      if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+      } elseif (function_exists('litespeed_finish_request')) {
+        litespeed_finish_request();
+      } else {
+        while (ob_get_level() > 0 && ob_end_flush());
+        flush();
+      }
+      // A post may have been deleted or unpublished since; that must not cost the others theirs.
+      $isLive = $pdo->prepare("SELECT 1 FROM posts WHERE id = ? AND status = 'published'");
+      $urls = [];
+      foreach ($postIds as $postId) {
+        $isLive->execute([$postId]);
+        if ($isLive->fetchColumn() !== false) {
+          $urls[] = $indexNow->buildPostUrlForPost($postId);
+        }
+      }
+      $indexNow->pingBatch($urls);
+    } catch (Throwable $error) {
+      error_log('VonCMS IndexNow after scheduled publishing failed: ' . $error->getMessage());
+    }
+  });
+}
+
 function voncms_publish_scheduled_posts(PDO $pdo): int
 {
   $now = date('Y-m-d H:i:s');
+  $due = $pdo->prepare(
+    "SELECT id FROM posts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? ORDER BY scheduled_at, id",
+  );
+  $due->execute([$now]);
+  $dueIds = array_map('intval', $due->fetchAll(PDO::FETCH_COLUMN));
+  if ($dueIds === []) {
+    return 0;
+  }
   $publicationAssignment = voncms_has_publication_column($pdo, 'posts')
     ? 'published_at = COALESCE(published_at, scheduled_at), '
     : '';
   $stmt = $pdo->prepare(
-    "UPDATE posts SET status = 'published', {$publicationAssignment}updated_at = scheduled_at WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?",
+    "UPDATE posts SET status = 'published', {$publicationAssignment}updated_at = scheduled_at WHERE id = ? AND status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?",
   );
-  $stmt->execute([$now]);
-  $publishedCount = (int) $stmt->rowCount();
-  if ($publishedCount > 0) {
+  // Cron and visitor traffic can overlap. Publishing one ID at a time shows which posts are ours.
+  $publishedIds = [];
+  $pdo->beginTransaction();
+  try {
+    foreach ($dueIds as $dueId) {
+      $stmt->execute([$dueId, $now]);
+      if ($stmt->rowCount() === 1) {
+        $publishedIds[] = $dueId;
+      }
+    }
+    $pdo->commit();
+  } catch (Throwable $error) {
+    if ($pdo->inTransaction()) {
+      $pdo->rollBack();
+    }
+    throw $error;
+  }
+  if ($publishedIds !== []) {
     voncms_public_cache_clear();
+    voncms_submit_published_posts($pdo, $publishedIds);
   }
 
-  return $publishedCount;
+  return count($publishedIds);
 }
 
 function voncms_purge_expired_security_logs(PDO $pdo, int $retentionDays = 30): int
@@ -62,7 +134,7 @@ function voncms_purge_expired_security_logs(PDO $pdo, int $retentionDays = 30): 
 }
 
 function voncms_run_security_retention_if_due(
-  $pdo,
+  mixed $pdo,
   string $lockFile,
   int $intervalSeconds = 86400,
   int $retentionDays = 30,

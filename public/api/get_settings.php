@@ -33,10 +33,7 @@ if (!file_exists($configFile)) {
 
 $hasSessionUser = isset($_SESSION['user']);
 $canUsePublicSettingsCache = !$hasSessionUser;
-$publicSettingsCacheKey = voncms_public_cache_key('settings-public', [
-  'scope' => 'guest',
-  'profileProjection' => 4,
-]);
+$publicSettingsCacheKey = voncms_public_settings_cache_key();
 $publicSettingsCacheGate = null;
 
 if ($canUsePublicSettingsCache) {
@@ -50,8 +47,8 @@ if ($canUsePublicSettingsCache) {
     exit();
   }
 
-  $publicSettingsCacheGate = voncms_public_cache_acquire_gate();
-  if (is_resource($publicSettingsCacheGate)) {
+  $publicSettingsCacheGate = voncms_public_cache_acquire_gate($publicSettingsCacheKey);
+  if ($publicSettingsCacheGate !== null) {
     $cachedPublicSettings = voncms_public_cache_get($publicSettingsCacheKey, 60);
     if (is_string($cachedPublicSettings)) {
       voncms_public_cache_release_gate($publicSettingsCacheGate);
@@ -64,6 +61,7 @@ if ($canUsePublicSettingsCache) {
 require_once $configFile;
 $pdo = DataBoundary::optionalDatabase($GLOBALS['pdo'] ?? null);
 require_once __DIR__ . '/../public_render_helper.php';
+require_once __DIR__ . '/../core/SettingsStorage.php';
 require_once __DIR__ . '/ai_provider_helper.php';
 
 // Check if user is authenticated (for sensitive settings).
@@ -81,6 +79,7 @@ $stmt = null;
 try {
   $pdo = DataBoundary::database($pdo);
   if (!$isAdmin) {
+    voncms_apply_site_timezone($pdo);
     $settings = voncms_build_public_settings_projection($pdo);
     if ($isStaff) {
       $settings['aiAssistant'] = voncms_ai_staff_projection($pdo);
@@ -91,7 +90,7 @@ try {
       ResponseHelper::sendError('Failed to encode settings response', 500);
     }
 
-    if ($canUsePublicSettingsCache && is_resource($publicSettingsCacheGate)) {
+    if ($publicSettingsCacheGate !== null) {
       voncms_public_cache_set($publicSettingsCacheKey, $settingsJson, $publicSettingsCacheGate);
     }
 
@@ -133,158 +132,7 @@ try {
       $value = $value === 'true' || $value === '1';
     }
 
-    // Map to original structure for backward compatibility
-    switch ($group) {
-      case 'general':
-        // Handle special keys explicitly
-        if ($key === 'permalink_structure') {
-          $settings['permalinkStructure'] = $value;
-        } elseif ($key === 'admin_profile') {
-          $settings['adminProfile'] = $value;
-        } elseif (
-          $key === 'domain_url' ||
-          strtolower($key) === 'domainurl' ||
-          strtolower($key) === 'siteurl'
-        ) {
-          $settings['domainUrl'] = $value; // Ensure UI gets domainUrl
-          $settings['siteUrl'] = ResponseHelper::scrubUrl((string) DataBoundary::scalar($value)); // Legacy support
-        } elseif ($key === 'posts_per_page') {
-          $settings['postsPerPage'] = max(6, min(50, (int) DataBoundary::scalar($value)));
-        } elseif ($key === 'meta_description_limit') {
-          $limit = filter_var($value, FILTER_VALIDATE_INT);
-          $settings['metaDescriptionLimit'] =
-            is_int($limit) && $limit >= 1 && $limit <= 250 ? $limit : 160;
-        } elseif ($key === 'site_language') {
-          // Maintain both for frontend state and internal consistency
-          $settings['site_language'] = $value;
-          $settings['siteLanguage'] = $value;
-        } else {
-          // Standardized camelCase assignment (Clean Update)
-          $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
-          $settings[$camelKey] = $value;
-        }
-        break;
-      case 'seo':
-        if ($key === 'site_config') {
-          $settings['seo'] = $value;
-        } elseif ($key === 'robots_txt') {
-          if (!isset($settings['seo']) || !is_array($settings['seo'])) {
-            $settings['seo'] = [];
-          }
-          $settings['seo']['robotsTxt'] = $value;
-        } elseif ($key === 'indexnow_enabled') {
-          $settings['indexnowEnabled'] = $value;
-        } elseif ($key === 'indexnow_key') {
-          $settings['indexnowKey'] = $value;
-        }
-        break;
-      case 'ads':
-        // Canonical rows remain authoritative even when intentionally empty.
-        if (
-          $key === 'ads_config' ||
-          ($key === 'configuration' && !array_key_exists('ads', $settings))
-        ) {
-          $settings['ads'] = $value;
-        }
-        break;
-      case 'newsletter':
-        if (
-          $key === 'newsletter_config' ||
-          ($key === 'configuration' && !array_key_exists('newsletter', $settings))
-        ) {
-          $settings['newsletter'] = $value;
-        }
-        break;
-      case 'theme':
-        if ($key === 'active_theme_id') {
-          $settings['activeThemeId'] = $value;
-        } elseif ($key === 'customization') {
-          $settings['theme'] = $value;
-        }
-        break;
-      case 'media':
-        if (!isset($settings['media']) || !is_array($settings['media'])) {
-          $settings['media'] = [];
-        }
-        // Handle snake_case to camelCase for default_view
-        if ($key === 'default_view') {
-          $settings['media']['defaultView'] = $value;
-        } else {
-          // Scrub URLs for logo/favicon
-          if ($key === 'logo_url' || $key === 'favicon_url') {
-            $value = ResponseHelper::scrubUrl((string) DataBoundary::scalar($value));
-          }
-          // Standardized camelCase for media keys (Clean Update)
-          $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
-          $settings['media'][$camelKey] = $value;
-        }
-        break;
-      case 'navigation':
-        if ($key === 'menu_items') {
-          $settings['navigation'] = $value;
-        }
-        break;
-      case 'sidebar':
-        if ($key === 'layout') {
-          $settings['sidebarLayout'] = $value;
-        }
-        break;
-      case 'content':
-        if ($key === 'categories') {
-          $settings['categories'] = $value;
-        }
-        break;
-      case 'plugins':
-        if ($key === 'active_plugins') {
-          $settings['activePlugins'] = voncms_normalize_plugin_settings_value($key, $value);
-        } elseif ($key === 'custom_plugins') {
-          $settings['customPlugins'] = voncms_normalize_plugin_settings_value($key, $value);
-        } elseif ($key === 'plugin_config') {
-          $settings['pluginConfig'] = voncms_normalize_plugin_settings_value($key, $value);
-        }
-        break;
-      case 'smtp':
-        // Standardized camelCase assignment (Clean Update)
-        $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
-        $settings[$camelKey] = $value;
-        break;
-      case 'share':
-        if ($key === 'templates') {
-          $settings['shareTemplates'] = $value;
-        } elseif ($key === 'sharePlacement') {
-          // Legacy priority: older buggy saves wrote the real user choice here.
-          $settings['sharePlacement'] = $value;
-        } elseif ($key === 'share_placement') {
-          // Canonical fallback: use the stable snake_case key when no legacy row exists.
-          if (!isset($settings['sharePlacement'])) {
-            $settings['sharePlacement'] = $value;
-          }
-        } else {
-          $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
-          $settings[$camelKey] = $value;
-        }
-        break;
-      case 'footer':
-        if ($key === 'links') {
-          $settings['footerLinks'] = $value;
-        }
-        break;
-      case 'contact':
-        if ($key === 'forms') {
-          $settings['contactForms'] = $value;
-        }
-        break;
-      case 'analytics':
-        if ($key === 'config') {
-          $settings['analytics'] = $value;
-        }
-        break;
-      case 'api':
-        if ($key === 'config') {
-          $settings['api'] = $value;
-        }
-        break;
-    }
+    voncms_assign_setting($settings, $group, $key, $value);
   }
 
   $allowedAdminPalettes = ['charcoal-blue', 'meadow-gold', 'harbour-amber'];
@@ -378,6 +226,7 @@ try {
   // Readiness hint only: appointed admins also receive complete, secret-masked settings.
   $settings['_settingsScope'] = 'admin';
   $adminProfileEmail = null;
+  $spamKeywords = $settings['spamKeywords'] ?? null;
   if (
     isset($settings['adminProfile']) &&
     is_array($settings['adminProfile']) &&
@@ -417,6 +266,11 @@ try {
     ) {
       $settings['adminProfile']['email'] = $adminProfileEmail;
     }
+    // The mask matches "key" inside "Keywords". Admins edit this list, so a masked copy
+    // would replace the saved words on the next save.
+    if ($spamKeywords !== null) {
+      $settings['spamKeywords'] = $spamKeywords;
+    }
     $settings['_canManageSecrets'] = false;
   }
 
@@ -425,7 +279,7 @@ try {
     ResponseHelper::sendError('Failed to encode settings response', 500);
   }
 
-  if ($canUsePublicSettingsCache && is_resource($publicSettingsCacheGate)) {
+  if ($publicSettingsCacheGate !== null) {
     voncms_public_cache_set($publicSettingsCacheKey, $settingsJson, $publicSettingsCacheGate);
   }
 

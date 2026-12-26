@@ -13,6 +13,26 @@ $root = dirname(__DIR__, 2);
 define('VONCMS_CORE_LOADED', true);
 $GLOBALS['voncms_publication_capability_cache'] = [];
 
+// The extracted real router now uses the public data cache. Each route case owns an
+// isolated cold read because this fixture changes rows directly without API purge hooks.
+$numericRouteCache = sys_get_temp_dir() . '/voncms-numeric-route-cache-' . bin2hex(random_bytes(8));
+if (!mkdir($numericRouteCache, 0700)) {
+  throw new RuntimeException('Could not create the public route cache fixture.');
+}
+function voncms_public_cache_directory(): string
+{
+  return $GLOBALS['numericRouteCache'];
+}
+require_once $root . '/public/api/public_cache_helper.php';
+register_shutdown_function(static function () use ($numericRouteCache): void {
+  voncms_public_cache_clear();
+  // Lock and generation markers are dotfiles that a purge deliberately keeps.
+  foreach (array_diff(scandir($numericRouteCache) ?: [], ['.', '..']) as $marker) {
+    unlink($numericRouteCache . '/' . $marker);
+  }
+  rmdir($numericRouteCache);
+});
+
 // Intercept only the terminating redirect emitter so each real route branch can be checked.
 final class NumericRouteRedirect extends RuntimeException
 {
@@ -31,6 +51,8 @@ require_once $root . '/public/core/ResponseHelper.php';
 require_once $root . '/public/content_metrics_helper.php';
 require_once $root . '/public/media_variants.php';
 require_once $root . '/public/public_render_helper.php';
+require_once $root . '/public/document_shell_helper.php';
+require_once $root . '/public/document_seo_helper.php';
 require_once $root . '/public/api/system/IndexNow.php';
 require_once $root . '/public/api/content_slug_helper.php';
 
@@ -159,6 +181,7 @@ $runRoute = static function (
   string $style,
   bool $includeRenderCatch = false,
 ) use ($pdo, $router, $hydrator, $renderCatch): array {
+  voncms_public_cache_clear();
   $_SERVER['REQUEST_URI'] = $request;
   $_SERVER['QUERY_STRING'] = (string) (parse_url($request, PHP_URL_QUERY) ?? '');
   $publicContentCurrentTime = '2026-10-17 00:00:00';
@@ -575,6 +598,7 @@ foreach (
 }
 foreach (['editor', '0'] as $publicUsername) {
   $_GET = ['username' => $publicUsername];
+  $username = null;
   eval($profileGuard);
   if ($username !== $publicUsername) {
     throw new RuntimeException('Public profile text identity changed.');
@@ -610,14 +634,16 @@ foreach (
     foreach ([$sitemapPath, $llmsPath] as $pathCode) {
       $post = $row;
       $permalinkStyle = $style;
+      $path = null;
       eval($pathCode);
       if ($path !== $expectedPath) {
         throw new RuntimeException('Crawler URL substituted the identity for zero: ' . $style);
       }
       $checks++;
     }
+    $buildPostUrl = null;
     eval($rssBuilder);
-    if ($buildPostUrl($row) !== $domainUrl . $expectedPath) {
+    if (!is_callable($buildPostUrl) || $buildPostUrl($row) !== $domainUrl . $expectedPath) {
       throw new RuntimeException('RSS URL substituted the identity for zero: ' . $style);
     }
     $checks++;
@@ -699,7 +725,12 @@ foreach (
 foreach ([null, '0', 'Technology'] as $category) {
   $limit = 100;
   $offset = 0;
+  $posts = null;
+  $total = null;
   eval($rssQuery);
+  if (!is_array($posts) || !is_int($total)) {
+    throw new RuntimeException('Actual RSS query did not populate the fixture results.');
+  }
   $ids = array_column($posts, 'id');
   if (
     $category === '0'
@@ -832,6 +863,7 @@ foreach (
     $checks += 2;
     foreach ([$sitemapPath, $llmsPath] as $pathCode) {
       $post = $row;
+      $path = null;
       eval($pathCode);
       if ($path !== $expectedPath) {
         throw new RuntimeException(
@@ -840,8 +872,9 @@ foreach (
       }
       $checks++;
     }
+    $buildPostUrl = null;
     eval($rssBuilder);
-    if ($buildPostUrl($row) !== $domainUrl . $expectedPath) {
+    if (!is_callable($buildPostUrl) || $buildPostUrl($row) !== $domainUrl . $expectedPath) {
       throw new RuntimeException('RSS category URL diverged.');
     }
     $pdo->exec('DELETE FROM settings');
@@ -864,6 +897,57 @@ foreach (
       throw new RuntimeException('Legacy numeric ID priority changed: ' . json_encode($legacy));
     }
     $checks++;
+  }
+}
+// Browsers send a percent-encoded path, while the stored category keeps its own letters.
+foreach (
+  [['/', 'https://example.test'], ['/news/cms/', 'https://example.test/news/cms']]
+  as [$basePath, $domainUrl]
+) {
+  foreach (
+    [
+      ['Ärt', '%C3%A4rt'],
+      ['中文 新闻', '%E4%B8%AD%E6%96%87-%E6%96%B0%E9%97%BB'],
+      ['Café & Bar', 'caf%C3%A9-bar'],
+    ]
+    as [$category, $encodedSlug]
+  ) {
+    $setCategory->execute([$category, 56]);
+    $canonical = '/' . voncms_category_slug($category) . '/ordinary';
+    foreach ([$encodedSlug, strtolower($encodedSlug), rawurldecode($encodedSlug)] as $segment) {
+      $result = $runRoute(
+        $basePath . $segment . '/ordinary',
+        $basePath,
+        $domainUrl,
+        'category',
+        true,
+      );
+      if (
+        ($result['status'] ?? 0) !== 200 ||
+        ($result['id'] ?? null) !== 56 ||
+        ($result['url'] ?? '') !== $domainUrl . $canonical ||
+        ($result['description'] ?? '') !== 'Manual description'
+      ) {
+        throw new RuntimeException(
+          'Non-ASCII category canonical drifted: ' . json_encode([$segment, $result]),
+        );
+      }
+      $checks++;
+    }
+    foreach (['post/ordinary', 'ordinary', 'technology/ordinary'] as $alias) {
+      $result = $runRoute($basePath . $alias . '?utm_source=qa', $basePath, $domainUrl, 'category');
+      $location = (string) ($result['location'] ?? '');
+      if (
+        ($result['status'] ?? 0) !== 301 ||
+        $location !== $domainUrl . '/' . $encodedSlug . '/ordinary?utm_source=qa' ||
+        !voncms_is_safe_public_redirect_target($location)
+      ) {
+        throw new RuntimeException(
+          'Non-ASCII category redirect drifted: ' . json_encode([$alias, $result]),
+        );
+      }
+      $checks++;
+    }
   }
 }
 foreach ($originalCategories as $id => $category) {
@@ -946,14 +1030,16 @@ foreach (
       foreach ([$sitemapPath, $llmsPath] as $pathCode) {
         $post = $row;
         $permalinkStyle = $style;
+        $path = null;
         eval($pathCode);
         if ($path !== $expected) {
           throw new RuntimeException('All-mode crawler mismatch');
         }
         $checks++;
       }
+      $buildPostUrl = null;
       eval($rssBuilder);
-      if ($buildPostUrl($row) !== $domainUrl . $expected) {
+      if (!is_callable($buildPostUrl) || $buildPostUrl($row) !== $domainUrl . $expected) {
         throw new RuntimeException('All-mode RSS mismatch');
       }
       $pdo->exec('DELETE FROM settings');

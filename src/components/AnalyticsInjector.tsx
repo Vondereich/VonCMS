@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
 import { resolveAnalyticsPageLocation } from '../utils/analyticsPrivacy';
-import { analyticsTrackingAllowed } from '../utils/analyticsConsent';
+import { analyticsTrackingAllowed, observeAnalyticsConsent } from '../utils/analyticsConsent';
+import { googleAnalyticsId } from '../utils/googleCodes';
 
 interface AnalyticsSettings {
   googleAnalyticsId?: string;
@@ -15,31 +16,58 @@ interface AnalyticsInjectorProps {
   analytics?: AnalyticsSettings;
 }
 
+const TITLE_WAIT_MS = 10000;
+
+/** In-site navigation sets the new title once the article is ready. */
+const onNextTitle = (listener: () => void): (() => void) => {
+  const stop = () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+  };
+  const finish = () => {
+    stop();
+    listener();
+  };
+  const observer = new MutationObserver(finish);
+  const title = document.querySelector('head > title');
+  if (title) observer.observe(title, { childList: true, characterData: true, subtree: true });
+  const timer = window.setTimeout(finish, TITLE_WAIT_MS);
+  return stop;
+};
+
 export const AnalyticsInjector: React.FC<AnalyticsInjectorProps> = ({ analytics }) => {
   const location = useLocation();
+  const firstLocation = useRef(location);
+  const lastView = useRef('');
+
+  // Settings refresh as a new object with the same values, so the effect depends on the values.
+  const storedId = analytics?.googleAnalyticsId;
+  // Only a well-formed ID reaches the script address (Prevent XSS).
+  const gaId =
+    analytics?.enableTracking !== false && typeof storedId === 'string'
+      ? googleAnalyticsId(storedId)
+      : '';
+  const cookieConsent = Boolean(analytics?.cookieConsent);
+  const trackPageViews = analytics?.trackPageViews !== false;
 
   useEffect(() => {
+    if (!gaId) return;
+
+    // Stop an already loaded Google tag immediately when consent is withdrawn.
+    const syncConsent = () => {
+      const allowed = analyticsTrackingAllowed(cookieConsent);
+      Object.assign(window, { [`ga-disable-${gaId}`]: !allowed });
+      return allowed;
+    };
+    const stopObservingConsent = observeAnalyticsConsent(syncConsent);
+    const allowed = syncConsent();
+
     // Authentication routes and credential-like query parameters must never reach telemetry.
     const safePageLocation = resolveAnalyticsPageLocation(window.location.href, location.pathname);
-    if (!safePageLocation) return;
-
-    // 1. Validation: ID must exist, tracking enabled, and ID must be valid format (Prevent XSS)
-    // Allows G-XXXXXX, UA-XXXXXX, and alphanumeric characters only.
-    const validIdRegex = /^[a-zA-Z0-9-_]+$/;
-
-    if (
-      !analytics?.googleAnalyticsId ||
-      analytics.enableTracking === false ||
-      typeof analytics.googleAnalyticsId !== 'string' ||
-      !validIdRegex.test(analytics.googleAnalyticsId.trim())
-    ) {
-      return;
+    if (!allowed || !safePageLocation) {
+      lastView.current = '';
+      return stopObservingConsent;
     }
-
-    const gaId = analytics.googleAnalyticsId.trim();
-
-    // 2. Cookie Consent Check
-    if (!analyticsTrackingAllowed(Boolean(analytics.cookieConsent))) return;
 
     // 3. Inject Script (Idempotent)
     const scriptId = `von-ga-script-${gaId}`;
@@ -65,15 +93,25 @@ export const AnalyticsInjector: React.FC<AnalyticsInjectorProps> = ({ analytics 
       window.gtag('config', gaId, config);
     }
 
-    // 4. Track Page View (SPA)
-    if (analytics.trackPageViews !== false && window.gtag) {
-      window.gtag('event', 'page_view', {
+    // 4. Track each page once, with its own title (SPA)
+    if (!trackPageViews || lastView.current === safePageLocation) return stopObservingConsent;
+    const pagePath = window.location.pathname;
+    const sendPageView = () => {
+      lastView.current = safePageLocation;
+      window.gtag?.('event', 'page_view', {
         page_location: safePageLocation,
-        page_path: window.location.pathname,
+        page_path: pagePath,
         page_title: document.title,
       });
-    }
-  }, [analytics, location]);
+    };
+    let stopWaiting = () => {};
+    if (location === firstLocation.current) sendPageView();
+    else stopWaiting = onNextTitle(sendPageView);
+    return () => {
+      stopWaiting();
+      stopObservingConsent();
+    };
+  }, [gaId, cookieConsent, trackPageViews, location]);
 
   return null;
 };

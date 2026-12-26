@@ -15,6 +15,8 @@ export type PostWorkflowAction =
   | 'archive';
 
 export interface PostSaveOptions {
+  /** Title when the editor opened, so a renamed page can rename its own menu link. */
+  previousTitle?: string;
   workflowAction?: PostWorkflowAction;
   expectedStatus?: PostStatus;
 }
@@ -51,6 +53,7 @@ export interface Comment {
   content: string;
   createdAt: string;
   likes: number; // Added likes count
+  liked?: boolean; // The signed-in reader's own like, from the server
   replies?: Comment[]; // Added nested replies
   status?: 'approved' | 'pending' | 'spam';
   emailHash?: string;
@@ -65,6 +68,8 @@ export interface Post {
   content: string;
   image?: string;
   imageSrcSet?: string;
+  /** Real sizes of uploads used in the content, by saved address. Read-only. */
+  contentImageSizes?: Record<string, [number, number]>;
   status: PostStatus;
   category: string;
   updatedAt: string;
@@ -97,6 +102,7 @@ export interface Page {
   id: string;
   title: string;
   content: string;
+  contentImageSizes?: Record<string, [number, number]>;
   status: 'published' | 'draft';
   updatedAt: string;
   updated_at?: string; // Hybrid Contract
@@ -399,7 +405,7 @@ export interface ApiConfig {
   // AI Settings
   aiProvider?: 'gemini';
   aiApiKey?: string;
-  aiModel?: string; // e.g. 'gpt-4o' or 'gemini-pro'
+  aiModel?: string; // e.g. 'gemini-3.6-flash'
   expireAiKeyAfter30Days?: boolean;
   aiKeySavedAt?: string;
   aiKeyExpiresAt?: string;

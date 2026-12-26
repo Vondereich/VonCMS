@@ -7,6 +7,7 @@ $root = dirname(__DIR__, 3);
 require $root . '/public/core/DataBoundary.php';
 require $root . '/public/core/ResponseHelper.php';
 require $root . '/public/public_render_helper.php';
+require $root . '/public/document_seo_helper.php';
 
 function is_https(): bool
 {
@@ -87,11 +88,6 @@ $update = $pdo->prepare(
 );
 $widgets = $pdo->prepare("UPDATE settings SET setting_value = ? WHERE setting_group = 'sidebar'");
 $stored = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key = 'admin_profile'");
-$index = (string) file_get_contents($root . '/public/index.php');
-verify_profile_fixture(
-  preg_match('/^\s*\$profilePath = [^\r\n]+;/m', $index, $profilePathAssignment) === 1,
-  'Could not find the production canonical profile path.',
-);
 
 foreach (
   [
@@ -154,12 +150,11 @@ verify_profile_fixture(
 );
 $update->execute([json_encode(['name' => 'REGISTERED', 'bio' => 'Unrelated persona'])]);
 $collision = voncms_resolve_public_profile($pdo, 'REGISTERED');
-$profileUser = $collision;
-eval($profilePathAssignment[0]);
+$profileUrl = voncms_build_profile_document_seo($collision ?? [], 'Site', 'Site', '')['seoUrl'];
 verify_profile_fixture(
   ($collision['username'] ?? null) === 'registered' &&
     $collision['bio'] === 'Regular bio' &&
-    $profilePath === '/profile/registered',
+    $profileUrl === '/profile/registered',
   'The About Card shadowed an account or changed its canonical route.',
 );
 $update->execute([json_encode(['name' => 'Café', 'bio' => 'Sidebar biography'])]);

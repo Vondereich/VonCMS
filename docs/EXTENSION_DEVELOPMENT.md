@@ -1,8 +1,8 @@
-# VonCMS Extension Development Guide v1.28.10
+# VonCMS Extension Development Guide v1.29.0
 
-This guide covers the extension interfaces in VonCMS v1.28.10 "The BluePrint". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins retain the 1.28 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
+This guide covers the extension interfaces in VonCMS v1.29.0 "Banyan Root". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
 
-This guide is the public source of truth for VonCMS theme and plugin development in The BluePrint line. It is written for developers using VS Code, Cursor, Antigravity, Codex, CLI agents, or any AI-assisted IDE to customize the public runtime without weakening deployment, security, SEO, or visual output.
+This guide is the public source of truth for VonCMS theme and plugin development in the Banyan Root line. It is written for developers using VS Code, Cursor, Antigravity, Codex, CLI agents, or any AI-assisted IDE to customize the public runtime without weakening deployment, security, SEO, or visual output.
 
 Use the shared contracts first, then the theme-specific or plugin-specific sections below.
 
@@ -206,25 +206,28 @@ Plugin owner files:
 
 Every theme or plugin must keep these owners intact:
 
-| Concern                     | Required owner and behavior                                                                                                                    |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public route resolution     | `App.tsx` resolves the route and passes state into `PublicSite.tsx`; themes render that state rather than creating a second router.            |
-| Theme selection             | `ThemeContext.tsx`, `themeRegistry.ts`, and `themeLayoutLoader.ts` own selection, fallback, and active-theme lazy loading.                     |
-| Posts and category search   | Shared public hooks own bounded server discovery, stale-request rejection, loading, error, pagination, and search limits.                      |
-| Public URLs                 | `siteUtils.ts` owns base-path-aware permalinks, category/profile links, configured menu targets, and safe URL normalization.                   |
-| Rich content                | `ContentRenderer` owns sanitized post/page body rendering, supported embeds, figures, tables, quotes, code, shortcodes, and public typography. |
-| SEO and crawler output      | PHP SSR owns raw crawler output; conditional `VonSEO` rendering owns the hydrated plugin layer. Themes do not invent separate canonical rules. |
-| Plugin activation           | `isSystemPluginActive` owns the combined `activePlugins` plus `pluginStatus` decision.                                                         |
-| Site and extension settings | General Settings owns site identity; theme namespaces and `pluginConfig[pluginId]` own extension-specific values.                              |
-| Public privacy              | PHP response shaping owns field removal. Extensions consume the safe payload and must not recreate stripped private identifiers.               |
-| Release proof               | Typecheck, formatting, build, integration tests, PHP lint where applicable, and route-level manual checks prove compatibility.                 |
+| Concern                     | Required owner and behavior                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public route resolution     | `src/routes/PublicContentRoutes.tsx` resolves the route and passes state into `PublicSite.tsx`; themes render that state rather than creating a second router. |
+| Theme selection             | `ThemeContext.tsx`, `themeRegistry.ts`, and `themeLayoutLoader.ts` own selection, fallback, and active-theme lazy loading.                                     |
+| Posts and category search   | Shared public hooks own bounded server discovery, stale-request rejection, loading, error, pagination, and search limits.                                      |
+| Public URLs                 | `siteUtils.ts` owns base-path-aware permalinks, category/profile links, configured menu targets, and safe URL normalization.                                   |
+| Rich content                | `ContentRenderer` owns sanitized post/page body rendering, supported embeds, figures, tables, quotes, code, shortcodes, and public typography.                 |
+| SEO and crawler output      | PHP SSR owns raw crawler output; conditional `VonSEO` rendering owns the hydrated plugin layer. Themes do not invent separate canonical rules.                 |
+| Plugin activation           | `isSystemPluginActive` owns the combined `activePlugins` plus `pluginStatus` decision.                                                                         |
+| Site and extension settings | General Settings owns site identity; theme namespaces and `pluginConfig[pluginId]` own extension-specific values.                                              |
+| Public privacy              | PHP response shaping owns field removal. Extensions consume the safe payload and must not recreate stripped private identifiers.                               |
+| Release proof               | Typecheck, formatting, build, integration tests, PHP lint where applicable, and route-level manual checks prove compatibility.                                 |
 
 An extension may add presentation or a bounded feature, but it must not take ownership away from these shared contracts without a deliberate core change that updates all consumers, SSR behavior, tests, and documentation together.
 
 ## Runtime Map
 
 ```text
-App.tsx
+src/App.tsx
+  -> owns session, settings, and the public/admin route tree
+
+src/routes/PublicContentRoutes.tsx
   -> resolves currentView and selected content
   -> renders PublicSite
 
@@ -236,10 +239,11 @@ PublicSite.tsx
   -> gates CookieBanner and native tracking through VonAnalytics state
 
 src/themes/[theme]/Layout.tsx
-  -> renders home, single-post, page, profile, and category views
+  -> selects the home, single-post, page, profile, and category views
+  -> renders the theme's own modules from components/ and [theme]Theme.ts
   -> uses the shared theme SDK
   -> calls article plugin hooks when rendering a post
-  -> renders VonSEO only when the shared runtime says VonSEO is active
+  -> renders VonSEO through ThemeSeo, only while the plugin is active
 
 ExtensionsManager.tsx
   -> reads AVAILABLE_PLUGINS
@@ -287,7 +291,45 @@ Search is not a sixth `currentView`. Public search stays on the homepage discove
 | Page           | `selectedPage`                                                                 | Render the page title and body through `ContentRenderer`; do not assume page payloads have post-only fields.                                                    |
 | Profile        | `selectedProfile` and the shared profile hooks                                 | Resolve public identity safely and use `useProfileActivity` for totals, pagination, loading, errors, and complete article/comment activity.                     |
 
-`App.tsx` handles unresolved post/page/profile loading and public 404 decisions before the final theme view is mounted. A theme must not turn a missing selection into a fabricated post, redirect unknown content to Home, or run its own ambiguous slug resolver.
+`src/routes/PublicContentRoutes.tsx` handles unresolved post/page/profile loading and public 404 decisions before the final theme view is mounted. A theme must not turn a missing selection into a fabricated post, redirect unknown content to Home, or run its own ambiguous slug resolver.
+
+### Theme File Structure
+
+`Layout.tsx` is the only file the core loads. It is the default export, receives `ThemeLayoutProps`, owns the shared data hooks and decides which view to show. Everything else is a module of that theme.
+
+```text
+src/themes/my-theme/
+  Layout.tsx              required: data hooks, view selection, page frame
+  theme.json              required: theme id and optional startup/performance metadata
+  myTheme.ts              optional: settings type, default settings, colours
+  components/
+    MyThemeNav.tsx        header and menus
+    MyThemeFooter.tsx     footer
+    MyThemeCard.tsx       one listing card
+    SinglePost.tsx        article view
+    MyThemeProfile.tsx    profile view
+```
+
+Use the bundled themes as references:
+
+| To see                                       | Read                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| The smallest layout and a full component set | `portfolio/Layout.tsx` with `portfolio/components/`                                  |
+| Settings type, defaults and colours          | `portfolio/portfolioTheme.ts`, `digest/digestTheme.ts`                               |
+| Header and mobile menu                       | `portfolio/components/PortfolioNav.tsx`                                              |
+| Hero and article cards                       | `digest/components/DigestHero.tsx`, `digest/components/DigestCard.tsx`               |
+| Home, search and category listing            | `default/components/HomeView.tsx`                                                    |
+| Article view                                 | `default/components/SinglePostView.tsx`, `portfolio/components/SingleProject.tsx`    |
+| Profile view and profile editing             | `corporate-pro/components/CorporateProfile.tsx`, `prism/components/PrismProfile.tsx` |
+| Homepage sections that can be reordered      | `corporate-pro/sections/`                                                            |
+
+Rules for theme modules:
+
+- Pass data and callbacks down as props. Keep `usePublicPostsQuery` and other view-level hooks in the module that owns the view.
+- Import shared behavior from `../../shared` inside `components/`, and from `../shared` inside `Layout.tsx`.
+- Do not import a module from another theme. Move code needed by two themes into `src/themes/shared/`.
+- Give each component file one main component as its default export. Keep plain values and types in the theme's `.ts` file.
+- The modules load together with the layout, so splitting files does not add public requests.
 
 ### ThemeLayoutProps Ownership
 
@@ -317,9 +359,12 @@ Import shared behavior from `src/themes/shared/index.ts` before creating local c
 | Sidebar widgets             | `VpSidebarWidget`                          |
 | Newsletter                  | `VonNewsletter`                            |
 | Ads                         | `AdBlock`, `VonPopupAd`, `useAdsPopup`     |
-| SEO                         | `VonSEO`                                   |
+| SEO                         | `ThemeSeo`                                 |
 | Site logo                   | `ThemeLogo`                                |
 | Configured navigation       | `PublicNavigationLink` component path      |
+| Menu click targets          | `openNavigationTarget(url, actions)`       |
+| Visible and overflow menus  | `getNavigationLayout(settings.navigation)` |
+| Signed-in account menu      | `AccountMenuItems`                         |
 | Article summaries           | `useAISummary`                             |
 | Related posts               | `useRelatedPosts`                          |
 | Profile articles/comments   | `useProfileActivity(targetUser, limit)`    |
@@ -328,7 +373,7 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 
 - `portalHero` for the TechPress/Digest 60 percent desktop lead image
 - `splitHero` for a full-width mobile image that becomes half of the viewport on desktop
-- `articleHero` or `wideArticleHero` for single-content headers
+- `wideArticleHero` for the full-width single-post header used by the bundled themes; `articleHero` remains available for custom themes with narrower headers
 - `gridTwoMd`, `gridThreeMd`, and `gridFourMd` when a grid starts at the `md` breakpoint
 - `gridTwoSm`, `gridThreeSm`, and `gridFourSm` when a grid starts at the `sm` breakpoint
 - `gridThreeFromMd` when the layout changes directly from one to three columns at `md`
@@ -337,6 +382,8 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 - `card`, `hero`, and `content` remain available for backward-compatible custom-theme usage
 
 The helper never upscales an original. A 740-pixel upload stays at 740 pixels; larger uploads can expose 480, 768, 960, and original-width candidates as available.
+
+For single posts, use `useArticlePresentation(post.image, post.content)` and render its `ArticleHero` above the reading column and any sidebar. Pass `presentation.bodyHtml`, `articleMedia` and `mediaPerformance={settings.media?.performance}` to `ContentRenderer`. This displays the selected featured image in a responsive 16:9 frame and moves a matching standalone image, caption and link out of the rendered article body without changing stored content. Other article images retain their original aspect ratios. Unlinked hero and article body images participate in the global lightbox; the hero loads eagerly and the body respects the configured lazy-load preferences. Embedded videos, complex inline media and missing images preserve their existing presentation. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. Wrap the article header and `ArticleHero` in the shared `ArticleLead` component and pass `pending` while the route loads; it draws them as the loading state described below. Keep the reading column centered when the sidebar is absent.
 
 Use `getHeaderIdentityState(settings)` before rendering a custom theme header. Its `showUploadedLogo`, `showFallbackMark`, `showTitle`, and `logoUsesTitleSlot` values implement Logo + Text, Logo Only, Text Only, missing-logo fallback, and legacy-setting compatibility in one place. Then use `ThemeLogo` for an uploaded logo instead of a hand-rolled `<img>`. The shared logo slot keeps normal uploaded logos inside a 112x38 mobile box and 140x45 desktop box, while logo-only mode uses a 150x48 mobile box and 180x56 desktop box without resizing the original file. Pass `logoUsesTitleSlot` and `settings.invertLogoInDarkMode` through to `ThemeLogo`.
 
@@ -389,8 +436,8 @@ Theme React code is not the raw page-source owner. `public/index.php` and the sh
 
 Required rules:
 
-- render `VonSEO` only when `isSystemPluginActive(settings, 'vp_von_seo')` is true
-- pass the current view and selected route data into `VonSEO`; do not build a second metadata tree in the theme
+- render SEO through `ThemeSeo`, which stays idle while the VonSEO plugin is off or `isRoutePending` is true
+- pass the current view and selected route data into `ThemeSeo`; do not build a second metadata tree in the theme
 - let `PublicSite.tsx` provide the fallback document title when VonSEO is inactive
 - never change a post permalink, canonical, breadcrumb, robots directive, schema identity, or publication timestamp in presentation code
 - do not add a theme-owned `<title>`, canonical link, robots tag, Open Graph set, Twitter set, or JSON-LD script
@@ -420,19 +467,59 @@ If a future extension introduces a new public content type or route, React outpu
 - Respect reduced-motion preferences for non-essential movement and avoid animation that blocks interaction.
 - Provide honest loading, empty, error, retry, and disabled states instead of blank containers.
 
+### Loading State
+
+A theme does not draw its own skeleton. Wrap the real markup in the shared `ThemeSkeleton` and give it placeholder posts while data loads. Text becomes grey lines, `ThemeImage`, `SafeImage` and `ArticleHero` become grey frames, and the layout, columns, borders and dark mode come from the theme itself. When the design changes, the loading state changes with it.
+
+Lists:
+
+```tsx
+const isInitialDiscoveryLoading = publicPosts.isLoading && publicPosts.posts.length === 0;
+const cards = isInitialDiscoveryLoading ? skeletonPosts(6) : publicPosts.posts;
+
+<ThemeSkeleton active={isInitialDiscoveryLoading}>
+  <div className="grid gap-8 md:grid-cols-3">
+    {cards.map((post) => (
+      <MyCard key={post.id} post={post} />
+    ))}
+  </div>
+</ThemeSkeleton>;
+```
+
+Articles, using the `isPostRoutePending`, `selectedPost` and `pendingPost` layout props:
+
+```tsx
+const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+const presentation = useArticlePresentation(leadPost.image, leadPost.content);
+
+<ThemeSkeleton active={isPostRoutePending} variant="article" className="min-h-dvh">
+  <h1>{decodeEntities(leadPost.title)}</h1>
+  <ArticleHero post={leadPost} presentation={presentation} />
+  <ContentRenderer articleMedia className="prose" html={sanitizeHtml(presentation.bodyHtml)} />
+</ThemeSkeleton>;
+```
+
+- `pendingPost` is the card data of the article being opened, when a list already loaded it. It gives the header its real line count and shows no image frame for an article without a featured image. `getArticleLeadPost` falls back to a placeholder.
+- Inside `ThemeSkeleton`, `ContentRenderer` draws ordinary paragraphs as grey lines, in the theme's own text width and size. When the text sits in another column than the header, give it its own `<ThemeSkeleton active variant="article-body">`; the header already announces the loading status.
+- `VpSidebarWidget` keeps its card and draws grey rows while its story list loads. Themes add nothing for this.
+- Render only presentational markup inside. Keep VonSEO, comments, AI Summary, Related Posts, ads, sidebar widgets and Load More outside, or render them only when `selectedPost` or real posts exist.
+- Put text in its own element. In `<a><span>#</span> Title</a>` the title has no element, so it gets no grey line; use `<a><span>#</span> <span>Title</span></a>`.
+- The skeleton appears after 300 ms, is hidden from keyboard and screen readers, announces one loading status and respects reduced motion. Themes add nothing for this.
+- Use `PublicRouteLoader` for Page and Profile routes. Images inside article content hold their real size through `ContentRenderer`; themes add nothing for this either.
+
 ### Minimal Theme Skeleton
 
 ```tsx
 import React from 'react';
 import { ThemeLayoutProps } from '../types';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
 import { getPermalink } from '../../utils/siteUtils';
 import {
-  VonSEO,
+  ThemeSeo,
   ContentRenderer,
   decodeEntities,
-  getResponsiveImageAttributes,
+  ArticleHero,
+  useArticlePresentation,
   useAISummary,
   useRelatedPosts,
 } from '../shared';
@@ -441,8 +528,8 @@ const SinglePostView: React.FC<{
   props: ThemeLayoutProps;
   post: NonNullable<ThemeLayoutProps['selectedPost']>;
 }> = ({ props, post }) => {
-  const { posts, settings, currentView, onPostClick } = props;
-  const shouldRenderVonSEO = isSystemPluginActive(settings, 'vp_von_seo');
+  const { posts, settings, currentView, isRoutePending, onPostClick } = props;
+  const presentation = useArticlePresentation(post.image, post.content);
   const aiSummary = useAISummary(settings, post.content || '');
   const relatedPosts = useRelatedPosts(settings, post, posts, (relatedPost) =>
     onPostClick(relatedPost.id)
@@ -450,20 +537,22 @@ const SinglePostView: React.FC<{
 
   return (
     <main>
-      {shouldRenderVonSEO && (
-        <VonSEO settings={settings} currentView={currentView} selectedPost={post} />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedPost={post}
+      />
       {aiSummary?.position === 'top' && aiSummary.component}
 
       <article>
         <h1>{decodeEntities(post.title)}</h1>
-        {post.image && (
-          <img
-            {...getResponsiveImageAttributes(post, 'articleHero')}
-            alt={decodeEntities(post.title)}
-          />
-        )}
-        <ContentRenderer html={post.content || ''} />
+        <ArticleHero post={post} presentation={presentation} />
+        <ContentRenderer
+          html={presentation.bodyHtml}
+          articleMedia
+          mediaPerformance={settings.media?.performance}
+        />
       </article>
 
       {aiSummary?.position === 'bottom' && aiSummary.component}
@@ -505,7 +594,7 @@ This skeleton demonstrates shared ownership only. It is not a complete theme unt
 
 ### Registering a Theme
 
-1. Create `src/themes/my-theme/Layout.tsx`.
+1. Create `src/themes/my-theme/Layout.tsx` and put larger parts in `src/themes/my-theme/components/`, as described in Theme File Structure.
 2. Add `src/themes/my-theme/theme.json` with the same stable theme id.
 3. Add or extend the theme-specific settings type under `ThemeConfig` only when the theme owns configurable fields.
 4. Add a complete `ThemeDefinition` in `src/plugins/von-core/features/themes/themeRegistry.ts`, import its manifest, and add it to `THEMES`.
@@ -667,7 +756,7 @@ export const MyPlugin: PluginDefinition = {
   id: 'vp_my_plugin',
   name: 'My Plugin',
   description: 'Short admin-facing description.',
-  version: '1.28',
+  version: '1.29',
   author: 'VonCMS Team',
   render: (location: PluginLocation, rawConfig?: unknown) => {
     if (location !== 'header_top') return null;

@@ -97,6 +97,14 @@ $mysql = ($argv[1] ?? '') === '--mysql';
 $admin = null;
 $database = '';
 try {
+  require_once $root . '/public/api/schema_repair_helper.php';
+  personalCheck(
+    array_diff(
+      array_keys(voncms_schema_runtime_table_sql()),
+      array_column(voncms_schema_capability_manifest(), 'table'),
+    ) === [],
+    'Every runtime repair table must be covered by the owner status manifest.',
+  );
   if ($mysql) {
     $dsn = getenv('VONCMS_TEST_MYSQL_DSN') ?: '';
     if (!str_starts_with($dsn, 'mysql:') || preg_match('/(?:^|;)dbname=/i', $dsn)) {
@@ -130,7 +138,6 @@ try {
     'CREATE TABLE users(id INT PRIMARY KEY,username VARCHAR(100),display_name VARCHAR(100),email VARCHAR(150),role VARCHAR(32),avatar TEXT,bio TEXT,created_at DATETIME)',
   );
   if ($mysql) {
-    require_once $root . '/public/api/schema_repair_helper.php';
     $pdo->exec(voncms_schema_runtime_table_sql()['user_ai_keys']);
   } else {
     $pdo->exec(
@@ -502,6 +509,9 @@ try {
         var_export(VONCMS_CREDENTIAL_KEY_FILE, true) .
         ');' .
         <<<'PHP'
+        session_id('qa'.bin2hex(random_bytes(8)));
+        session_start(['use_cookies'=>'0','cache_limiter'=>'']);
+        register_shutdown_function(static function(){if(session_status()!==PHP_SESSION_ACTIVE)session_start(['use_cookies'=>'0','cache_limiter'=>'']);session_destroy();});
         $_SESSION['user']=['id'=>$GLOBALS['QA_ID'],'role'=>$GLOBALS['QA_ROLE']];
         function sendApiHeaders($methods='') {}
         class ResponseHelper {
@@ -657,6 +667,8 @@ try {
     $transport .= <<<'PHP'
 
     function voncms_ai_generate_with_fallback(string $key,string $model,array $payload,int $timeout): array {
+      // A held session would freeze the writer's other dashboard requests while the AI answers.
+      if(session_status()===PHP_SESSION_ACTIVE) throw new RuntimeException('AI request holds the session lock');
       $GLOBALS['QA_PROVIDER_CALLS'][]=hash('sha256',$key);
       $fail=$GLOBALS['QA_PROVIDER_FAILURE'];
       return ['ok'=>!$fail,'http_code'=>$fail?401:200,'error_code'=>$fail?'AI_AUTH_FAILED':'','model'=>$model,'fallback_used'=>false,'data'=>['candidates'=>[['content'=>['parts'=>[['text'=>'<p>Fixture text</p>']]],'finishReason'=>'STOP']]]];
@@ -788,10 +800,19 @@ try {
     copy($root . '/public/api/activity/schema.php', $statusHarness . '/api/activity/schema.php');
     mkdir($statusHarness . '/core', 0700);
     copy($root . '/public/core/DataBoundary.php', $statusHarness . '/core/DataBoundary.php');
+    copy($root . '/public/core/ContentMetadata.php', $statusHarness . '/core/ContentMetadata.php');
     copy(
-      $root . '/public/api/schema_repair_helper.php',
-      $statusHarness . '/api/schema_repair_helper.php',
+      $root . '/public/core/RelatedPostIndex.php',
+      $statusHarness . '/core/RelatedPostIndex.php',
     );
+    copy(
+      $root . '/public/api/publication_time_helper.php',
+      $statusHarness . '/api/publication_time_helper.php',
+    );
+    mkdir($statusHarness . '/data', 0700);
+    foreach (['schema_definitions_helper.php', 'schema_repair_helper.php'] as $schemaFile) {
+      copy($root . '/public/api/' . $schemaFile, $statusHarness . '/api/' . $schemaFile);
+    }
     $statusSource = file_get_contents($root . '/public/api/system/check_db_status.php');
     file_put_contents($statusHarness . '/api/system/check_db_status.php', $statusSource);
     file_put_contents(
@@ -826,12 +847,72 @@ try {
       true,
       'system/check_db_status.php',
     );
+    $archiveState = $statusHarness . '/data/schema-capabilities.json.related-posts.state';
+    $archiveLabel = 'Related Posts archive index requires Database Repair';
     $status = $readStatus();
+    personalCheck(
+      $status['body']['needs_repair'] === true && $status['body']['details'] === [$archiveLabel],
+      'An upgraded schema without the archive index must light the owner bell.',
+    );
+    personalCheck(
+      !is_file($archiveState) && !voncms_schema_table_exists($pdo, 'related_post_keywords'),
+      'Status read must not initialize the archive index or its files.',
+    );
+    file_put_contents(
+      $statusHarness . '/api/system/rebuild-related.php',
+      '<?php require __DIR__ . "/../../von_config.php"; require __DIR__ . "/../../core/RelatedPostIndex.php"; echo json_encode(["ready"=>RelatedPostIndex::repair($pdo)]);',
+    );
+    $repairArchive = static fn() => personalRequest(
+      $statusHarness,
+      '1',
+      'Admin',
+      'GET',
+      [],
+      [],
+      true,
+      'system/rebuild-related.php',
+    );
+    personalCheck(
+      ($repairArchive()['body']['ready'] ?? false) === true,
+      'Archive initialization failed.',
+    );
+    $stateBefore = file_get_contents($archiveState);
+    $status = $readStatus();
+    personalCheck(
+      file_get_contents($archiveState) === $stateBefore,
+      'Healthy status mutated archive state.',
+    );
     personalCheck(
       $status['status'] === 200 &&
         $status['body']['needs_repair'] === false &&
         $status['body']['details'] === [],
       'Healthy shipped schema incorrectly triggers the owner repair warning.',
+    );
+    $pending = json_decode($stateBefore, true);
+    $pending['ready'] = false;
+    file_put_contents($archiveState, json_encode($pending));
+    personalCheck(
+      $readStatus()['body']['details'] === [$archiveLabel],
+      'Pending archive index must keep the bell red.',
+    );
+    personalCheck(
+      ($repairArchive()['body']['ready'] ?? false) === true &&
+        $readStatus()['body']['needs_repair'] === false,
+      'Completed repair must clear the archive alert.',
+    );
+    $pdo->exec('DROP TABLE related_post_keywords');
+    personalCheck(
+      $readStatus()['body']['details'] === [$archiveLabel],
+      'Missing archive table must light the bell even with a ready marker.',
+    );
+    personalCheck(
+      !voncms_schema_table_exists($pdo, 'related_post_keywords'),
+      'Status read must not recreate the missing archive table.',
+    );
+    personalCheck(
+      ($repairArchive()['body']['ready'] ?? false) === true &&
+        $readStatus()['body']['needs_repair'] === false,
+      'Recreated archive must clear the alert.',
     );
     $legacySettingId = (int) $pdo
       ->query("SELECT id FROM settings WHERE setting_group='general' AND setting_key='site_name'")
@@ -877,8 +958,8 @@ try {
           $withoutActivityStatus,
         );
         personalCheck(
-          $readStatus()['body']['needs_repair'] === false,
-          'Negative control did not reproduce the missed Activity warning',
+          $readStatus()['body']['needs_repair'] === true,
+          'A removed display label must not suppress the manifest-owned Activity warning',
         );
         file_put_contents($statusHarness . '/api/system/check_db_status.php', $statusSource);
       }
@@ -924,8 +1005,8 @@ try {
     personalCheck($removedStatusFix === 1, 'Status negative control did not remove the fix.');
     file_put_contents($statusHarness . '/api/system/check_db_status.php', $withoutStatusFix);
     personalCheck(
-      $readStatus()['body']['needs_repair'] === false,
-      'Status negative control did not reproduce the missing bell warning.',
+      $readStatus()['body']['needs_repair'] === true,
+      'A removed display label must not suppress the manifest-owned personal key warning.',
     );
     file_put_contents($statusHarness . '/api/system/check_db_status.php', $statusSource);
     // Supported old drift: privacy column and new table absent before Repair.

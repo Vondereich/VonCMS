@@ -53,6 +53,7 @@ function voncms_verify_login_candidate(array|false $user, string $password): boo
     $cost = is_int($costValue) ? $costValue : $workCost;
     $remainingChecks = (1 << max(0, $workCost - $cost)) - 1;
     while ($remainingChecks-- > 0) {
+      // @phpstan-ignore function.resultUnused (deliberate extra work, see above)
       password_verify($password, $hash);
     }
   }
@@ -388,6 +389,10 @@ try {
       true,
     );
 
+    $wait = RateLimiter::retryAfterSeconds($loginRateIdentifier);
+    if ($wait > 0) {
+      header('Retry-After: ' . $wait);
+    }
     ResponseHelper::sendError('Invalid credentials', 401);
   }
 } catch (Exception $e) {

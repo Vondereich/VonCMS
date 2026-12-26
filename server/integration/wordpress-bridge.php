@@ -19,7 +19,13 @@ file_put_contents(
   '<?php require_once ' . var_export($root . '/public/core/DataBoundary.php', true) . ';',
 );
 register_shutdown_function(static function () use ($fixture, &$mysqlServer, &$mysqlSchema) {
-  $GLOBALS['setting'] = null;
+  // An open statement keeps the SQLite file locked on Windows.
+  foreach ($GLOBALS as $name => $value) {
+    if ($value instanceof PDOStatement) {
+      $GLOBALS[$name] = null;
+    }
+  }
+  $value = null;
   $GLOBALS['pdo'] = null;
   gc_collect_cycles();
   if ($mysqlServer instanceof PDO && $mysqlSchema !== null) {
@@ -180,7 +186,10 @@ foreach (
     '<?php require_once ' . var_export($root . '/' . $relative, true) . ';',
   );
 }
-foreach (['wp_import.php', 'wp_wxr_reader_helper.php'] as $name) {
+foreach (
+  ['wp_import.php', 'wp_content_helper.php', 'wp_image_helper.php', 'wp_wxr_reader_helper.php']
+  as $name
+) {
   copy($root . '/public/api/tools/' . $name, $fixture . '/api/tools/' . $name);
 }
 $databaseClass = 'VonCmsFixtureSqlitePDO';
@@ -522,6 +531,527 @@ bridgeCheck(
   'Retry inserted duplicate content',
 );
 
+// Images copied from the old server by hand are used even when the old site is offline.
+$uploadedImages = $fixture . '/wp-content/uploads/2025/03';
+mkdir($uploadedImages, 0700, true);
+$png = base64_decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=',
+);
+foreach (['photo one.png', 'cover.png'] as $name) {
+  file_put_contents($uploadedImages . '/' . $name, $png);
+}
+file_put_contents($uploadedImages . '/fake.png', '<?php echo 1;');
+file_put_contents($fixture . '/outside.png', $png);
+$imageBase = 'https://source.invalid/wp-content/uploads/';
+$imageSources = [
+  'copied' => $imageBase . '2025/03/photo%20one.png',
+  'other-scheme' => 'http://www.source.invalid/wp-content/uploads/2025/03/cover.png',
+  'same-domain' => 'https://target.invalid/blog/wp-content/uploads/2025/03/cover.png',
+  'broken-name' => $imageBase . '2025/03/%ff.png',
+  'missing' => $imageBase . '2025/03/missing.png',
+  'not-an-image' => $imageBase . '2025/03/fake.png',
+  'traversal' => $imageBase . '../../outside.png',
+  'encoded-traversal' => $imageBase . '%2e%2e/%2e%2e/outside.png',
+  'other-site' => 'https://other.invalid/wp-content/uploads/2025/03/cover.png',
+  'same-domain-missing' => 'https://target.invalid/blog/wp-content/uploads/2025/03/gone.png',
+  'missing-again' => $imageBase . '2025/03/missing.png',
+  'external' => 'https://cdn.invalid/banner.png',
+  'inline' => 'data:image/png;base64,' . base64_encode($png),
+];
+$imageItem = str_replace(
+  ['<p>R&amp;D café ', '<wp:postmeta>'],
+  [
+    '<p>' .
+    implode(
+      '',
+      array_map(
+        static fn($name, $src) => '<img alt="' . $name . '" src="' . $src . '">',
+        array_keys($imageSources),
+        $imageSources,
+      ),
+    ),
+    '<wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>77</wp:meta_value></wp:postmeta><wp:postmeta>',
+  ],
+  bridgeItem('uploaded-images'),
+);
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml(
+    $imageItem .
+      '<item><title>Cover</title><wp:post_id>77</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
+      $imageBase .
+      '2025/03/cover.png</wp:attachment_url></item><item><title>Guide</title><wp:post_id>78</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
+      $imageBase .
+      '2025/03/guide.pdf</wp:attachment_url></item>',
+  ),
+);
+$response = bridgeRequest($file);
+bridgeCheck(
+  ($response['success'] ?? false) && !($response['paused'] ?? false),
+  'Import with copied images failed: ' . json_encode($response),
+);
+// Seven different old uploads are missing: a repeated one counts once, outside images never do.
+bridgeCheck(
+  $response['warnings'] === [
+    "Could not copy 7 images of 'uploaded-images' from the old site: ?.png, missing.png, fake.png and more. Add them to the article again.",
+    'Could not copy 1 Media Library file from the old site.',
+  ],
+  'Images that were not copied must be named: ' . json_encode($response['warnings']),
+);
+$imageRow = $pdo
+  ->query("SELECT content, image_url FROM posts WHERE slug = 'uploaded-images'")
+  ->fetch(PDO::FETCH_ASSOC);
+foreach ($imageSources as $name => $src) {
+  preg_match('/<img[^>]*alt="' . $name . '"[^>]*>/', (string) $imageRow['content'], $tag);
+  $isLocal =
+    preg_match('~src="(/blog/uploads/\d{4}/\d{2}/[^"]+\.png)"~', $tag[0] ?? '', $local) === 1;
+  bridgeCheck(
+    $isLocal === in_array($name, ['copied', 'other-scheme', 'same-domain'], true),
+    "Copied image rule is wrong for $name: " . ($tag[0] ?? 'image lost'),
+  );
+  bridgeCheck(
+    !$isLocal || file_get_contents($fixture . substr($local[1], 5)) === $png,
+    "Copied image bytes are wrong for $name",
+  );
+}
+bridgeCheck(
+  str_starts_with((string) $imageRow['image_url'], '/blog/uploads/'),
+  'The featured image was not taken from the copied folder: ' . $imageRow['image_url'],
+);
+bridgeCheck(
+  file_get_contents($uploadedImages . '/cover.png') === $png,
+  'The copied folder must stay as the owner left it',
+);
+
+// Copies from an earlier import are reused, also from another month, once the old site is gone.
+preg_match('~/uploads/(\d{4}/\d{2}/photo20one_[^"]+\.png)~', (string) $imageRow['content'], $copy);
+mkdir($fixture . '/uploads/2020/01', 0700, true);
+$olderCopy = '2020/01/' . basename($copy[1]);
+rename($fixture . '/uploads/' . $copy[1], $fixture . '/uploads/' . $olderCopy);
+rename($fixture . '/wp-content', $fixture . '/wp-content-gone');
+$blank = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+$cover = $imageBase . '2025/03/cover.png';
+$lazyImages = [
+  'lazy-inline' => [$blank, $cover, '~^/blog/uploads/.*/cover_~'],
+  'lazy-old-placeholder' => [$imageSources['copied'], $cover, '~^/blog/uploads/.*/cover_~'],
+  'lazy-outside-blank' => ['https://cdn.invalid/blank.gif', $cover, '~^/blog/uploads/.*/cover_~'],
+  'lazy-outside' => [$blank, 'https://cdn.invalid/real.png', '~^https://cdn\.invalid/real\.png$~'],
+  'lazy-gone' => [$blank, $imageBase . '2025/03/lazy-gone.png', '~/2025/03/lazy-gone\.png$~'],
+  'lazy-good-src' => [
+    $imageSources['copied'],
+    $imageBase . '2025/03/large-gone.png',
+    '~^/blog/uploads/.*/photo20one_~',
+  ],
+];
+$lazyHtml = '';
+foreach ($lazyImages as $name => [$src, $dataSrc]) {
+  $lazyHtml .= '<img alt="' . $name . '" src="' . $src . '" data-src="' . $dataSrc . '">';
+}
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml(
+    str_replace(
+      '<p>R&amp;D café ',
+      '<p><img src="' .
+        $imageSources['copied'] .
+        '">' .
+        $lazyHtml .
+        '<img src="https://cdn.invalid/resize?src=' .
+        $imageBase .
+        '2025/03/a.png">',
+      bridgeItem('later-images'),
+    ) .
+      implode(
+        '',
+        array_map(
+          static fn(
+            $url,
+          ) => '<item><title>File</title><wp:post_id>80</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
+            $url .
+            '</wp:attachment_url></item>',
+          [$imageBase . '2025/03/cover.png', 'https://cdn.invalid/outside.png', ''],
+        ),
+      ),
+  ),
+);
+$response = bridgeRequest($file);
+rename($fixture . '/wp-content-gone', $fixture . '/wp-content');
+bridgeCheck(
+  $response['warnings'] === [
+    "Could not copy 2 images of 'later-images' from the old site: lazy-gone.png, large-gone.png. Add them to the article again.",
+  ],
+  'Only a really missing image may be reported: ' . json_encode($response['warnings']),
+);
+$laterContent = (string) $pdo
+  ->query("SELECT content FROM posts WHERE slug = 'later-images'")
+  ->fetchColumn();
+bridgeCheck(
+  str_contains($laterContent, 'src="/blog/uploads/' . $olderCopy . '"') &&
+    preg_match('~src="/blog/uploads/\d{4}/\d{2}/cover_[^"]+\.png"~', $laterContent) === 1,
+  'An earlier copy was not reused: ' . $laterContent,
+);
+foreach ($lazyImages as $name => [, , $expected]) {
+  preg_match('/<img[^>]*alt="' . $name . '"[^>]*>/', $laterContent, $tag);
+  preg_match('/ src="([^"]*)"/', $tag[0] ?? '', $shown);
+  bridgeCheck(
+    preg_match($expected, $shown[1] ?? '') === 1,
+    "Wrong picture for $name: " . ($tag[0] ?? 'image lost'),
+  );
+}
+
+// WordPress lets a Page and a Post share one address and keeps trashed items in its export.
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+$sharedXml = bridgeXml(
+  bridgeItem('shared', 'page') .
+    bridgeItem('shared') .
+    bridgeItem('shared-2') .
+    bridgeItem('gone__trashed', 'post', '', 'trash') .
+    bridgeItem('gone-page__trashed', 'page', '', 'trash') .
+    bridgeItem('kept-draft', 'post', '', 'draft'),
+);
+$sharedRuns = [];
+for ($run = 0; $run < 2; $run++) {
+  file_put_contents($fixture . '/uploads/temp/' . $file, $sharedXml);
+  $warnings = [];
+  for ($attempt = 0; $attempt < 12; $attempt++) {
+    $response = bridgeRequest($file, 2);
+    bridgeCheck(
+      ($response['success'] ?? false) && !($response['paused'] ?? false),
+      'A shared address or a trashed item stopped the import: ' . json_encode($response),
+    );
+    $warnings = array_merge($warnings, $response['warnings']);
+    if (!$response['has_more']) {
+      break;
+    }
+  }
+  $sharedRuns[] = [$response['imported_total'], $response['skipped_total'], $warnings];
+}
+$slugs = $pdo
+  ->query("SELECT slug FROM posts WHERE slug LIKE 'shared%' OR slug LIKE 'gone%' ORDER BY id")
+  ->fetchAll(PDO::FETCH_COLUMN);
+bridgeCheck(
+  $slugs === ['shared-3', 'shared-2'],
+  'A shared address lost an article or reused the address of another one: ' . json_encode($slugs),
+);
+bridgeCheck(
+  $sharedRuns[0][0] === 4 &&
+    $sharedRuns[0][1] === 2 &&
+    $sharedRuns[1][0] === 0 &&
+    $sharedRuns[1][1] === 6,
+  'A repeated import must not copy the renamed article: ' . json_encode($sharedRuns),
+);
+bridgeCheck(
+  count(preg_grep('/shared-3/', $sharedRuns[0][2]) ?: []) >= 1 &&
+    count(preg_grep('/Trash/', $sharedRuns[0][2]) ?: []) === 2,
+  'The new address and the skipped Trash items must be reported',
+);
+bridgeCheck(
+  (int) $pdo->query("SELECT COUNT(*) FROM pages WHERE slug LIKE 'gone%'")->fetchColumn() === 0 &&
+    $pdo->query("SELECT status FROM posts WHERE slug = 'kept-draft'")->fetchColumn() === 'draft',
+  'Trashed Pages must stay out while drafts are kept',
+);
+
+// Different non-Latin addresses can read the same in Latin letters, or have no Latin spelling at
+// all. Every item must still arrive once, with and without PHP's intl extension.
+$encode = static fn(string $slug): string => strtolower(rawurlencode($slug));
+$namedItem = static fn(string $slug, string $title, string $link = ''): string => strtr(
+  bridgeItem($encode($slug)),
+  [
+    '<title>' . $encode($slug) => '<title>' . $title,
+    '/01/02/' . $encode($slug) . '/<' => '/01/02/' . $encode($slug) . '/' . $link . '<',
+  ],
+);
+$similar = [
+  '会议' => 'Meeting',
+  '回忆' => 'Memory',
+  'pesta-🎉' => 'Party one',
+  'pesta-🎂' => 'Party two',
+  'pesta' => 'Party',
+  '2024年报告' => 'Report',
+  '2024-نتائج' => 'Results',
+  '🎉' => 'Only a symbol',
+];
+$similarItems = '';
+foreach ($similar as $slug => $title) {
+  $similarItems .= $namedItem((string) $slug, $title);
+}
+// Two untitled drafts share a title, and one export can hold the same item twice.
+$similarItems .= $namedItem('tanpa-tajuk', 'Untitled', '?p=1');
+$similarItems .= $namedItem('tanpa-tajuk', 'Untitled', '?p=2');
+$similarItems .= $namedItem('tanpa-tajuk', 'Untitled', '?p=2');
+// An older version stored this address in its encoded form.
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Older import','e6-96-b0-e9-97-bb','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+$similarItems .= $namedItem('新闻', 'Renamed since');
+$similarRuns = [];
+$postCount = static fn(): int => (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn();
+$before = $postCount();
+for ($run = 0; $run < 2; $run++) {
+  $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+  file_put_contents($fixture . '/uploads/temp/' . $file, bridgeXml($similarItems));
+  $warnings = [];
+  for ($attempt = 0; $attempt < 20; $attempt++) {
+    $response = bridgeRequest($file, 5);
+    bridgeCheck(
+      ($response['success'] ?? false) && ($response['errors'] ?? []) === [],
+      'A non-Latin address stopped the import: ' . json_encode($response),
+    );
+    $warnings = array_merge($warnings, $response['warnings']);
+    if (!$response['has_more']) {
+      break;
+    }
+  }
+  $similarRuns[] = [
+    $response['imported_total'],
+    $response['skipped_total'],
+    $postCount() - $before,
+  ];
+}
+unset($postCount); // It holds the connection, which would keep the fixture file locked.
+bridgeCheck(
+  $similarRuns === [[10, 2, 10], [0, 12, 10]],
+  'Similar addresses lost or copied an article: ' . json_encode($similarRuns),
+);
+bridgeCheck(
+  $pdo->query("SELECT title FROM posts WHERE slug = 'pesta'")->fetchColumn() === 'Party',
+  'An article lost its own address to a similar one',
+);
+
+// The addresses are read once with the first scan, not again for every batch.
+file_put_contents($fixture . '/uploads/temp/' . $file, bridgeXml($similarItems));
+bridgeRequest($file, 1);
+$checkpoint = $fixture . '/uploads/temp/' . $file . '.state.json';
+$addresses =
+  json_decode((string) file_get_contents($checkpoint), true)['inspection']['addresses'] ?? [];
+bridgeCheck(
+  ($addresses['pesta'] ?? null) === true && in_array(false, $addresses, true),
+  'The first scan must record real and converted addresses',
+);
+unlink($fixture . '/uploads/temp/' . $file);
+unlink($checkpoint);
+
+// An item that was edited after its import is still the same item, known by its old address.
+$meeting = $pdo
+  ->query("SELECT id, slug FROM posts WHERE title = 'Meeting'")
+  ->fetch(PDO::FETCH_ASSOC);
+$pdo->exec(
+  "UPDATE posts SET title = 'Edited', created_at = '2025-03-03 00:00:00' WHERE id = " .
+    (int) $meeting['id'],
+);
+// A new article that wants the address of an existing one is skipped, but never silently.
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Unrelated','taken','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml($namedItem('会议', 'Meeting') . $namedItem('taken', 'Wants it')),
+);
+$response = bridgeRequest($file);
+bridgeCheck(
+  $response['imported_total'] === 0 && $response['skipped_total'] === 2,
+  'An edited article was imported again: ' . json_encode($response),
+);
+bridgeCheck(
+  count(preg_grep('/Wants it.*Unrelated/', $response['warnings']) ?: []) === 1,
+  'An article skipped for its address must be named: ' . json_encode($response['warnings']),
+);
+
+// Two articles from the same second: the redirect of the old link tells them apart next time.
+foreach (
+  ['plain' => ['新年', 'xin-nian'], 'category' => ['春天', 'chun-tian']]
+  as $style => $names
+) {
+  $pdo->exec(
+    "UPDATE settings SET setting_value = '$style' WHERE setting_key = 'permalink_structure'",
+  );
+  $twins = bridgeXml(
+    $namedItem($names[0], 'Converted twin') .
+      str_replace('/01/02/', '/03/04/', $namedItem($names[1], 'Real twin')),
+  );
+  $twinRuns = [];
+  for ($run = 0; $run < 2; $run++) {
+    $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+    file_put_contents($fixture . '/uploads/temp/' . $file, $twins);
+    $warnings = [];
+    do {
+      $response = bridgeRequest($file);
+      $warnings = array_merge($warnings, $response['warnings']);
+    } while ($response['has_more']);
+    $twinRuns[] = [
+      $response['imported_total'],
+      $response['skipped_total'],
+      count(preg_grep('/^Skipped/', $warnings) ?: []),
+    ];
+  }
+  bridgeCheck(
+    $twinRuns === [[2, 0, 0], [0, 2, 0]],
+    "Articles of the same second were mixed up ($style): " . json_encode($twinRuns),
+  );
+}
+$pdo->exec("UPDATE settings SET setting_value = 'plain' WHERE setting_key = 'permalink_structure'");
+
+// A redirect alone proves nothing: its target can be renamed, unrelated or another website.
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Launch 2024','launch-event','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00'),('Yearly launch','start-2024','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+foreach (['launch' => '/blog/launch-event', 'start' => '/blog/start-2024'] as $old => $to) {
+  $pdo->exec("INSERT INTO redirects (source_url,target_url) VALUES ('/2025/01/02/$old','$to')");
+}
+$hello = $pdo->query("SELECT id FROM posts WHERE title = 'Party'")->fetchColumn();
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Number','$hello','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml(
+    $namedItem('launch', 'New shop') .
+      $namedItem('start', 'New start') .
+      $namedItem('pesta', 'Party'),
+  ),
+);
+$response = bridgeRequest($file);
+bridgeCheck(
+  [$response['imported_total'], $response['skipped_total'], $response['warnings']] === [2, 1, []],
+  'A redirect hid a new article: ' . json_encode($response),
+);
+
+// One coincidence must not hide a new article or send its links to another one.
+$importItems = static function (string $items) use ($fixture): array {
+  $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+  file_put_contents($fixture . '/uploads/temp/' . $file, bridgeXml($items));
+  $warnings = [];
+  do {
+    $response = bridgeRequest($file);
+    bridgeCheck(
+      ($response['success'] ?? false) && ($response['errors'] ?? []) === [],
+      'An identity case stopped the import: ' . json_encode($response),
+    );
+    $warnings = array_merge($warnings, $response['warnings']);
+  } while ($response['has_more']);
+  return [$response['imported_total'], $response['skipped_total'], $warnings];
+};
+$addPost = $pdo->prepare(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES (?,?,'Kept','published',1,?,?)",
+);
+$addRedirect = $pdo->prepare('INSERT INTO redirects (source_url,target_url) VALUES (?,?)');
+$sameSecond = '2025-01-02 09:30:00';
+$otherDate = '2024-05-05 00:00:00';
+foreach (
+  [
+    // New slug, its title, the redirect target, and the unrelated article already there.
+    ['toko', 'New shop', '/blog/kedai', 'kedai', 'Old shop', $sameSecond],
+    ['warung', 'New stall', '/blog/gerai', 'gerai', 'New stall', $otherDate],
+    ['covid', 'Covid', '/blog/covid-19', 'covid-19', 'Covid 19', $otherDate],
+    ['tiket', 'Ticket', 'https://tickets.invalid/tiket-lama', 'tiket-lama', 'Ticket', $sameSecond],
+  ]
+  as [$slug, $title, $to, $otherSlug, $otherTitle, $date]
+) {
+  $addPost->execute([$otherTitle, $otherSlug, $date, $date]);
+  $addRedirect->execute(['/2025/01/02/' . $slug, $to]);
+  $result = $importItems(
+    $namedItem($slug, $title) . str_replace('later-post', $slug, bridgeItem('links-to-' . $slug)),
+  );
+  $newId = $pdo->query("SELECT id FROM posts WHERE slug = '$slug'")->fetchColumn();
+  $body = (string) $pdo
+    ->query("SELECT content FROM posts WHERE slug = 'links-to-$slug'")
+    ->fetchColumn();
+  bridgeCheck(
+    array_slice($result, 0, 2) === [2, 0] &&
+      $newId !== false &&
+      str_contains($body, 'href="https://target.invalid/blog/post/' . $newId . '#part"'),
+    "New article '$slug' was lost or its links go elsewhere: " . json_encode($result) . $body,
+  );
+}
+
+// The same item again, also after an edit here, must stay one article.
+$longSlug = str_repeat('a', 255);
+$pdo
+  ->prepare(
+    "INSERT INTO pages (title,slug,content,status,created_at,updated_at) VALUES ('Long',?,'Kept','published',?,?)",
+  )
+  ->execute([$longSlug, $otherDate, $otherDate]);
+$undated = static fn(
+  string $slug,
+  string $title,
+  string $status = 'publish',
+): string => str_replace(
+  $sameSecond,
+  '0000-00-00 00:00:00',
+  str_replace(
+    $encode($slug) . '</title>',
+    $title . '</title>',
+    bridgeItem($encode($slug), 'post', '', $status),
+  ),
+);
+$noLink = static fn(string $item): string => preg_replace('~<link>.*?</link>~', '', $item) ?? '';
+$importItems($namedItem('majlis', 'Majlis'));
+foreach (
+  [
+    'a similar address in another file' => [$namedItem('majlis-🎉', 'Party'), 1, 'majlis-2'],
+    'two items with one address' => [
+      str_replace(
+        ['<wp:post_type>post', '.invalid/2025/01/02/team/'],
+        ['<wp:post_type>page', '.invalid/team/'],
+        $namedItem('team', 'Team page'),
+      ) . $namedItem('team', 'Team post'),
+      2,
+      'team-2',
+    ],
+    'a full-length address' => [$namedItem($longSlug, 'Long post'), 1, substr($longSlug, 2) . '-2'],
+    'an undated draft' => [$undated('草稿', 'Draft', 'draft'), 1, null],
+    'two undated items without a link' => [
+      $noLink($undated('活动-🎉', 'Event')) . $noLink($undated('活动-🎂', 'Event')),
+      2,
+      null,
+    ],
+  ]
+  as $case => [$items, $total, $numberedSlug]
+) {
+  $first = $importItems($items);
+  sleep($numberedSlug === null ? 1 : 0); // An undated item gets the time of its import.
+  $second = $importItems($items);
+  bridgeCheck(
+    array_slice($first, 0, 2) === [$total, 0] && array_slice($second, 0, 2) === [0, $total],
+    "Import and repeat of $case: " . json_encode([$first, $second]),
+  );
+  if ($numberedSlug !== null) {
+    $edit = $pdo->prepare(
+      "UPDATE posts SET title = 'Edited here', created_at = '2026-02-02 00:00:00' WHERE slug = ?",
+    );
+    $edit->execute([$numberedSlug]);
+    $edited = $edit->rowCount();
+    $third = $importItems($items);
+    bridgeCheck(
+      $edited === 1 && array_slice($third, 0, 2) === [0, $total],
+      "An edited item was imported again, $case: " . json_encode([$edited, $third]),
+    );
+  }
+}
+
+// An address that is taken by another article is named, also when the titles are equal.
+$addPost->execute(['Weekly', 'mingguan', $otherDate, $otherDate]);
+$weekly = $importItems($namedItem('mingguan', 'Weekly'));
+bridgeCheck(
+  array_slice($weekly, 0, 2) === [0, 1] && preg_grep('/^Skipped.*mingguan/', $weekly[2]) !== [],
+  'An article with an equal title was skipped silently: ' . json_encode($weekly),
+);
+// With date permalinks the new article can get the very path that a redirect already uses.
+$pdo->exec("UPDATE settings SET setting_value = 'date' WHERE setting_key = 'permalink_structure'");
+$addPost->execute(['Old stage', 'pentas-lama', $sameSecond, $sameSecond]);
+$addRedirect->execute(['/2025/01/02/pentas', '/blog/2025/01/02/pentas-lama']);
+$shadowed = $importItems($namedItem('pentas', 'New stage'));
+bridgeCheck(
+  $shadowed[0] === 1 && preg_grep('~existing redirect.*/2025/01/02/pentas~', $shadowed[2]) !== [],
+  'A redirect that hides the imported article was not reported: ' . json_encode($shadowed),
+);
+$pdo->exec("UPDATE settings SET setting_value = 'plain' WHERE setting_key = 'permalink_structure'");
+unset($addPost, $addRedirect, $edit);
+
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 file_put_contents(
@@ -704,6 +1234,66 @@ foreach (['post', 'page'] as $zeroType) {
   $zeroRead = null;
   $zeroDelete = null;
 }
+
+// Media Library alt text and captions follow the copied image without replacing local edits.
+require_once $root . '/public/api/tools/wp_image_helper.php';
+$pdo->exec(
+  "CREATE TABLE media (id $identityColumn, filename TEXT, filepath VARCHAR(255), alt_text VARCHAR(255), caption TEXT, description TEXT)",
+);
+$mediaItem = simplexml_load_string(
+  '<item xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:wp="http://wordpress.org/export/1.2/">' .
+    '<title>photo</title><excerpt:encoded><![CDATA[ Tasik <a href="https://x.test">Kenyir</a> &amp; bukit ]]></excerpt:encoded>' .
+    '<wp:postmeta><wp:meta_key>_wp_attached_file</wp:meta_key><wp:meta_value>a.jpg</wp:meta_value></wp:postmeta>' .
+    '<wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value><![CDATA[Bot <b>merah</b> &amp; "biru" — 中文]]></wp:meta_value></wp:postmeta></item>',
+);
+$mediaText = voncms_wp_attachment_text($mediaItem, voncms_wp_fields($mediaItem));
+bridgeCheck(
+  $mediaText === ['alt_text' => 'Bot merah & "biru" — 中文', 'caption' => 'Tasik Kenyir & bukit'],
+  'WordPress attachment alt text or caption was not read as plain text',
+);
+$emptyItem = simplexml_load_string('<item><title>photo</title></item>');
+bridgeCheck(
+  voncms_wp_attachment_text($emptyItem, null) === ['alt_text' => '', 'caption' => ''],
+  'An attachment without text must stay empty',
+);
+$mediaInsert = $pdo->prepare(
+  'INSERT INTO media (filename, filepath, alt_text, caption) VALUES (?, ?, ?, ?)',
+);
+$mediaInsert->execute(['new.jpg', 'uploads/2026/12/new.jpg', null, '']);
+$mediaInsert->execute(['edited.jpg', 'uploads/2026/12/edited.jpg', 'Edited here', null]);
+$mediaInsert->execute(['other.jpg', 'uploads/2026/12/other.jpg', null, null]);
+foreach (['', '/blog', '/uploads'] as $mediaBase) {
+  save_imported_media_text($pdo, $mediaBase . '/uploads/2026/12/new.jpg', $mediaText);
+}
+save_imported_media_text($pdo, '/uploads/2026/12/edited.jpg', $mediaText);
+save_imported_media_text($pdo, '/uploads/2026/12/other.jpg', ['alt_text' => '', 'caption' => '']);
+save_imported_media_text($pdo, '/uploads/2026/12/missing.jpg', $mediaText);
+$mediaRows = $pdo
+  ->query('SELECT alt_text, caption FROM media ORDER BY id')
+  ->fetchAll(PDO::FETCH_NUM);
+bridgeCheck(
+  $mediaRows === [
+    [$mediaText['alt_text'], $mediaText['caption']],
+    ['Edited here', $mediaText['caption']],
+    [null, null],
+  ],
+  'Imported media text was lost, replaced a local edit or reached another image',
+);
+$longItem = simplexml_load_string(
+  '<item xmlns:wp="http://wordpress.org/export/1.2/"><wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value>' .
+    str_repeat('é', 300) .
+    '</wp:meta_value></wp:postmeta></item>',
+);
+bridgeCheck(
+  voncms_wp_attachment_text($longItem, voncms_wp_fields($longItem))['alt_text'] ===
+    str_repeat('é', 255),
+  'Imported alt text exceeded the Media Library limit',
+);
+$importSource = (string) file_get_contents($root . '/public/api/tools/wp_import.php');
+bridgeCheck(
+  str_contains($importSource, 'save_imported_media_text('),
+  'The attachment import no longer saves its alt text and caption',
+);
 
 echo 'WordPress Bridge runtime: ' .
   $checks .

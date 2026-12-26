@@ -1,6 +1,6 @@
 # Installation Guide
 
-> **VonCMS v1.28.10 "The BluePrint".** The installation wizard displays the 1.28 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
+> **VonCMS v1.29.0 "Banyan Root".** The installation wizard displays the 1.29 series label. For a production installation, use the Deploy ZIP from [GitHub Releases](https://github.com/Vondereich/VonCMS/releases), not the Source ZIP.
 
 PHP 8.2 is the compatibility minimum; PHP 8.3+ is recommended. The dashboard recommendation does not block compatible PHP 8.2 sites. Use a supported, security-patched PHP build; CMS updates do not update PHP. See [PHP Runtime Baseline](SECURITY.md#php-runtime-baseline).
 
@@ -19,6 +19,8 @@ VonCMS runs on a standard **LAMP** stack:
 | PHP         | 8.2+ (8.3+ recommended) |
 | MySQL       | 5.7+                    |
 | Storage     | 50MB                    |
+
+Optional: enable the PHP `intl` extension to build slugs from titles in Chinese, Arabic, Thai and other non-Latin scripts. Without it, type the slug for those titles.
 
 Enable the PHP DOM extension for Post/Page HTML saves and WordPress HTML imports. The installer checks the parser before reserving the setup key or accessing the database and reports a missing extension in the setup wizard. HTML saves also fail before writing content if the parser is unavailable; they do not fall back to regex-only filtering.
 
@@ -139,7 +141,7 @@ inspection, but it cannot replace host-root robots configuration.
 
 This guide is for fresh installs. For OTA updates, manual Deploy ZIP replacement, `.htaccess` repair, and rollback steps, read [Upgrade](UPGRADE.md).
 
-The installer creates the shared authentication, analytics, comment-like, audit, and security-log capabilities as part of installation. Later public or admin requests do not silently create these permanent structures. If an older database needs reconciliation, back it up and use the primary-admin **Settings > Tools > Repair Database** action described in the upgrade guide.
+The installer creates the shared authentication, analytics, comment-like, audit, and security-log capabilities as part of installation. Later public or admin requests do not silently create these permanent structures. If an older database needs reconciliation, back it up and use the primary-admin **Settings > Tools > Database Repair** action described in the upgrade guide.
 
 ---
 
@@ -196,4 +198,4 @@ Or via FTP/File Manager: right-click the file → Permissions → set to `644`.
 
 ---
 
-_VonCMS v1.28.10 "The BluePrint"_
+_VonCMS v1.29.0 "Banyan Root"_

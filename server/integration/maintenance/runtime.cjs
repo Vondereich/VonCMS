@@ -391,6 +391,7 @@ module.exports = async function checkMaintenance({
     React,
     {
       '../../../../../utils/pluginRuntime': load('src/utils/pluginRuntime.ts'),
+      '../../../../../utils/googleCodes': load('src/utils/googleCodes.ts'),
     }
   ).GoogleSettings;
   const googleMarkup = (active, enableTracking = true) =>
@@ -410,21 +411,15 @@ module.exports = async function checkMaintenance({
   assert.match(googleMarkup(true, false), /TRACKING DISABLED/);
   assert.doesNotMatch(googleMarkup(true), /PLUGIN INACTIVE|TRACKING DISABLED/);
 
-  const Home = load(
-    'src/themes/default/Layout.tsx',
-    React,
-    {
-      '../shared': new Proxy(
-        {
-          ...shared,
-          usePublicPostsQuery: () => ({ posts: [], total: 0, isLoading: false, hasMore: false }),
-        },
-        { get: (target, key) => target[key] ?? (() => null) }
-      ),
-    },
-    {},
-    '\nexport { HomeView };'
-  ).HomeView;
+  const Home = load('src/themes/default/components/HomeView.tsx', React, {
+    '../../shared': new Proxy(
+      {
+        ...shared,
+        usePublicPostsQuery: () => ({ posts: [], total: 0, isLoading: false, hasMore: false }),
+      },
+      { get: (target, key) => target[key] ?? (() => null) }
+    ),
+  }).default;
   for (const [activeSearchQuery, selectedCategory, expected] of [
     ['', null, /No articles published yet/],
     ['', 'News', /No articles in this category yet/],
@@ -474,7 +469,10 @@ module.exports = async function checkMaintenance({
         {
           ...shared,
           usePublicPostsQuery: () => query,
-          PublicDiscoverySkeleton: () => React.createElement('p', null, 'QA skeleton'),
+          ThemeSkeleton: ({ active, children }) =>
+            React.createElement(React.Fragment, null, active ? 'QA skeleton' : null, children),
+          skeletonPosts: () => [],
+          getArticleLeadPost: () => ({}),
         },
         { get: (target, key) => target[key] ?? (() => null) }
       );

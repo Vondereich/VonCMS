@@ -69,7 +69,7 @@ try {
   $stmt->execute(['id' => $pageId]);
 
   if ($stmt->rowCount() > 0) {
-    voncms_public_cache_clear();
+    voncms_public_cache_clear('page');
 
     try {
       voncms_record_content_audit(

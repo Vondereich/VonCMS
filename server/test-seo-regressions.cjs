@@ -29,35 +29,54 @@ const expectedEncodingOperations = {
   'public/api/get_posts.php': { html_entity_decode: 1 },
   'public/api/install.php': { 'template:htmlspecialchars': 1 },
   'public/api/mail_helper.php': { htmlspecialchars: 4 },
-  'public/api/media_tools.php': { html_entity_decode: 3 },
+  // Contact titles and messages are stored encoded; both readers decode them once.
+  'public/api/contact_honeypot_helper.php': { html_entity_decode: 1 },
   'public/api/reset_password.php': { htmlspecialchars: 2 },
-  'public/api/save_comments.php': { htmlspecialchars: 6 },
+  // The spam check reads the typed text; the stored comment stays encoded.
+  'public/api/save_comments.php': { html_entity_decode: 1, htmlspecialchars: 6 },
   'public/api/submit_contact.php': { html_entity_decode: 1, htmlspecialchars: 2 },
-  'public/api/tools/wp_import.php': { html_entity_decode: 7, htmlspecialchars: 7 },
+  'public/api/tools/wp_content_helper.php': { html_entity_decode: 4, htmlspecialchars: 7 },
+  'public/api/tools/wp_image_helper.php': { html_entity_decode: 4 },
   'public/api/verify_email.php': { htmlspecialchars: 3 },
   'public/core/ResponseHelper.php': { html_entity_decode: 1 },
-  'public/index.php': { html_entity_decode: 3, htmlspecialchars: 45 },
+  'public/document_seo_helper.php': { html_entity_decode: 2 },
+  // The reading view without JavaScript decodes stored titles and names once, then escapes them.
+  'public/document_shell_helper.php': { html_entity_decode: 2, htmlspecialchars: 13 },
+  'public/index.php': { htmlspecialchars: 41 },
+  // Turns a saved src attribute into the file path and the lookup key; never printed as HTML.
+  'public/media_variants.php': { html_entity_decode: 2 },
   'public/news_sitemap_helper.php': { htmlspecialchars: 1 },
   'public/rss.php': { html_entity_decode: 1, htmlspecialchars: 15 },
   'public/search_query_helper.php': { html_entity_decode: 1 },
   'public/seo_route_helper.php': { html_entity_decode: 3 },
-  'public/seo_schema_helper.php': { html_entity_decode: 12, htmlspecialchars: 3 },
+  'public/seo_schema_helper.php': { html_entity_decode: 14, htmlspecialchars: 9 },
   'public/sitemap.php': { htmlspecialchars: 6 },
   'public/von_config.sample.php': { htmlspecialchars: 1 },
   'src/components/editor/postEditorTextHelpers.ts': { decodeEntities: 1 },
   'src/plugins/von-core/features/calendar/CalendarManager.tsx': { decodeEntities: 1 },
   'src/plugins/von-core/features/content/ContentManager.tsx': { decodeEntities: 11 },
   'src/plugins/von-core/features/public/components/Sidebar.tsx': { decodeEntities: 1 },
-  'src/plugins/von-core/features/seo/VonSEO.tsx': { decodeEntities: 4 },
+  'src/plugins/von-core/features/seo/VonSEO.tsx': { decodeEntities: 3 },
   'src/plugins/von-core/features/settings/SettingsManager.tsx': { decodeEntities: 2 },
   'src/plugins/von-core/features/users/UserProfile.tsx': { decodeEntities: 1 },
-  'src/themes/corporate-pro/Layout.tsx': { decodeEntities: 6 },
+  'src/themes/corporate-pro/Layout.tsx': { decodeEntities: 3 },
+  'src/themes/corporate-pro/components/CorporateProfile.tsx': { decodeEntities: 2 },
   'src/themes/corporate-pro/sections/LatestPostsSection.tsx': { decodeEntities: 2 },
-  'src/themes/default/Layout.tsx': { decodeEntities: 10 },
-  'src/themes/digest/Layout.tsx': { decodeEntities: 12 },
-  'src/themes/portfolio/Layout.tsx': { decodeEntities: 8 },
-  'src/themes/prism/Layout.tsx': { decodeEntities: 7 },
-  'src/themes/techpress/Layout.tsx': { decodeEntities: 17 },
+  'src/themes/default/components/HomeView.tsx': { decodeEntities: 4 },
+  'src/themes/default/components/SinglePostView.tsx': { decodeEntities: 3 },
+  'src/themes/default/components/TrendingTicker.tsx': { decodeEntities: 2 },
+  'src/themes/digest/Layout.tsx': { decodeEntities: 3 },
+  'src/themes/digest/components/DigestCard.tsx': { decodeEntities: 2 },
+  'src/themes/digest/components/DigestHero.tsx': { decodeEntities: 4 },
+  'src/themes/digest/components/TrendingTicker.tsx': { decodeEntities: 2 },
+  'src/themes/portfolio/components/ProjectCard.tsx': { decodeEntities: 3 },
+  'src/themes/portfolio/components/SingleProject.tsx': { decodeEntities: 3 },
+  'src/themes/prism/Layout.tsx': { decodeEntities: 6 },
+  'src/themes/prism/components/PrismProfile.tsx': { decodeEntities: 2 },
+  'src/themes/techpress/Layout.tsx': { decodeEntities: 16 },
+  'src/themes/techpress/Profile.tsx': { decodeEntities: 2 },
+  // The shared hero owns the decoded React alt and accessible lightbox label.
+  'src/themes/shared/components/ArticleHero.tsx': { decodeEntities: 2 },
   'src/utils/security.ts': { 'DOMPurify.sanitize': 4 },
   'src/utils/siteUtils.ts': { decodeEntities: 1 },
   'src/utils/textUtils.ts': { 'DOMPurify.sanitize': 1, decodeEntities: 2 },
@@ -601,8 +620,8 @@ const pageAst = ts.createSourceFile(
   ts.ScriptKind.TS
 );
 const appAst = ts.createSourceFile(
-  'App.tsx',
-  read('src/App.tsx'),
+  'PublicContentRoutes.tsx',
+  read('src/routes/PublicContentRoutes.tsx'),
   ts.ScriptTarget.Latest,
   true,
   ts.ScriptKind.TSX
@@ -1021,6 +1040,118 @@ for (const [domain, base] of [
     }
   );
 }
+// One contract for both schema builders: PHP owns the graph, the SPA must produce the same nodes.
+// Listing items exist only in the server document, so ItemList is the single allowed difference.
+const schemaContractProbe = spawnSync(
+  phpBinary,
+  [
+    '-r',
+    `
+define('VONCMS_CORE_LOADED', true);
+function is_https() { return false; }
+date_default_timezone_set('Asia/Kuala_Lumpur');
+$root = $argv[1];
+require $root . '/public/core/ResponseHelper.php';
+require $root . '/public/document_seo_helper.php';
+$content = ['id' => '7', 'slug' => 'contoh', 'title' => 'Tajuk &amp; Isi', 'category' => 'Food & Drink',
+  'author' => 'editor', 'author_name' => 'Editor Satu', 'author_username' => 'editor', 'author_has_profile' => true,
+  'meta_description' => 'Ringkasan.', 'content' => 'Isi.', 'image_url' => '',
+  'created_at' => '2026-10-01 12:00:00', 'published_at' => '2026-10-01 12:00:00', 'updated_at' => '2026-10-02 14:00:00'];
+$profile = ['username' => 'editor', 'display_name' => 'Editor Satu', 'bio' => 'Penulis.', 'avatar' => 'https://cdn.example.test/a.webp'];
+$listing = [['title' => 'Satu', 'url' => '/satu', 'excerpt' => 'x']];
+$rows = [];
+foreach (['https://example.test', 'http://localhost/zangetsu'] as $domain) {
+  foreach (['post', 'page', 'profile', 'category', 'home'] as $view) {
+    foreach (['', '/uploads/share.webp'] as $shareImage) {
+      $image = '';
+      $kind = '';
+      $context = ['path' => 'contoh', 'domainUrl' => $domain, 'siteName' => 'Audit Site',
+        'siteDescription' => 'Audit description', 'logoUrl' => '/uploads/logo.png', 'articleSchemaType' => 'NewsArticle'];
+      if ($view === 'post' || $view === 'page') {
+        $seo = voncms_build_content_document_seo($content, 'Audit Site', 'Audit description');
+        $url = $domain . buildCanonicalContentPath($content, 'slug', $view);
+        $schema = [];
+        voncms_apply_content_schema($schema, $content, $view, $seo['seoDescription'], '', $url, $domain, 'NewsArticle', 'ms');
+        $context += ['post' => $content, 'resolvedContentType' => $view, 'seoTitle' => $seo['seoTitle'], 'seoUrl' => $url];
+      } elseif ($view === 'profile') {
+        $seo = voncms_build_profile_document_seo($profile, 'Audit Site', 'Audit Site', $domain);
+        $schema = $seo['schemaData'];
+        $image = $seo['seoImage'];
+        $kind = 'profile';
+      } else {
+        $isCategory = $view === 'category';
+        $context['path'] = '';
+        $schema = $isCategory
+          ? ['@type' => 'CollectionPage', 'name' => 'News - Audit Site', 'url' => $domain . '/?category=News',
+            'description' => 'News - Audit description']
+          : ['@type' => 'WebSite', 'name' => 'Audit Site', 'url' => $domain . '/', 'description' => 'Audit description'];
+        $context += ['isCategoryLanding' => $isCategory, 'hasHomepageDiscoveryQuery' => $isCategory,
+          'categoryPosts' => $isCategory ? $listing : [], 'categoryPostCount' => 1, 'homepagePosts' => $listing];
+      }
+      $social = voncms_enrich_public_social_schema($schema, [
+        ['url' => $image, 'kind' => $kind], ['url' => $shareImage, 'kind' => 'large'],
+        ['url' => '/uploads/logo.png', 'kind' => 'logo'],
+      ], $domain, $root . '/public');
+      $rows[] = ['domain' => $domain, 'view' => $view, 'shareImage' => $shareImage, 'content' => $content,
+        'profile' => $profile, 'graph' => voncms_build_public_schema_graph($social['schemaData'], $context)];
+    }
+  }
+}
+echo json_encode($rows, JSON_THROW_ON_ERROR);
+`,
+    root,
+  ],
+  { encoding: 'utf8' }
+);
+if (schemaContractProbe.status !== 0 || schemaContractProbe.stderr.trim())
+  throw new Error(schemaContractProbe.stderr || schemaContractProbe.stdout);
+const canonicalSchema = (value, key = '') => {
+  if (/^date(?:Published|Modified)$/.test(key)) return Date.parse(value);
+  if (Array.isArray(value)) return value.map((item) => canonicalSchema(item));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .filter((name) => !(name === 'mainEntity' && value[name]?.['@type'] === 'ItemList'))
+      .map((name) => [name, canonicalSchema(value[name], name)])
+  );
+};
+for (const fixture of JSON.parse(schemaContractProbe.stdout)) {
+  const base = new URL(fixture.domain).pathname.replace(/\/$/, '') + '/';
+  const runtime = makeRuntime(fixture.domain, base);
+  Object.assign(runtime.settings, {
+    permalinkStructure: 'slug',
+    logoUrl: '/uploads/logo.png',
+    ogImageUrl: fixture.shareImage,
+  });
+  const content = {
+    ...fixture.content,
+    author: fixture.content.author_name,
+    author_data: { username: 'editor', hasProfile: true },
+    metaDescription: fixture.content.meta_description,
+    createdAt: fixture.content.created_at,
+    publishedAt: fixture.content.published_at,
+    updatedAt: fixture.content.updated_at,
+  };
+  const [search, view, extra] = {
+    post: ['', 'single-post', { selectedPost: content }],
+    page: ['', 'page', { selectedPage: content }],
+    profile: ['', 'profile', { selectedProfile: fixture.profile }],
+    category: ['?category=News', 'category', { selectedCategory: 'News' }],
+    home: ['', 'home', {}],
+  }[fixture.view];
+  runtime.render(search, view, extra);
+  const script = runtime.dom.document.head.querySelector('script[type="application/ld+json"]');
+  const server = canonicalSchema(fixture.graph);
+  const client = canonicalSchema(JSON.parse(script.textContent));
+  check(
+    'PHP and SPA schema graphs match:' +
+      [fixture.domain, fixture.view, fixture.shareImage || 'no share image'].join(':'),
+    JSON.stringify(client) === JSON.stringify(server),
+    { server, client }
+  );
+}
+
 const datePermalinkVectors = ['date', 'day_name', 'month_name'].flatMap((mode) =>
   [
     [
@@ -1162,11 +1293,6 @@ const siteDescriptionBlock = sliceBetween(
   '$seoDescription = $defaultSeoDescription;',
   '$domainUrl = function_exists'
 );
-const profileDescriptionBlock = sliceBetween(
-  read('public/index.php'),
-  '$profileBio = trim((string)',
-  '$profileAvatar = ResponseHelper'
-);
 const categoryDescriptionBlock = sliceBetween(
   read('public/index.php'),
   '$categoryDescriptionContext =',
@@ -1205,7 +1331,10 @@ const descriptionProbe = spawnSync(
   phpBinary,
   [
     '-r',
-    `require ${JSON.stringify(path.join(root, 'public/seo_schema_helper.php'))};
+    `define('VONCMS_CORE_LOADED', true);
+require ${JSON.stringify(path.join(root, 'public/core/DataBoundary.php'))};
+require ${JSON.stringify(path.join(root, 'public/core/ResponseHelper.php'))};
+require ${JSON.stringify(path.join(root, 'public/document_seo_helper.php'))};
 $samples = json_decode(base64_decode('${Buffer.from(JSON.stringify(descriptionSamples)).toString('base64')}'), true);
 $observed = [];
 foreach ($samples as $sample) {
@@ -1219,9 +1348,8 @@ foreach ($samples as $sample) {
   $selectedCategoryName = 'Technology';
   ${categoryDescriptionBlock}
   $categoryDescription = $seoDescription;
-  $profileUser = ['bio' => $sample['raw']];
-  $profileName = 'Member Example';
-  ${profileDescriptionBlock}
+  $profileUser = ['username' => 'member', 'display_name' => 'Member Example', 'bio' => $sample['raw']];
+  $profileDescription = voncms_build_profile_document_seo($profileUser, $seoTitle, $siteName, '')['seoDescription'];
   $observed[] = ['name' => $sample['name'], 'plain' => $plainContext, 'home' => $homeDescription,
     'category' => $categoryDescription, 'profile' => $profileDescription, 'bootstrap' => $bootstrap];
 }
@@ -1817,6 +1945,8 @@ try {
 
 const fingerprintFiles = [
   'public/index.php',
+  'public/document_seo_helper.php',
+  'public/document_shell_helper.php',
   'public/public_render_helper.php',
   'public/seo_route_helper.php',
   'public/seo_schema_helper.php',

@@ -10,6 +10,7 @@ import {
   SITE_DATE_FORMAT_OPTIONS,
   resolveHeaderIdentityMode,
 } from '../../../../../utils/siteUtils';
+import { getTimeZoneOptions } from '../../../../../utils/timeZones';
 import { Upload, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { AdminPalettePicker } from './AdminPalettePicker';
 
@@ -27,6 +28,22 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
   const [uploading, setUploading] = useState<
     'logo' | 'favicon' | 'ogImage' | 'ogImageSquare' | null
   >(null);
+
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+  const handleSendTestEmail = async () => {
+    setSendingTestEmail(true);
+    try {
+      const res = await vonFetch(API.sendTestEmail, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (data?.success !== true) throw new Error(data?.error || 'Test email was not sent.');
+      toast.success(data.message, { duration: 8000 });
+    } catch (error) {
+      toast.error(getErrorMessage(error), { duration: 10000 });
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
 
   const headerIdentityMode = resolveHeaderIdentityMode(settings);
 
@@ -480,35 +497,11 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             onChange={(e) => onChange('timeZone', e.target.value)}
             className="w-full p-3 rounded-lg border border-slate-300 dark:border-admin-border-strong bg-slate-50 dark:bg-admin-canvas dark:text-white"
           >
-            <option value="UTC">UTC (GMT+0)</option>
-            <option value="Africa/Cairo">Africa/Cairo (GMT+2)</option>
-            <option value="Africa/Johannesburg">Africa/Johannesburg (GMT+2)</option>
-            <option value="Africa/Lagos">Africa/Lagos (GMT+1)</option>
-            <option value="Africa/Nairobi">Africa/Nairobi (GMT+3)</option>
-            <option value="Asia/Dubai">Asia/Dubai (GMT+4)</option>
-            <option value="Asia/Riyadh">Asia/Riyadh (GMT+3)</option>
-            <option value="Asia/Jerusalem">Asia/Jerusalem (GMT+2/3)</option>
-            <option value="Europe/London">Europe/London (GMT+0/1)</option>
-            <option value="Europe/Paris">Europe/Paris (GMT+1/2)</option>
-            <option value="Europe/Istanbul">Europe/Istanbul (GMT+3)</option>
-            <option value="Asia/Karachi">Asia/Karachi (GMT+5)</option>
-            <option value="Asia/Dhaka">Asia/Dhaka (GMT+6)</option>
-            <option value="Asia/Bangkok">Asia/Bangkok (GMT+7)</option>
-            <option value="Asia/Jakarta">Asia/Jakarta (GMT+7)</option>
-            <option value="Asia/Kuala_Lumpur">Asia/Kuala_Lumpur (GMT+8)</option>
-            <option value="Asia/Singapore">Asia/Singapore (GMT+8)</option>
-            <option value="Asia/Manila">Asia/Manila (GMT+8)</option>
-            <option value="Asia/Tokyo">Asia/Tokyo (GMT+9)</option>
-            <option value="Asia/Seoul">Asia/Seoul (GMT+9)</option>
-            <option value="Australia/Sydney">Australia/Sydney (GMT+10/11)</option>
-            <option value="Pacific/Auckland">Pacific/Auckland (GMT+12/13)</option>
-            <option value="America/New_York">America/New_York (GMT-5/-4)</option>
-            <option value="America/Chicago">America/Chicago (GMT-6/-5)</option>
-            <option value="America/Denver">America/Denver (GMT-7/-6)</option>
-            <option value="America/Los_Angeles">America/Los_Angeles (GMT-8/-7)</option>
-            <option value="America/Anchorage">America/Anchorage (GMT-9/-8)</option>
-            <option value="America/Sao_Paulo">America/Sao_Paulo (GMT-3/-2)</option>
-            <option value="Pacific/Honolulu">Pacific/Honolulu (GMT-10)</option>
+            {getTimeZoneOptions(settings.timeZone).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -678,10 +671,27 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             </div>
           )}
           {canManageSecrets && (
-            <p className="text-xs text-slate-500 mt-3 dark:text-gray-400">
-              Configure SMTP for email verification and notifications. For Gmail, use App Password
-              instead of regular password.
-            </p>
+            <>
+              <p className="text-xs text-slate-500 mt-3 dark:text-gray-400">
+                Configure SMTP for email verification and notifications. For Gmail, use App Password
+                instead of regular password.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSendTestEmail}
+                  disabled={sendingTestEmail}
+                  aria-describedby="smtp-test-help"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-admin-border-strong dark:text-slate-200 dark:hover:bg-admin-hover"
+                >
+                  {sendingTestEmail && <Loader2 size={16} className="animate-spin" />}
+                  {sendingTestEmail ? 'Sending test email...' : 'Send test email'}
+                </button>
+                <p id="smtp-test-help" className="text-xs text-slate-500 dark:text-gray-400">
+                  Goes to your own account email and uses the saved settings. Save changes first.
+                </p>
+              </div>
+            </>
           )}
         </div>
         <div>

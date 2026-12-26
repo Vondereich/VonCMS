@@ -142,7 +142,7 @@ try {
 
   // Commit logic
   $pdo->commit();
-  voncms_public_cache_clear();
+  voncms_public_cache_clear('user');
 
   echo json_encode(['success' => true, 'message' => 'User deleted']);
 } catch (Throwable $e) {

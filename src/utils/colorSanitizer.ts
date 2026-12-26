@@ -72,11 +72,66 @@ export const normalizeColor = (color: string): { r: number; g: number; b: number
   return namedColors[c] || null;
 };
 
+/**
+ * Word pastes a list as plain paragraphs that carry their level in an mso-list style and their
+ * marker as text. Rebuild real lists before style cleanup removes that information.
+ */
+const convertWordLists = (doc: Document) => {
+  const listStyle = (node: Element | null) => node?.getAttribute('style') || '';
+  const isItem = (node: Element | null): node is HTMLElement =>
+    node?.tagName === 'P' &&
+    /mso-list:\s*l\d/i.test(listStyle(node)) &&
+    Boolean(node.querySelector('[style*="mso-list:Ignore" i], [style*="mso-list: Ignore" i]'));
+
+  Array.from(doc.querySelectorAll('p')).forEach((first) => {
+    if (!first.isConnected || !isItem(first)) return;
+    const open: { level: number; list: HTMLElement }[] = [];
+    const listId = (node: Element) =>
+      /mso-list:\s*(l\d+)\s+level\d+(\s+lfo\d+)?/i.exec(listStyle(node))?.slice(1).join('');
+    const levelOf = (node: Element) => Number(/\blevel(\d+)/i.exec(listStyle(node))?.[1] || 1);
+    let item: Element | null = first;
+    while (isItem(item)) {
+      const level = levelOf(item);
+      // Another list, or a restarted one, at the outer level is a new list.
+      if (level <= levelOf(first) && listId(item) !== listId(first)) break;
+      const next: Element | null = item.nextElementSibling;
+      const marker = item.querySelector(
+        '[style*="mso-list:Ignore" i], [style*="mso-list: Ignore" i]'
+      );
+      const label = (marker?.textContent || '').replace(/\u00A0/g, ' ').trim();
+      marker?.remove();
+      const type = /^\(?[\p{L}\p{N}]+[.)、]/u.test(label) ? 'ol' : 'ul';
+
+      while (open.length > 1 && open[open.length - 1].level > level) open.pop();
+      let current = open[open.length - 1];
+      const nested = Boolean(current && level > current.level);
+      if (!current || nested || current.list.tagName.toLowerCase() !== type) {
+        const list = doc.createElement(type);
+        // In an outline number such as "2.1." the last part belongs to this list.
+        const start = Number(/(\d+)\D*$/.exec(label)?.[1]);
+        if (type === 'ol' && start > 1) list.setAttribute('start', String(start));
+        if (nested) current.list.lastElementChild?.append(list);
+        else if (current) current.list.after(list);
+        else item.before(list);
+        if (current && !nested) open.pop();
+        current = { level, list };
+        open.push(current);
+      }
+      const row = doc.createElement('li');
+      row.append(...Array.from(item.childNodes));
+      current.list.append(row);
+      item.remove();
+      item = next;
+    }
+  });
+};
+
 export const sanitizeHTML = (html: string): { cleanedHTML: string; removedCount: number } => {
   if (!html) return { cleanedHTML: '', removedCount: 0 };
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
+  convertWordLists(doc);
 
   // Find all elements with inline color styles
   // We query all elements with style attribute

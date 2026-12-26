@@ -64,6 +64,7 @@ try {
     !$postId &&
     $isStaff &&
     voncms_role_has_capability(DataBoundary::userText('role'), 'posts.read_any_protected');
+  $readerId = (int) DataBoundary::userText('id');
   if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
   }
@@ -150,6 +151,28 @@ try {
   $stmt->execute();
   $allComments = DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC));
 
+  // Signed-in readers see their own likes on any device.
+  $likedIds = null;
+  if ($postId && $readerId > 0 && $allComments) {
+    try {
+      $likedStmt = $pdo->prepare(
+        'SELECT comment_id FROM comment_likes WHERE user_id = ? AND comment_id IN (' .
+          implode(',', array_fill(0, count($allComments), '?')) .
+          ')',
+      );
+      $likedStmt->execute([$readerId, ...array_column($allComments, 'id')]);
+      $likedIds = array_fill_keys(
+        array_map(
+          static fn(mixed $id): string => DataBoundary::inputText($id),
+          DataBoundary::column($likedStmt->fetchAll(PDO::FETCH_COLUMN)),
+        ),
+        true,
+      );
+    } catch (PDOException $e) {
+      // Comments stay readable until Database Repair creates the like table.
+    }
+  }
+
   // 2. Process comments into a lookup map
   $commentMap = [];
   foreach ($allComments as $c) {
@@ -176,6 +199,9 @@ try {
       'createdAt' => $c['createdAt'],
       'replies' => [],
     ];
+    if ($likedIds !== null) {
+      $commentMap[$id]['liked'] = isset($likedIds[$id]);
+    }
 
     if ($includePostContext) {
       $commentMap[$id]['post'] =

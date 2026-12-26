@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.28.10 feature baseline for The BluePrint line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.29.0 feature baseline for the Banyan Root line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.28.10 "The BluePrint"
+## Introduction to VonCMS v1.29.0 "Banyan Root"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -49,11 +49,11 @@ It's not trying to be everything. It's trying to be **the right thing** for peop
 - **Your data. Your server. Your rules.** VonCMS keeps your content on your hosting and under your control instead of pushing you into someone else's platform model.
 - **Built for publishers first.** From the admin dashboard to the editor to the theme system, the product is meant to reduce friction for the people doing the publishing work.
 
-### VonCMS v1.28.0 "The BluePrint"
+### VonCMS v1.29.0 "Banyan Root"
 
-_"The BluePrint" - the v1.28.x series, following the closed v1.27.x maintenance baseline._
+_"Banyan Root" - the v1.29.x series, following v1.28.x "The BluePrint"._
 
-**The BluePrint** requires PHP 8.2 or newer; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.28 series label. The editorial Calendar has its own event and audit storage.
+**Banyan Root** requires PHP 8.2 or newer; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. The editorial Calendar has its own event and audit storage.
 
 Grouped admin navigation includes role-aware New Post/New Page/Event shortcuts and direct Plugins/Themes tab links. The internal Calendar provides Month/Agenda views, publication projections, event CRUD, content-author filters and responsive contextual details. Post/Page entries are read-only; event mutations require server-authorized Admin/Moderator access. Existing sites activate its new storage through Primary Admin Database Repair. Other roadmap modules remain planned.
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.28.10 "The BluePrint"`                |
+| Package version | `v1.29.0 "Banyan Root"`                   |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |
@@ -174,7 +174,7 @@ The admin dashboard is where you'll spend most of your time. It should feel good
 - **User manager** - Root/Admin ownership, Moderator review, Writer draft submission, and Member access use one fixed server-side capability policy.
 - **Comment moderation** - approve, reject, reply, track spam. Staff see pending comments, guests see only approved.
 - **Database manager** - inspect, export, import, and repair the active VonCMS database. See [Database Manager](DATABASE_MANAGER.md).
-- **Security dashboard** - login logs, session monitoring, security health at a glance.
+- **Security dashboard** - login logs, security events, and protection status.
 - **Contact forms manager** - build forms, manage submissions, no third-party service needed.
 - **Newsletter manager** - subscriber lists, export CSV, manage subscriptions.
 - **Extensions manager** - toggle plugins, configure settings, all from one place.
@@ -198,7 +198,7 @@ You shouldn't need an SEO degree to make your site visible. VonCMS handles the t
 - **Redirect manager** - 301 redirects with loop detection. No broken links.
 - **Open Graph & social meta** - your links look good when shared on Facebook, Twitter, WhatsApp.
 - **JSON-LD schema output** - structured data for Google rich results.
-- **IndexNow support** - submits the canonical post URL when content is published; indexing remains controlled by each participating search engine.
+- **IndexNow support** - submits the canonical post URL when content is published, including scheduled posts when they go live; indexing remains controlled by each participating search engine.
 - **RSS feed** - full content, images, author metadata. `?limit`, `?category`, `?offset` support.
 
 **Why this matters:** In WordPress, this is Yoast + RankMath + Redirection + IndexNow plugin + RSS customizer. Five plugins. Five update cycles. Five things that can break. In VonCMS, it's just how the system works.
@@ -233,6 +233,7 @@ You shouldn't need an SEO degree to make your site visible. VonCMS handles the t
 - **Newsletter subscribe widget** - capture emails from any page.
 - **Newsletter subscriber manager** - view, export, manage your list. No Mailchimp tax.
 - **Contact form submission** - built-in forms with validation, spam protection, email delivery.
+- **Send test email** - the primary administrator can check the saved SMTP settings from Settings → General.
 - **Ad slots** - header, in-feed, popup placements. Built for AdSense and custom ad networks.
 - **Promo bar** - announcement bar at the top of your site. Leave the destination blank or set it to `#` for a message without a CTA. Uncheck **Allow visitors to dismiss** to hide the close button; the campaign schedule still applies.
 - **Floating gift widget** - seasonal promotions, floating action button.
@@ -266,7 +267,7 @@ These plugins ship with every install. No marketplace. No purchase. No "premium 
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | **VonSEO**              | Full SEO system - Schema.org, OpenGraph, meta tags, sitemap, IndexNow, RSS feed link |
 | **VonAnalytics**        | Privacy-focused visitor tracking dashboard. No Google dependency.                    |
-| **Related Posts**       | Auto-show related articles after each post based on category and tags.               |
+| **Related Posts**       | Show related articles after each post. Relevance uses category and post keywords.    |
 | **Promo Bar**           | Top announcement bar - display notifications above the main menu.                    |
 | **Holiday Gift Widget** | Floating gift icon at bottom right - seasonal promotions and campaigns.              |
 | **AI Summary**          | Auto-extract article summaries - no API, no cost, no delay.                          |

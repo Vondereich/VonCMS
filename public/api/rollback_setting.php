@@ -154,7 +154,7 @@ try {
   }
   $pdo->commit();
   $settingsCommitted = true;
-  voncms_public_cache_clear();
+  voncms_public_cache_clear('settings');
 
   $mirrorWarning = null;
   try {

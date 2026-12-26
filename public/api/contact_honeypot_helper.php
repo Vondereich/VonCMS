@@ -182,3 +182,29 @@ function voncms_contact_honeypot_mark_used(string $nonce): void
   $used[$nonce] = $now;
   $_SESSION['contact_honeypot_used'] = $used;
 }
+
+/** Contact form text is stored HTML-encoded; readers and the form editor need the typed text. */
+function voncms_contact_stored_text(mixed $value): string
+{
+  return html_entity_decode(
+    is_scalar($value) ? (string) $value : '',
+    ENT_QUOTES | ENT_HTML5,
+    'UTF-8',
+  );
+}
+
+/**
+ * The site's own address for [_site_email]. An SMTP login such as "apikey" is not an address.
+ * @param array<array-key, mixed> $settings
+ */
+function voncms_contact_site_email(array $settings): string
+{
+  foreach (['smtpFromEmail', 'smtpUser', 'email_smtp'] as $key) {
+    $value = $settings[$key] ?? null;
+    $email = is_string($value) ? trim($value) : '';
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+      return $email;
+    }
+  }
+  return '';
+}

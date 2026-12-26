@@ -142,33 +142,38 @@ function voncms_prepare_settings_domain_mirror(array $settingsForFile, string $d
   return $settingsForFile;
 }
 
-/** @return list<array{string, string, string, string}> */
+/**
+ * Every setting once: name, group, key and type. A trailing `true` lets guests read it;
+ * without it only admins do. Saving, both settings readers and the JSON mirror use this list.
+ *
+ * @return list<array{0: string, 1: string, 2: string, 3: string, 4?: bool}>
+ */
 function voncms_settings_mappings(): array
 {
   return [
     // General
-    ['siteName', 'general', 'site_name', 'string'],
-    ['siteDescription', 'general', 'site_description', 'string'],
-    ['siteTagline', 'general', 'site_tagline', 'string'],
-    ['site_language', 'general', 'site_language', 'string'],
-    ['postsPerPage', 'general', 'posts_per_page', 'number'],
-    ['metaDescriptionLimit', 'general', 'meta_description_limit', 'number'],
-    ['maintenanceMode', 'general', 'maintenance_mode', 'boolean'],
+    ['siteName', 'general', 'site_name', 'string', true],
+    ['siteDescription', 'general', 'site_description', 'string', true],
+    ['siteTagline', 'general', 'site_tagline', 'string', true],
+    ['site_language', 'general', 'site_language', 'string', true],
+    ['postsPerPage', 'general', 'posts_per_page', 'number', true],
+    ['metaDescriptionLimit', 'general', 'meta_description_limit', 'number', true],
+    ['maintenanceMode', 'general', 'maintenance_mode', 'boolean', true],
     ['emailSmtp', 'general', 'email_smtp', 'string'],
-    ['logoUrl', 'general', 'logo_url', 'string'],
-    ['headerIdentityMode', 'general', 'header_identity_mode', 'string'],
-    ['useLogoAsTitle', 'general', 'use_logo_as_title', 'boolean'],
-    ['invertLogoInDarkMode', 'general', 'invert_logo_in_dark_mode', 'boolean'],
-    ['faviconUrl', 'general', 'favicon_url', 'string'],
-    ['ogImageUrl', 'general', 'og_image_url', 'string'], // Social Share Image
-    ['ogImageSquareUrl', 'general', 'og_image_square_url', 'string'], // Social Share Square (WhatsApp)
-    ['discussionEnabled', 'general', 'discussion_enabled', 'boolean'],
-    ['registrationEnabled', 'general', 'registration_enabled', 'boolean'],
-    ['permalinkStructure', 'general', 'permalink_structure', 'string'],
+    ['logoUrl', 'general', 'logo_url', 'string', true],
+    ['headerIdentityMode', 'general', 'header_identity_mode', 'string', true],
+    ['useLogoAsTitle', 'general', 'use_logo_as_title', 'boolean', true],
+    ['invertLogoInDarkMode', 'general', 'invert_logo_in_dark_mode', 'boolean', true],
+    ['faviconUrl', 'general', 'favicon_url', 'string', true],
+    ['ogImageUrl', 'general', 'og_image_url', 'string', true], // Social Share Image
+    ['ogImageSquareUrl', 'general', 'og_image_square_url', 'string', true], // Social Share Square (WhatsApp)
+    ['discussionEnabled', 'general', 'discussion_enabled', 'boolean', true],
+    ['registrationEnabled', 'general', 'registration_enabled', 'boolean', true],
+    ['permalinkStructure', 'general', 'permalink_structure', 'string', true],
     ['spamKeywords', 'general', 'spam_keywords', 'string'],
-    ['domainUrl', 'general', 'domain_url', 'string'],
-    ['timeZone', 'general', 'time_zone', 'string'],
-    ['dateFormat', 'general', 'date_format', 'string'],
+    ['domainUrl', 'general', 'domain_url', 'string', true],
+    ['timeZone', 'general', 'time_zone', 'string', true],
+    ['dateFormat', 'general', 'date_format', 'string', true],
     ['adminPalette', 'general', 'admin_palette', 'string'],
     // SMTP Settings
     ['smtpHost', 'smtp', 'smtpHost', 'string'],
@@ -180,39 +185,134 @@ function voncms_settings_mappings(): array
     ['smtpFromEmail', 'smtp', 'smtpFromEmail', 'string'],
     // Share Settings
     ['shareScript', 'share', 'shareScript', 'string'],
-    ['sharePlacement', 'share', 'share_placement', 'string'],
+    ['sharePlacement', 'share', 'share_placement', 'string', true],
     // Contact Settings
     ['contactForms', 'contact', 'forms', 'json'],
     // SEO & API
     ['api', 'api', 'config', 'json'],
-    ['seo', 'seo', 'site_config', 'json'],
+    ['seo', 'seo', 'site_config', 'json', true],
     // IndexNow (Instant Indexing)
     ['indexnowEnabled', 'seo', 'indexnow_enabled', 'boolean'],
     ['indexnowKey', 'seo', 'indexnow_key', 'string'],
     // Theme
-    ['activeThemeId', 'theme', 'active_theme_id', 'string'],
-    ['theme', 'theme', 'customization', 'json'],
+    ['activeThemeId', 'theme', 'active_theme_id', 'string', true],
+    ['theme', 'theme', 'customization', 'json', true],
     // Navigation & Sidebar
-    ['navigation', 'navigation', 'menu_items', 'json'],
-    ['sidebarLayout', 'sidebar', 'layout', 'json'],
+    ['navigation', 'navigation', 'menu_items', 'json', true],
+    ['sidebarLayout', 'sidebar', 'layout', 'json', true],
     ['shareTemplates', 'share', 'templates', 'json'],
     // Categories
-    ['categories', 'content', 'categories', 'json'],
+    ['categories', 'content', 'categories', 'json', true],
     // Plugins
-    ['activePlugins', 'plugins', 'active_plugins', 'json'],
-    ['customPlugins', 'plugins', 'custom_plugins', 'json'],
-    ['pluginConfig', 'plugins', 'plugin_config', 'json'],
+    ['activePlugins', 'plugins', 'active_plugins', 'json', true],
+    ['customPlugins', 'plugins', 'custom_plugins', 'json', true],
+    ['pluginConfig', 'plugins', 'plugin_config', 'json', true],
     // Footer
-    ['footerLinks', 'footer', 'links', 'json'],
+    ['footerLinks', 'footer', 'links', 'json', true],
     // Admin Profile
-    ['adminProfile', 'general', 'admin_profile', 'json'],
+    ['adminProfile', 'general', 'admin_profile', 'json', true],
     // Ads Settings
-    ['ads', 'ads', 'ads_config', 'json'],
+    ['ads', 'ads', 'ads_config', 'json', true],
     // Newsletter Settings
-    ['newsletter', 'newsletter', 'newsletter_config', 'json'],
+    ['newsletter', 'newsletter', 'newsletter_config', 'json', true],
     // Analytics (Modern)
-    ['analytics', 'analytics', 'config', 'json'],
+    ['analytics', 'analytics', 'config', 'json', true],
   ];
+}
+
+/**
+ * Rows a guest may read, by group. Older row names are listed beside the current ones.
+ *
+ * @return array<string, list<string>>
+ */
+function voncms_public_setting_keys(): array
+{
+  $keys = [];
+  foreach (voncms_settings_mappings() as $mapping) {
+    if ($mapping[4] ?? false) {
+      $keys[$mapping[1]][] = $mapping[2];
+    }
+  }
+  $keys['ads'][] = 'configuration';
+  $keys['newsletter'][] = 'configuration';
+  $keys['share'][] = 'sharePlacement';
+  $keys['media'] = ['optimization', 'performance'];
+  return $keys;
+}
+
+/**
+ * Place one decoded settings row under the name the dashboard and themes use.
+ * Rows must arrive ordered by group and key, so current names win over older ones.
+ *
+ * @param array<string, mixed> $settings
+ */
+function voncms_assign_setting(array &$settings, string $group, string $key, mixed $value): void
+{
+  /** @var array<string, string>|null $names */
+  static $names = null;
+  if ($names === null) {
+    $names = [];
+    foreach (voncms_settings_mappings() as [$name, $mappedGroup, $mappedKey]) {
+      $names[$mappedGroup . '.' . $mappedKey] = $name;
+    }
+  }
+  $camelKey = lcfirst(str_replace('_', '', ucwords($key, '_')));
+
+  switch ($group . '.' . $key) {
+    case 'general.posts_per_page':
+      $settings['postsPerPage'] = max(6, min(50, (int) DataBoundary::scalar($value)));
+      return;
+    case 'general.meta_description_limit':
+      $limit = filter_var($value, FILTER_VALIDATE_INT);
+      $settings['metaDescriptionLimit'] =
+        is_int($limit) && $limit >= 1 && $limit <= 250 ? $limit : 160;
+      return;
+    case 'general.site_language':
+      $settings['site_language'] = $value;
+      $settings['siteLanguage'] = $value;
+      return;
+    case 'plugins.active_plugins':
+    case 'plugins.custom_plugins':
+    case 'plugins.plugin_config':
+      $settings[$names[$group . '.' . $key]] = voncms_normalize_plugin_settings_value($key, $value);
+      return;
+    case 'ads.configuration':
+    case 'newsletter.configuration':
+      // Canonical rows remain authoritative even when intentionally empty.
+      if (!array_key_exists($group, $settings)) {
+        $settings[$group] = $value;
+      }
+      return;
+    case 'share.share_placement':
+      // Older saves wrote the real choice to sharePlacement.
+      $settings['sharePlacement'] ??= $value;
+      return;
+    case 'seo.robots_txt':
+      $seo = is_array($settings['seo'] ?? null) ? $settings['seo'] : [];
+      $seo['robotsTxt'] = $value;
+      $settings['seo'] = $seo;
+      return;
+  }
+
+  if (
+    $group === 'general' &&
+    in_array(strtolower($key), ['domain_url', 'domainurl', 'siteurl'], true)
+  ) {
+    $settings['domainUrl'] = $value;
+    $settings['siteUrl'] = ResponseHelper::scrubUrl((string) DataBoundary::scalar($value));
+  } elseif ($group === 'media') {
+    $media = is_array($settings['media'] ?? null) ? $settings['media'] : [];
+    $media[$camelKey] =
+      $key === 'logo_url' || $key === 'favicon_url'
+        ? ResponseHelper::scrubUrl((string) DataBoundary::scalar($value))
+        : $value;
+    $settings['media'] = $media;
+  } elseif (isset($names[$group . '.' . $key])) {
+    $settings[$names[$group . '.' . $key]] = $value;
+  } elseif (in_array($group, ['general', 'smtp', 'share'], true)) {
+    // Rows from older versions stay readable under their camelCase name.
+    $settings[$camelKey] = $value;
+  }
 }
 
 /** Rebuild the compatibility snapshot from committed database state, never from a stale draft.

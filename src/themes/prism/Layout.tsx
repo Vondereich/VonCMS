@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import PublicRouteLoader from '../../components/PublicRouteLoader';
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import Gravatar from '../../components/Gravatar';
@@ -6,9 +7,6 @@ import {
   X,
   Search,
   ChevronLeft,
-  Zap,
-  Heart,
-  Share2,
   MessageSquare,
   Terminal,
   Menu,
@@ -26,23 +24,18 @@ import {
   getPermalink,
   getPublicCategoryHref,
   getPublicHomeHref,
-  isPublicHomeTarget,
-  getPublicProfileHref,
 } from '../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../utils/linkEvents';
-import { isSystemPluginActive } from '../../utils/pluginRuntime';
 import ThemeLogo from '../shared/components/ThemeLogo';
 import PublicNavigationLink from '../shared/components/PublicNavigationLink';
 import ThemeImage from '../shared/ThemeImage';
-import {
-  getOverflowNavigationItems,
-  getVisibleNavigationItems,
-  shouldUseTabletBurgerMenu,
-} from '../../utils/navigation';
 
 // Theme SDK
 import {
-  VonSEO,
+  ThemeSeo,
+  getNavigationLayout,
+  openNavigationTarget,
+  AccountMenuItems,
   ContentRenderer,
   VpComments,
   getContentAuthorUsername,
@@ -56,13 +49,16 @@ import {
   PUBLIC_SEARCH_MAX_LENGTH,
   normalizePublicSearchInput,
   usePublicPostsQuery,
-  PublicDiscoverySkeleton,
+  ThemeSkeleton,
+  getArticleLeadPost,
+  skeletonPosts,
   PublicDiscoveryRefreshStatus,
   useAISummary,
   useRelatedPosts,
   decodeEntities,
   sanitizeHtml,
-  hasEmbeddedVideoMarkup,
+  ArticleHero,
+  useArticlePresentation,
   ProseDarkModeStyles,
   AdBlock,
   VonPopupAd,
@@ -72,25 +68,26 @@ import {
 } from '../shared';
 
 import PrismProfile from './components/PrismProfile';
-import {
-  getHeaderIdentityState,
-  getSameSiteCategoryNavigation,
-  normalizeSiteUrl,
-} from '../../utils/siteUtils';
+import { getHeaderIdentityState } from '../../utils/siteUtils';
 
 // Utility for rendering ads safely (Raw HTML)
 
 // Prism Specific Components
+// The coloured copies are drawn by CSS, so crawlers and screen readers get the text once.
 const GlitchText: React.FC<{ text: string }> = ({ text }) => {
   return (
     <span className="relative inline-block group">
       <span className="relative z-10">{text}</span>
-      <span className="absolute top-0 left-0 -z-10 text-red-500 opacity-0 group-hover:opacity-100 group-hover:animate-glitch-1">
-        {text}
-      </span>
-      <span className="absolute top-0 left-0 -z-10 text-blue-500 opacity-0 group-hover:opacity-100 group-hover:animate-glitch-2">
-        {text}
-      </span>
+      <span
+        aria-hidden="true"
+        data-text={text}
+        className="absolute top-0 left-0 -z-10 text-red-500 opacity-0 before:content-[attr(data-text)] group-hover:opacity-100 group-hover:animate-glitch-1"
+      />
+      <span
+        aria-hidden="true"
+        data-text={text}
+        className="absolute top-0 left-0 -z-10 text-blue-500 opacity-0 before:content-[attr(data-text)] group-hover:opacity-100 group-hover:animate-glitch-2"
+      />
     </span>
   );
 };
@@ -129,6 +126,8 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   user,
   isAuthLoading = false,
   isRoutePending = false,
+  isPostRoutePending = false,
+  pendingPost,
   comments,
   allUsers,
   settings,
@@ -162,14 +161,14 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const navigationItems = settings.navigation || [];
-  const visibleNavigationItems = getVisibleNavigationItems(navigationItems);
-  const overflowNavigationItems = getOverflowNavigationItems(navigationItems);
-  const useTabletBurgerMenu = shouldUseTabletBurgerMenu(navigationItems);
-  const desktopNavigationClassName = `${
-    useTabletBurgerMenu ? 'hidden lg:flex' : 'hidden md:flex'
-  } items-center gap-1`;
-  const compactNavigationClassName = useTabletBurgerMenu ? 'lg:hidden' : 'md:hidden';
+  const {
+    navigationItems,
+    visibleNavigationItems,
+    overflowNavigationItems,
+    desktopNavigationVisibility,
+    compactNavigationClassName,
+  } = getNavigationLayout(settings.navigation);
+  const desktopNavigationClassName = `${desktopNavigationVisibility} items-center gap-1`;
 
   const handleClearSearch = () => {
     onPublicSearchChange?.('');
@@ -182,17 +181,13 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
 
   const handleNavigationItem = (nav: import('../../types').NavItem, closeMobileMenu = false) => {
     if (closeMobileMenu) setIsMobileMenuOpen(false);
-    if (isPublicHomeTarget(nav.url)) return handleReturnHome();
-    if (nav.url.startsWith('page:')) {
-      const pageId = nav.url.split(':')[1];
-      const page = pages.find((candidate) => candidate.id === pageId || candidate.slug === pageId);
-      if (onPageClick) return onPageClick(page?.slug || pageId);
-      return;
-    }
-    if (nav.url.startsWith('post:')) return onPostClick(nav.url.split(':')[1]);
-    const categoryTarget = getSameSiteCategoryNavigation(nav.url);
-    if (categoryTarget !== null && onCategoryClick) return onCategoryClick(categoryTarget);
-    window.location.href = normalizeSiteUrl(nav.url);
+    openNavigationTarget(nav.url, {
+      pages,
+      onHome: handleReturnHome,
+      onPageClick,
+      onPostClick,
+      onCategoryClick,
+    });
   };
 
   const publishedPosts = useMemo(() => posts.filter((p) => p.status === 'published'), [posts]);
@@ -234,7 +229,6 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
   };
 
   const colors = colorMap[prismConfig.colorScheme] || colorMap.cyan;
-  const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');
 
   const dynamicStyle = {
     '--color-primary': colors.primary,
@@ -251,6 +245,16 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
 
   // Shared Hooks (v1.9.5)
   // Plugin Hooks (v1.9.9)
+  const leadPost = getArticleLeadPost(selectedPost, pendingPost);
+  const articlePresentation = useArticlePresentation(leadPost.image, leadPost.content);
+  const articleBody = (
+    <ContentRenderer
+      articleMedia
+      mediaPerformance={settings.media?.performance}
+      html={sanitizeHtml(articlePresentation.bodyHtml)}
+      className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
+    />
+  );
   const { component: aiSummary, position: aiSummaryPos } = useAISummary(
     settings,
     selectedPost?.content || ''
@@ -314,16 +318,15 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
     >
       <ProseDarkModeStyles />
       <style>{prismGlobalStyles}</style>
-      {shouldRenderVonSEO && (
-        <VonSEO
-          settings={settings}
-          currentView={currentView}
-          selectedPost={selectedPost}
-          selectedPage={selectedPage}
-          selectedProfile={targetProfile}
-          selectedCategory={selectedCategory}
-        />
-      )}
+      <ThemeSeo
+        isRoutePending={isRoutePending}
+        settings={settings}
+        currentView={currentView}
+        selectedPost={selectedPost}
+        selectedPage={selectedPage}
+        selectedProfile={targetProfile}
+        selectedCategory={selectedCategory}
+      />
 
       {/* Background Grid Effect */}
       <div
@@ -434,18 +437,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
               )}
             </nav>
 
-            {/* Mobile Menu Toggle */}
-            <div className={`${compactNavigationClassName} flex shrink-0 items-center gap-4`}>
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="p-2 text-(--color-primary) hover:text-white transition-colors"
-                aria-label={isMobileMenuOpen ? 'Close Mobile Menu' : 'Open Mobile Menu'}
-              >
-                {isMobileMenuOpen ? <X /> : <Menu />}
-              </button>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-6">
+            <div className="flex shrink-0 items-center gap-3 md:gap-6">
               {isAuthLoading ? (
                 <span
                   className="block h-10 w-20 md:w-40 shrink-0 rounded-sm border border-white/10 bg-white/5 pointer-events-none"
@@ -507,88 +499,21 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                         </div>
                       </div>
 
-                      {/* Menu Items */}
-                      <div className="py-2">
-                        {/* View Profile */}
-                        <a
-                          href={getPublicProfileHref(user.username)}
-                          onClick={(event) =>
-                            handleCrawlableLinkClick(event, () => {
-                              onViewProfile(user.username);
-                              setShowUserDropdown(false);
-                            })
-                          }
-                          className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-slate-300 hover:bg-white/5 hover:text-white"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                            />
-                          </svg>
-                          View Profile
-                        </a>
-
-                        {/* Dashboard (Admin/Moderator/Writer only) */}
-                        {['Admin', 'Moderator', 'Writer'].includes(user.role) && (
-                          <button
-                            onClick={() => {
-                              onNavigateAdmin();
-                              setShowUserDropdown(false);
-                            }}
-                            className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-slate-300 hover:bg-white/5 hover:text-(--color-primary)"
-                          >
-                            <svg
-                              className="w-4 h-4"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                              />
-                            </svg>
-                            Dashboard
-                          </button>
-                        )}
-
-                        {/* Divider */}
-                        <div className="my-2 border-t border-white/10"></div>
-
-                        {/* Logout */}
-                        <button
-                          onClick={() => {
-                            onLogout();
-                            setShowUserDropdown(false);
-                          }}
-                          className="w-full px-4 py-2.5 text-left text-sm font-medium transition-colors flex items-center gap-3 text-red-400 hover:bg-red-500/10"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                            />
-                          </svg>
-                          Logout
-                        </button>
-                      </div>
+                      <AccountMenuItems
+                        user={user}
+                        onViewProfile={onViewProfile}
+                        onNavigateAdmin={onNavigateAdmin}
+                        onLogout={onLogout}
+                        onClose={() => setShowUserDropdown(false)}
+                        profileProps={{
+                          className: 'text-slate-300 hover:bg-white/5 hover:text-white',
+                        }}
+                        dashboardProps={{
+                          className: 'text-slate-300 hover:bg-white/5 hover:text-(--color-primary)',
+                        }}
+                        dividerProps={{ className: 'border-white/10' }}
+                        logoutProps={{ className: 'text-red-400 hover:bg-red-500/10' }}
+                      />
                     </div>
                   )}
                 </div>
@@ -605,6 +530,17 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   </span>
                 </button>
               )}
+
+              {/* Mobile Menu Toggle */}
+              <div className={`${compactNavigationClassName} flex shrink-0 items-center gap-4`}>
+                <button
+                  onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                  className="p-2 text-(--color-primary) hover:text-white transition-colors"
+                  aria-label={isMobileMenuOpen ? 'Close Mobile Menu' : 'Open Mobile Menu'}
+                >
+                  {isMobileMenuOpen ? <X /> : <Menu />}
+                </button>
+              </div>
             </div>
           </div>
         </header>
@@ -674,7 +610,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
           }}
           aria-busy={isCategoryRefreshing || undefined}
         >
-          {isRoutePending ? (
+          {isRoutePending && !isPostRoutePending ? (
             <PublicRouteLoader />
           ) : currentView === 'home' || currentView === 'category' ? (
             <>
@@ -712,16 +648,17 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   )}
                 </div>
               </div>
+              {!selectedCategory && <h1 className="sr-only">{settings.siteName}</h1>}
               {selectedCategory && (
                 <div className="mb-12 text-center relative z-10">
                   <div className="inline-block relative">
                     <div className="absolute inset-0 bg-(--color-primary) blur-3xl opacity-20 rounded-full"></div>
-                    <h2 className="relative text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-2 tracking-tight">
+                    <h1 className="relative text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-2 tracking-tight">
                       <span className="text-(--color-primary) text-lg block mb-2 font-mono uppercase tracking-widest">
                         CATEGORY_VIEW
                       </span>
                       {selectedCategory}
-                    </h2>
+                    </h1>
                   </div>
                   <PublicDiscoveryRefreshStatus
                     active={isCategoryRefreshing}
@@ -743,13 +680,11 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   </div>
                 </div>
               )}
-              {isInitialDiscoveryLoading ? (
-                <PublicDiscoverySkeleton className="mb-12" />
-              ) : publicPosts.error && currentPosts.length === 0 ? (
+              {!isInitialDiscoveryLoading && publicPosts.error && currentPosts.length === 0 ? (
                 <p role="alert" className="py-12 text-center text-sm text-slate-400">
                   {publicPosts.error}
                 </p>
-              ) : currentPosts.length === 0 ? (
+              ) : !isInitialDiscoveryLoading && currentPosts.length === 0 ? (
                 <p role="status" className="py-12 text-center text-sm text-slate-400 wrap-anywhere">
                   {activeSearchQuery
                     ? `No results found for "${activeSearchQuery}".`
@@ -759,104 +694,108 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                 </p>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
-                    {currentPosts.map((post, idx) => (
-                      <React.Fragment key={post.id}>
-                        <article
-                          className="group relative bg-[#0a0a1f]/80 backdrop-blur-md border border-white/5 rounded-2xl overflow-hidden hover:-translate-y-2 transition-all duration-300 prism-card-hover"
-                          onClick={() => onPostClick(post.id)}
-                          style={{ animationDelay: `${idx * 100}ms` }}
-                        >
-                          {/* Neon Border on Hover - handled by CSS now but keeping gradient overlay */}
-                          <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-colors pointer-events-none z-20"></div>
+                  <ThemeSkeleton active={isInitialDiscoveryLoading}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                      {(isInitialDiscoveryLoading ? skeletonPosts(6) : currentPosts).map(
+                        (post, idx) => (
+                          <React.Fragment key={post.id}>
+                            <article
+                              className="group relative bg-[#0a0a1f]/80 backdrop-blur-md border border-white/5 rounded-2xl overflow-hidden hover:-translate-y-2 transition-all duration-300 prism-card-hover"
+                              onClick={() => onPostClick(post.id)}
+                              style={{ animationDelay: `${idx * 100}ms` }}
+                            >
+                              {/* Neon Border on Hover - handled by CSS now but keeping gradient overlay */}
+                              <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-colors pointer-events-none z-20"></div>
 
-                          <div className="h-48 overflow-hidden relative">
-                            <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] to-transparent z-10 opacity-60"></div>
-                            {post.image ? (
-                              <ThemeImage
-                                {...getResponsiveImageAttributes(post, 'gridThreeMd')}
-                                alt={decodeEntities(post.title)}
-                                loading={idx === 0 ? 'eager' : 'lazy'}
-                                fetchPriority={idx === 0 ? 'high' : 'auto'}
-                                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                              />
-                            ) : (
-                              <div className="w-full h-full bg-linear-to-br from-slate-800 to-slate-900 flex items-center justify-center">
-                                <Cpu className="text-white/10 w-16 h-16" />
+                              <div className="h-48 overflow-hidden relative">
+                                <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] to-transparent z-10 opacity-60"></div>
+                                {post.image ? (
+                                  <ThemeImage
+                                    {...getResponsiveImageAttributes(post, 'gridThreeMd')}
+                                    alt={decodeEntities(post.title)}
+                                    loading={idx === 0 ? 'eager' : 'lazy'}
+                                    fetchPriority={idx === 0 ? 'high' : 'auto'}
+                                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-linear-to-br from-slate-800 to-slate-900 flex items-center justify-center">
+                                    <Cpu className="text-white/10 w-16 h-16" />
+                                  </div>
+                                )}
+                                <div className="absolute top-4 left-4 z-20">
+                                  <a
+                                    href={getPublicCategoryHref(post.category)}
+                                    className="px-3 py-1 bg-black/60 backdrop-blur-md border border-white/10 rounded-sm text-xs font-mono text-(--color-secondary) uppercase tracking-wider hover:bg-(--color-secondary)/10 hover:border-(--color-secondary)/50 transition-colors cursor-pointer"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCrawlableLinkClick(e, () =>
+                                        onCategoryClick?.(post.category)
+                                      );
+                                    }}
+                                  >
+                                    {post.category}
+                                  </a>
+                                </div>
                               </div>
-                            )}
-                            <div className="absolute top-4 left-4 z-20">
-                              <a
-                                href={getPublicCategoryHref(post.category)}
-                                className="px-3 py-1 bg-black/60 backdrop-blur-md border border-white/10 rounded-sm text-xs font-mono text-(--color-secondary) uppercase tracking-wider hover:bg-(--color-secondary)/10 hover:border-(--color-secondary)/50 transition-colors cursor-pointer"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleCrawlableLinkClick(e, () =>
-                                    onCategoryClick?.(post.category)
-                                  );
-                                }}
-                              >
-                                {post.category}
-                              </a>
-                            </div>
-                          </div>
 
-                          <div className="p-6 relative z-10">
-                            <div className="flex items-center gap-2 text-xs text-slate-500 font-mono mb-3">
-                              <span>{post.readTime || '5 min read'}</span>
-                            </div>
-                            <h2 className="text-xl font-bold text-white mb-3 leading-tight line-clamp-2 group-hover:text-(--color-primary) transition-colors">
-                              <a
-                                href={getPermalink(post, settings)}
-                                onClick={(event) =>
-                                  handleCrawlableLinkClick(event, () => {
-                                    onPostClick(post.id);
-                                  })
-                                }
-                              >
-                                {decodeEntities(post.title)}
-                              </a>
-                            </h2>
-                            <p className="text-slate-400 text-sm line-clamp-3 mb-6">
-                              {decodeEntities(post.excerpt)}
-                            </p>
-                            <div className="flex items-center justify-between pt-4 border-t border-white/5">
-                              <div className="flex items-center gap-2">
-                                <CyberAvatar
-                                  name={post.author}
-                                  email={
-                                    allUsers.find(
-                                      (u) => u.username === getContentAuthorUsername(post)
-                                    )?.email
-                                  }
-                                  url={
-                                    post.author_data?.avatar ||
-                                    allUsers.find(
-                                      (u) => u.username === getContentAuthorUsername(post)
-                                    )?.avatar
-                                  }
-                                  size="w-6 h-6"
-                                />
-                                <span className="text-xs text-slate-300">{post.author}</span>
+                              <div className="p-6 relative z-10">
+                                <div className="flex items-center gap-2 text-xs text-slate-500 font-mono mb-3">
+                                  <span>{post.readTime || '5 min read'}</span>
+                                </div>
+                                <h2 className="text-xl font-bold text-white mb-3 leading-tight line-clamp-2 group-hover:text-(--color-primary) transition-colors">
+                                  <a
+                                    href={getPermalink(post, settings)}
+                                    onClick={(event) =>
+                                      handleCrawlableLinkClick(event, () => {
+                                        onPostClick(post.id);
+                                      })
+                                    }
+                                  >
+                                    {decodeEntities(post.title)}
+                                  </a>
+                                </h2>
+                                <p className="text-slate-400 text-sm line-clamp-3 mb-6">
+                                  {decodeEntities(post.excerpt)}
+                                </p>
+                                <div className="flex items-center justify-between pt-4 border-t border-white/5">
+                                  <div className="flex items-center gap-2">
+                                    <CyberAvatar
+                                      name={post.author}
+                                      email={
+                                        allUsers.find(
+                                          (u) => u.username === getContentAuthorUsername(post)
+                                        )?.email
+                                      }
+                                      url={
+                                        post.author_data?.avatar ||
+                                        allUsers.find(
+                                          (u) => u.username === getContentAuthorUsername(post)
+                                        )?.avatar
+                                      }
+                                      size="w-6 h-6"
+                                    />
+                                    <span className="text-xs text-slate-300">{post.author}</span>
+                                  </div>
+                                  <ArrowLeft className="text-(--color-primary) rotate-180 w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                                </div>
                               </div>
-                              <ArrowLeft className="text-(--color-primary) rotate-180 w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                            </div>
-                          </div>
-                        </article>
+                            </article>
 
-                        {/* IN-FEED AD INJECTION - Every 6 posts */}
-                        {(idx + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
-                          settings.ads.adsEnabled &&
-                          settings.ads.inFeedAd && (
-                            <div className="col-span-1 md:col-span-2 lg:col-span-3 py-6 ad-slot-flex border-y border-white/5 bg-transparent relative overflow-hidden">
-                              <div className="absolute top-0 left-0 w-full h-px bg-linear-to-r from-transparent via-(--color-primary) to-transparent opacity-30"></div>
-                              <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
-                            </div>
-                          )}
-                      </React.Fragment>
-                    ))}
-                  </div>
-
+                            {/* IN-FEED AD INJECTION - Every 6 posts */}
+                            {!isInitialDiscoveryLoading &&
+                              (idx + 1) % (settings.ads.inFeedFrequency || 6) === 0 &&
+                              settings.ads.adsEnabled &&
+                              settings.ads.inFeedAd && (
+                                <div className="col-span-1 md:col-span-2 lg:col-span-3 py-6 ad-slot-flex border-y border-white/5 bg-transparent relative overflow-hidden">
+                                  <div className="absolute top-0 left-0 w-full h-px bg-linear-to-r from-transparent via-(--color-primary) to-transparent opacity-30"></div>
+                                  <AdBlock content={settings.ads.inFeedAd} slotId="infeed" />
+                                </div>
+                              )}
+                          </React.Fragment>
+                        )
+                      )}
+                    </div>
+                  </ThemeSkeleton>
                   {/* LOAD MORE */}
                   <LoadMoreButton
                     loading={loadingMore}
@@ -890,183 +829,162 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
               </article>
             </div>
           ) : currentView === 'single-post' ? (
-            selectedPost ? (
-              <div className="max-w-4xl mx-auto">
-                <a
-                  href={getPublicHomeHref()}
-                  onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
-                  className="mb-8 flex items-center gap-2 text-slate-400 hover:text-(--color-primary) transition-colors font-mono text-sm"
-                >
-                  <ChevronLeft size={16} /> SYSTEM.RETURN_HOME()
-                </a>
+            selectedPost || isPostRoutePending ? (
+              <ThemeSkeleton active={isPostRoutePending} variant="article" className="min-h-dvh">
+                <div className="max-w-7xl mx-auto">
+                  <a
+                    href={getPublicHomeHref()}
+                    onClick={(event) => handleCrawlableLinkClick(event, handleReturnHome)}
+                    className="mb-8 flex items-center gap-2 text-slate-400 hover:text-(--color-primary) transition-colors font-mono text-sm"
+                  >
+                    <ChevronLeft size={16} /> SYSTEM.RETURN_HOME()
+                  </a>
 
-                <article className="bg-[#0a0a1f]/50 backdrop-blur-xs border border-white/5 rounded-3xl overflow-hidden p-8 md:p-12 relative">
-                  {/* Decorative elements */}
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-(--color-primary)/10 blur-3xl rounded-full pointer-events-none"></div>
+                  <article className="bg-[#0a0a1f]/50 backdrop-blur-xs border border-white/5 rounded-3xl overflow-hidden p-8 md:p-12 relative">
+                    {/* Decorative elements */}
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-(--color-primary)/10 blur-3xl rounded-full pointer-events-none"></div>
 
-                  <header className="mb-12 relative z-10">
-                    <div className="flex flex-wrap items-center gap-4 mb-6">
-                      <a
-                        href={getPublicCategoryHref(selectedPost.category)}
-                        onClick={(event) =>
-                          handleCrawlableLinkClick(event, () =>
-                            onCategoryClick?.(selectedPost.category)
-                          )
-                        }
-                        className="px-3 py-1 bg-(--color-primary)/10 border border-(--color-primary)/30 text-(--color-primary) rounded-sm text-xs font-bold uppercase tracking-widest cursor-pointer hover:bg-(--color-primary)/20 transition-colors"
-                      >
-                        {selectedPost.category}
-                      </a>
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-mono text-slate-500">
-                        <span>
-                          {formatDateTime(
-                            getPostPublishTimestamp(selectedPost),
-                            settings.timeZone,
-                            settings.dateFormat
-                          )}
-                        </span>
-                        <span className="inline-flex items-center gap-2">
-                          <span aria-hidden="true">•</span>
-                          <span>{selectedPost.readTime || '5 min read'}</span>
-                        </span>
-                      </span>
-                    </div>
-                    <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-8 leading-tight tracking-tight">
-                      <GlitchText text={decodeEntities(selectedPost.title)} />
-                    </h1>
-                    <div className="flex items-center gap-4 p-4 bg-white/5 rounded-xl border border-white/5 w-fit">
-                      <CyberAvatar
-                        name={selectedPost.author}
-                        email={
-                          allUsers.find(
-                            (u) => u.username === getContentAuthorUsername(selectedPost)
-                          )?.email
-                        }
-                        url={
-                          selectedPost.author_data?.avatar ||
-                          allUsers.find(
-                            (u) => u.username === getContentAuthorUsername(selectedPost)
-                          )?.avatar
-                        }
-                        size="w-10 h-10"
-                      />
-                      <div>
-                        <div className="text-white font-bold text-sm">{selectedPost.author}</div>
-                        <div className="text-(--color-secondary) text-xs">Author / Admin</div>
-                      </div>
-                    </div>
-                  </header>
-
-                  {/* Only show featured image if it's not already in the content AND content doesn't start with a video */}
-                  {(() => {
-                    if (!selectedPost.image) return null;
-                    // Check if content contains video embeds at the start
-                    if (hasEmbeddedVideoMarkup(selectedPost.content)) return null;
-                    // Extract filename from featured image for more reliable duplicate detection
-                    const imageFilename = selectedPost.image.split('/').pop()?.split('?')[0] || '';
-                    // Check if the exact URL or filename exists in content
-                    const contentHasImage =
-                      selectedPost.content?.includes(selectedPost.image) ||
-                      (imageFilename && selectedPost.content?.includes(imageFilename));
-                    if (contentHasImage) return null;
-                    return (
-                      <div className="w-full h-100 rounded-2xl overflow-hidden mb-12 border border-white/10 relative group">
-                        <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] via-transparent to-transparent opacity-50"></div>
-                        <img
-                          {...getResponsiveImageAttributes(selectedPost, 'articleHero')}
-                          alt={decodeEntities(selectedPost.title)}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    );
-                  })()}
-
-                  {/* AI Summary Plugin */}
-                  {aiSummaryPos === 'top' && aiSummary}
-
-                  {/* Share Buttons (TOP) - if sharePlacement is 'top' */}
-                  {settings.sharePlacement === 'top' && (
-                    <div className="mb-8 pt-4 border-t border-white/10">
-                      <ShareButtons
-                        url={typeof window !== 'undefined' ? window.location.href : ''}
-                        title={decodeEntities(selectedPost.title)}
-                      />
-                    </div>
-                  )}
-
-                  <ContentRenderer
-                    html={sanitizeHtml(selectedPost.content)}
-                    className="prose prose-invert prose-lg max-w-none prose-headings:font-bold prose-headings:text-white prose-p:text-slate-300 prose-a:text-(--color-primary) prose-code:text-(--color-secondary) prose-code:bg-black/50 prose-code:px-1 prose-code:rounded-sm prose-pre:bg-black/80 prose-pre:border prose-pre:border-white/10"
-                  />
-                  {aiSummaryPos === 'bottom' && aiSummary}
-
-                  {/* Tags */}
-                  {selectedPost.keywords && (
-                    <div className="mt-12 pt-8 border-t border-white/10">
-                      <div className="flex flex-wrap gap-2">
-                        {selectedPost.keywords.split(',').map((tag: string, i: number) => (
-                          <span
-                            key={i}
-                            className="px-3 py-1.5 text-sm rounded-full bg-white/5 text-slate-400 hover:bg-(--color-primary)/20 hover:text-(--color-primary) transition-colors"
-                          >
-                            #{tag.trim()}
+                    <header className="mb-12 relative z-10">
+                      <div className="flex flex-wrap items-center gap-4 mb-6">
+                        <a
+                          href={getPublicCategoryHref(leadPost.category)}
+                          onClick={(event) =>
+                            handleCrawlableLinkClick(event, () =>
+                              onCategoryClick?.(leadPost.category)
+                            )
+                          }
+                          className="px-3 py-1 bg-(--color-primary)/10 border border-(--color-primary)/30 text-(--color-primary) rounded-sm text-xs font-bold uppercase tracking-widest cursor-pointer hover:bg-(--color-primary)/20 transition-colors"
+                        >
+                          {leadPost.category}
+                        </a>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-mono text-slate-500">
+                          <span>
+                            {formatDateTime(
+                              getPostPublishTimestamp(leadPost),
+                              settings.timeZone,
+                              settings.dateFormat
+                            )}
                           </span>
-                        ))}
+                          <span className="inline-flex items-center gap-2">
+                            <span aria-hidden="true">•</span>
+                            <span>{leadPost.readTime || '5 min read'}</span>
+                          </span>
+                        </span>
                       </div>
-                    </div>
-                  )}
-
-                  {/* Share Buttons (BOTTOM) - if sharePlacement is 'bottom' */}
-                  {settings.sharePlacement === 'bottom' && (
-                    <div className="mt-12 pt-8 border-t border-white/10">
-                      <ShareButtons
-                        url={typeof window !== 'undefined' ? window.location.href : ''}
-                        title={decodeEntities(selectedPost.title)}
-                      />
-                    </div>
-                  )}
-
-                  {/* Related Posts Plugin */}
-                  {relatedPosts}
-
-                  <div className="mt-16 pt-8 border-t border-white/10">
-                    <div className="flex items-center justify-between mb-8">
-                      <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                        <MessageSquare className="text-(--color-primary)" />
-                        COMMENTS_SECTION
-                      </h3>
-                      <div className="flex gap-2">
-                        <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                          <Heart size={18} />
-                        </button>
-                        <button className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                          <Share2 size={18} />
-                        </button>
+                      <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-8 leading-tight tracking-tight">
+                        <GlitchText text={decodeEntities(leadPost.title)} />
+                      </h1>
+                      <div className="flex items-center gap-4 p-4 bg-white/5 rounded-xl border border-white/5 w-fit">
+                        <CyberAvatar
+                          name={leadPost.author}
+                          email={
+                            allUsers.find((u) => u.username === getContentAuthorUsername(leadPost))
+                              ?.email
+                          }
+                          url={
+                            leadPost.author_data?.avatar ||
+                            allUsers.find((u) => u.username === getContentAuthorUsername(leadPost))
+                              ?.avatar
+                          }
+                          size="w-10 h-10"
+                        />
+                        <div>
+                          <div className="text-white font-bold text-sm">{leadPost.author}</div>
+                          <div className="text-(--color-secondary) text-xs">Author / Admin</div>
+                        </div>
                       </div>
-                    </div>
-                    <VpComments
-                      comments={comments.filter(
-                        (c) => String(c.postId) === String(selectedPost.id)
-                      )}
-                      user={user}
-                      onAddComment={(content) => onAddComment(selectedPost.id, content)}
-                      onLikeComment={onLikeComment}
-                      onReplyComment={onReplyComment}
-                      onLoadMoreComments={onLoadMoreComments}
-                      hasMoreComments={hasMoreComments}
-                      commentsLoading={commentsLoading}
-                      commentsError={commentsError}
-                      onLogin={onLogin}
-                      settings={settings}
-                      onViewProfile={onViewProfile}
-                      themeColors={{
-                        primary: colors.primary,
-                      }}
-                      id="prism-comments"
-                    />
-                  </div>
-                </article>
-              </div>
+                    </header>
+
+                    <ArticleHero
+                      post={leadPost}
+                      presentation={articlePresentation}
+                      className="mb-12"
+                      frameClassName="rounded-2xl border border-white/10 relative group"
+                    >
+                      <div className="absolute inset-0 bg-linear-to-t from-[#0a0a1f] via-transparent to-transparent opacity-50 pointer-events-none" />
+                    </ArticleHero>
+
+                    {isPostRoutePending && (
+                      <div className="max-w-200 mx-auto min-w-0">{articleBody}</div>
+                    )}
+                    {!isPostRoutePending && selectedPost && (
+                      <div className="max-w-200 mx-auto min-w-0">
+                        {/* AI Summary Plugin */}
+                        {aiSummaryPos === 'top' && aiSummary}
+
+                        {/* Share Buttons (TOP) - if sharePlacement is 'top' */}
+                        {settings.sharePlacement === 'top' && (
+                          <div className="mb-8 pt-4 border-t border-white/10">
+                            <ShareButtons
+                              url={typeof window !== 'undefined' ? window.location.href : ''}
+                              title={decodeEntities(selectedPost.title)}
+                            />
+                          </div>
+                        )}
+
+                        {articleBody}
+                        {aiSummaryPos === 'bottom' && aiSummary}
+
+                        {/* Tags */}
+                        {selectedPost.keywords && (
+                          <div className="mt-12 pt-8 border-t border-white/10">
+                            <div className="flex flex-wrap gap-2">
+                              {selectedPost.keywords.split(',').map((tag: string, i: number) => (
+                                <span
+                                  key={i}
+                                  className="px-3 py-1.5 text-sm rounded-full bg-white/5 text-slate-400 hover:bg-(--color-primary)/20 hover:text-(--color-primary) transition-colors"
+                                >
+                                  #{tag.trim()}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Share Buttons (BOTTOM) - if sharePlacement is 'bottom' */}
+                        {settings.sharePlacement === 'bottom' && (
+                          <div className="mt-12 pt-8 border-t border-white/10">
+                            <ShareButtons
+                              url={typeof window !== 'undefined' ? window.location.href : ''}
+                              title={decodeEntities(selectedPost.title)}
+                            />
+                          </div>
+                        )}
+
+                        {/* Related Posts Plugin */}
+                        {relatedPosts}
+
+                        <div className="mt-16 pt-8 border-t border-white/10">
+                          <h3 className="mb-8 text-xl font-bold text-white flex items-center gap-2">
+                            <MessageSquare className="text-(--color-primary)" />
+                            COMMENTS_SECTION
+                          </h3>
+                          <VpComments
+                            comments={comments.filter(
+                              (c) => String(c.postId) === String(selectedPost.id)
+                            )}
+                            user={user}
+                            onAddComment={(content) => onAddComment(selectedPost.id, content)}
+                            onLikeComment={onLikeComment}
+                            onReplyComment={onReplyComment}
+                            onLoadMoreComments={onLoadMoreComments}
+                            hasMoreComments={hasMoreComments}
+                            commentsLoading={commentsLoading}
+                            commentsError={commentsError}
+                            onLogin={onLogin}
+                            settings={settings}
+                            onViewProfile={onViewProfile}
+                            themeColors={{
+                              primary: colors.primary,
+                            }}
+                            id="prism-comments"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                </div>
+              </ThemeSkeleton>
             ) : (
               <div className="flex flex-col items-center justify-center h-64 text-slate-500">
                 <Loader2
@@ -1120,11 +1038,8 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
               )}
 
             <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-              <div className="flex items-center gap-2">
-                <Zap className="text-(--color-primary) w-5 h-5" />
-                <span className="font-bold text-white tracking-wider">{settings.siteName}</span>
-              </div>
-              <div className="flex items-center gap-6">
+              <span className="font-bold text-white tracking-wider">{settings.siteName}</span>
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                 <a
                   href={rssPath}
                   className="text-slate-500 hover:text-slate-300 transition-colors flex items-center gap-1.5"
@@ -1133,6 +1048,7 @@ const PrismLayout: React.FC<ThemeLayoutProps> = ({
                   <Rss size={14} />
                   <span className="text-sm font-mono">RSS</span>
                 </a>
+                <CookiePreferencesButton className="text-slate-500 hover:text-slate-300 transition-colors text-sm font-mono" />
                 <div className="text-slate-500 text-sm font-mono">
                   &copy; {new Date().getFullYear()} {settings.siteName} // Powered by VonCMS
                 </div>

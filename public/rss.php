@@ -12,6 +12,7 @@ voncms_require_discovery_configuration();
 require_once __DIR__ . '/von_config.php';
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/seo_schema_helper.php';
+require_once __DIR__ . '/seo_response_helper.php';
 
 header('Content-Type: application/xml; charset=utf-8');
 
@@ -25,12 +26,7 @@ try {
   // Settings
   $limitValue = $_GET['limit'] ?? 20;
   $limit = is_scalar($limitValue) ? max(1, min(100, (int) $limitValue)) : 20;
-  $categoryValue = $_GET['category'] ?? null;
-  $categoryText = is_string($categoryValue) ? trim($categoryValue) : '';
-  $category =
-    $categoryText !== '' && preg_match('/^[\p{L}\p{N} ._-]+$/u', $categoryText)
-      ? $categoryText
-      : null;
+  $category = voncms_rss_category($_GET['category'] ?? null);
   $offsetValue = $_GET['offset'] ?? 0;
   $offset = is_scalar($offsetValue) ? min(10000, max(0, (int) $offsetValue)) : 0;
 
@@ -284,6 +280,14 @@ try {
   $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
   $stmt->execute();
   $posts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+  foreach ($posts as &$feedPost) {
+    foreach (['title', 'excerpt', 'content', 'category', 'keywords', 'author'] as $feedField) {
+      if (is_string($feedPost[$feedField] ?? null)) {
+        $feedPost[$feedField] = voncms_xml_clean_text($feedPost[$feedField]);
+      }
+    }
+  }
+  unset($feedPost);
 
   // Generate RSS
   $requestPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);

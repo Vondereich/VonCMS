@@ -85,6 +85,25 @@ const validateCommentContent = (content: string): void => {
   }
 };
 
+// A held comment disappears after a reload, so tell its author what happened.
+const notifyHeldForReview = (result: { status?: string; message?: string }) => {
+  if (result.status && result.status !== 'approved') {
+    toast.success(result.message || 'Comment submitted for review');
+  }
+};
+
+const updateComment = (
+  comments: Comment[],
+  commentId: string,
+  change: (comment: Comment) => Comment
+): Comment[] =>
+  comments.map((comment) => {
+    if (comment.id === commentId) return change(comment);
+    return comment.replies?.length
+      ? { ...comment, replies: updateComment(comment.replies, commentId, change) }
+      : comment;
+  });
+
 export function useComments(initialComments: Comment[] = []) {
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [publicCommentPagination, setPublicCommentPagination] = useState<PublicCommentPagination>(
@@ -158,6 +177,7 @@ export function useComments(initialComments: Comment[] = []) {
 
       if (result.success && result.id) {
         setComments((prev) => prev.map((c) => (c.id === tempId ? { ...c, id: result.id } : c)));
+        notifyHeldForReview(result);
       } else {
         // Rollback optimistic update
         setComments((prev) => prev.filter((c) => c.id !== tempId));
@@ -241,6 +261,7 @@ export function useComments(initialComments: Comment[] = []) {
             return c;
           })
         );
+        notifyHeldForReview(result);
       } else {
         // Rollback reply
         setComments((prev) =>
@@ -265,32 +286,17 @@ export function useComments(initialComments: Comment[] = []) {
   const handleLikeComment = useCallback(
     async (commentId: string) => {
       const originalComments = comments;
-      let likedComments: Set<string>;
-      try {
-        const stored = localStorage.getItem('voncms_liked_comments');
-        likedComments = stored ? new Set(JSON.parse(stored)) : new Set();
-      } catch {
-        likedComments = new Set();
-      }
-
-      const wasJustLiked = likedComments.has(commentId);
-      const delta = wasJustLiked ? -1 : 1;
+      const wasLiked = Boolean(
+        flattenCommentTree(comments).find((comment) => comment.id === commentId)?.liked
+      );
+      const delta = wasLiked ? -1 : 1;
 
       setComments((prev) =>
-        prev.map((c) => {
-          if (c.id === commentId) {
-            return { ...c, likes: Math.max(0, c.likes + delta) };
-          }
-          if (c.replies) {
-            return {
-              ...c,
-              replies: c.replies.map((r) =>
-                r.id === commentId ? { ...r, likes: Math.max(0, r.likes + delta) } : r
-              ),
-            };
-          }
-          return c;
-        })
+        updateComment(prev, commentId, (comment) => ({
+          ...comment,
+          liked: !wasLiked,
+          likes: Math.max(0, comment.likes + delta),
+        }))
       );
 
       const commentIdNum = commentId.replace(/[^0-9]/g, '');
@@ -301,6 +307,14 @@ export function useComments(initialComments: Comment[] = []) {
         return false;
       }
 
+      // Another device may have changed this like already; the server has the real state.
+      setComments((prev) =>
+        updateComment(prev, commentId, (comment) => ({
+          ...comment,
+          liked: result.liked ?? comment.liked,
+          likes: result.likes ?? comment.likes,
+        }))
+      );
       return true;
     },
     [comments]

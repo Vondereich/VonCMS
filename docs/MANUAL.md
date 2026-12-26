@@ -1,6 +1,6 @@
-# VonCMS User Manual v1.28.10
+# VonCMS User Manual v1.29.0
 
-This manual covers VonCMS v1.28.10 "The BluePrint". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
+This manual covers VonCMS v1.29.0 "Banyan Root". See the [changelog](../CHANGELOG.md) for changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for available downloads.
 
 ### Personal AI key
 
@@ -53,9 +53,13 @@ During a deletion request, the dialog cannot be dismissed as if the request were
 
 Settings > Google configures Search Console verification, Google Analytics 4 and AdSense. A saved code means configured, not verified ownership, working collection or advertising approval. Google tracking follows the analytics master plugin, its own Enable Tracking switch and the configured consent requirement. Native VonAnalytics is a separate local reporting flow.
 
+Paste either the code or the full tag Google gives you. When they differ, Settings shows the value the site uses. CHECK CODE means the text holds no usable code: Search Console needs the HTML tag method, Analytics needs an ID that starts with `G-`, and AdSense needs `pub-` followed by 16 digits.
+
+VonCMS sends one page view for each page, including clicks inside the site. In Google Analytics, open the web stream's Enhanced measurement settings and turn off "Page changes based on browser history events" under Page views. Otherwise Google counts those clicks a second time.
+
 GA4 privacy and IP handling are managed through Google's service and property controls. The retired IP-masking checkbox was not a GDPR compliance switch; existing stored settings are retained without rewriting them. Review [Google's privacy controls](https://support.google.com/analytics/answer/9019185?hl=en) and the site's actual consent requirements.
 
-Settings > API uses Google Gemini for AI writing and editing. New selections offer Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite and the automatic Flash Latest alias. The default remains 3.6 Flash. Older saved models remain visible only as the current legacy configuration and are not silently replaced when unrelated settings are saved; select a current model explicitly to migrate. Account access, provider retirements and pricing still apply.
+Settings > API uses Google Gemini for AI writing and editing. New selections offer Gemini Helium, 4 Neon, 4 Carbon, 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite and the automatic Flash Latest alias. Neon and Carbon need a paid Google key. The default remains 3.6 Flash. A long article can take up to two minutes. Older saved models remain visible only as the current legacy configuration and are not silently replaced when unrelated settings are saved; select a current model explicitly to migrate. Account access, provider retirements and pricing still apply.
 
 Writing and editing requests, including the existing model-not-found fallback, explicitly send `store: false` to opt out of optional Generate Content request storage. This does not promise zero provider retention: Google's applicable service, safety and abuse-monitoring terms still apply. Built-in local AI Summary is not a Gemini request.
 
@@ -67,7 +71,7 @@ To replace the private encryption key, save/discard outstanding Settings edits, 
 
 ## Editorial Calendar
 
-Open **Content > Calendar** as an Admin or Moderator. Writers, Members and guests have no Calendar access. On an upgraded installation, ask the Primary Admin to run **Database > Schema Repair** if Calendar reports missing storage. Opening the page never creates tables.
+Open **Content > Calendar** as an Admin or Moderator. Writers, Members and guests have no Calendar access. On an upgraded installation, ask the Primary Admin to run **Database > Database Repair** if Calendar reports missing storage. Opening the page never creates tables.
 
 - Use Month or Agenda, previous/next, Today and the month field to navigate. Select a day, then an item, to see its details. The details panel becomes an accessible side drawer on phones/tablets.
 - All, Events / Agenda, Posts and Pages filter record types. Content author filters apply to Post/Page entries, not event organisers. The list shows authors represented in the requested date range, not the complete user directory.
@@ -102,7 +106,7 @@ The Analytics card offers Visitor Traffic and Top Articles. Top Articles lists u
 
 Visitor Traffic totals cover the entire selected 7/30-day period. The chart shows daily visits and daily unique IPs (Strict) or browsers (Balanced). A returning IP/browser is counted once on each active day in the chart, but only once across the selected period in the unique total. Daily unique counts therefore must not be added together to calculate that total; neither mode measures verified individual people.
 
-Collection is separate from reporting. The Primary Admin selects Strict only, Balanced only, or Hybrid in **Extensions > Plugins > VonAnalytics > Settings**. Hybrid records both eligible measurements independently; Dashboard report switching only reads Strict or Balanced history and never changes collection. Existing settings are not silently switched during upgrade. Run Schema Repair before enabling Balanced/Hybrid if their storage is missing. Newly enabled modes have no earlier history; empty results do not prove tracking failure. Consent, blocked cookies, admission limits and storage availability can reduce recorded visits. Never add Strict and Balanced totals together.
+Collection is separate from reporting. The Primary Admin selects Strict only, Balanced only, or Hybrid in **Extensions > Plugins > VonAnalytics > Settings**. Hybrid records both eligible measurements independently; Dashboard report switching only reads Strict or Balanced history and never changes collection. Existing settings are not silently switched during upgrade. Run Database Repair before enabling Balanced/Hybrid if their storage is missing. Newly enabled modes have no earlier history; empty results do not prove tracking failure. Consent, blocked cookies, admission limits and storage availability can reduce recorded visits. Never add Strict and Balanced totals together.
 
 From v1.28.1, recognized crawler/automation User-Agents are excluded from new native visit and content-view measurements, but may still read public articles. A crawler-rendered PHP document also tells the bundled frontend not to send native tracking, including when a cooperative renderer changes its User-Agent. This does not identify all automation: an undeclared bot loading an ordinary document can still look like a browser. Older records are not reclassified or deleted, and neither mode measures verified humans. Search/crawl permissions remain a separate operator policy; this change does not block Exa, Google or Bing from reading content.
 
@@ -131,7 +135,7 @@ For automatic bounded cleanup, configure the existing cron endpoint with a long 
 
 Use `Database Manager` for the database that the current VonCMS install is already connected to.
 
-The active database is defined by `public/von_config.php`. Backup exports SQL from that database. Import runs the uploaded SQL against that same configured database. It does not switch database names based on the uploaded file.
+The active database is defined by `von_config.php` in the website root. Backup exports SQL from that database. Import runs the uploaded SQL against that same configured database. It does not switch database names based on the uploaded file.
 
 Use Import for VonCMS-generated SQL backups. A normal VonCMS backup can drop and recreate tables during restore, so importing into the wrong install can overwrite that install's current data.
 
@@ -234,7 +238,9 @@ Gallery, editor and system-image uploads use the saved Flat or Year/Month folder
 
 ### Moving content from WordPress
 
-Use **Settings > WordPress Bridge** as Primary Admin with a WordPress WXR export and a current backup. The Bridge imports supported Post/Page HTML and images, native excerpts/tags and supported Yoast/Rank Math descriptions. Password-protected items become Drafts with a warning; WordPress passwords are not transferred. Long metadata is shortened to the editor limits with a warning, while articles above 1 MiB pause rather than losing their ending.
+Use **Settings > WordPress Bridge** as Primary Admin with a WordPress WXR export and a current backup. The Bridge imports supported Post/Page HTML and images, native excerpts/tags and supported Yoast/Rank Math descriptions. Password-protected items become Drafts with a warning; WordPress passwords are not transferred. Items in the WordPress Trash are skipped. When a Page and a Post share one address, the second one gets a numbered address, such as `about-2`, and the log names it. Long metadata is shortened to the editor limits with a warning, while articles above 1 MiB pause rather than losing their ending.
+
+The WordPress export contains image addresses, not the images. Import downloads them while the old site is online. If it is offline or its domain has changed, copy its `wp-content/uploads` folder into the VonCMS folder first, with the same path and only its image files. Import copies the images it needs into the Media Library, so delete the copied folder after checking the articles.
 
 Let both import and final link-resolution phases finish. A failed item pauses with its XML/checkpoint retained; resume retries it. A completed import with warnings is not an all-content success claim. Temporary files expire after 24 hours when a later scan cleans them up. Do not change the destination domain or permalink setting during an import.
 
@@ -378,7 +384,16 @@ Treat these as presentation tools. Keep them tidy so they support content instea
 Ads Settings provides Header, In-feed, and Popup snippets. The in-feed interval applies to
 listed posts, not the body of an individual article. Master Ad Switch controls these slots
 and the built-in AdSense loader; a saved AdSense verification tag remains available when
-ads are disabled. Script, iframe, and stylesheet snippets run in an isolated sandbox.
+ads are disabled. The loader does not run on login, admin, install or 404 pages. Script, iframe, and stylesheet snippets run in an isolated sandbox, and clicking one opens the
+advertiser in a new tab. Providers that need cookies on your site may not work there.
+
+Paste the provider's code as supplied. When a script banner is wider than its slot, VonCMS shrinks it
+to fit and keeps its shape. Ads must stay inside their own slot: formats that cover or float over the
+page, or read the article, do not work there.
+
+A standard AdSense ad unit is the exception: Google does not allow it inside a frame, so VonCMS
+renders it in the page for Header, In-feed and custom sidebar widgets. Paste the unit code exactly
+as supplied, with no other script. Do not use AdSense in the Popup slot; Google does not allow it.
 Configure any advertising consent required by your provider separately: the analytics
 consent banner does not gate ad snippets, and a configured Publisher ID does not prove
 Google approval or ad delivery. Custom sidebar widgets remain independently controlled.

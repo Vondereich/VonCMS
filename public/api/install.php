@@ -2,7 +2,7 @@
 
 /**
  * VonCMS - Multi-Stage Safe Installer
- * Version: 1.28 "The BluePrint"
+ * Version: 1.29 "Banyan Root"
  */
 
 // PHP Version Enforcement
@@ -630,6 +630,9 @@ if (writeInstallerFileAtomically($configFile, $configContent, 0600)) {
     # Reject PHP PATH_INFO aliases before any crawler or file fast-path can exit.
     RewriteRule ^.+\.php/ - [R=404,L,NC]
     RewriteRule ^(?:public/)?core(/.*)?$ - [F,L,NC]
+
+    # Hidden folders such as .git stay private when a site is deployed with Git.
+    RewriteRule (?:^|/)\.(?!well-known(?:/|$)) - [F,L]
 
     # =====================================================
     # PRIORITY 1 - VVIP LANE FOR SOCIAL CRAWLERS

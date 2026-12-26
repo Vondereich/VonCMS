@@ -44,7 +44,7 @@ const DEFAULT_TEMPLATE = `<label> Your Name (required)
 
 const DEFAULT_MAIL = {
   to: '[_site_email]',
-  from: '[_site_email]',
+  from: '[your-name] <[your-email]>',
   subject: 'New message from [your-name]',
   body: `From: [your-name] <[your-email]>
 Subject: [your-subject]

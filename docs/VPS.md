@@ -147,6 +147,7 @@ Required PHP extensions for VonCMS:
 - `fileinfo`
 - `json`
 - `gd`
+- `intl` (optional, builds slugs from Chinese, Arabic, Thai and other non-Latin titles)
 - XML support through `DOM`, `XMLReader`, and `SimpleXML` (usually provided by the `php-xml` package)
 - `zip` or `ZipArchive` for OTA updates and ZIP handling
 
@@ -229,7 +230,7 @@ For an intentional `/blog` installation:
 - change `/index.html`, `/api/`, `/data`, `/uploads/`, and `/von_config.php` matches below to their `/blog/...` equivalents
 - scope both OTA blocks to `/blog/temp_update` and `/blog/temp_update/` (and the optional `public/` variants) before running an update
 - change the direct shell rewrite to `location = /blog/index.html { rewrite ^ /blog/index.php last; }` so it cannot escape to a sibling application at the website root
-- change helper regex anchors from `^/api/` to `^/blog/api/`
+- change helper regex anchors from `^/api/` to `^/blog/api/`, and the root page-helper anchor from `^/[a-z_]+_helper` to `^/blog/[a-z_]+_helper`
 - scope the PHP PATH_INFO block to `location ~* ^/blog/.*\.php/ { return 404; }`, still before PHP-FPM, so it rejects VonCMS aliases without blocking a sibling application's PHP routes
 - scope the sensitive-extension regex to `^/blog/.*\.(sql|md|json|log|bak|env|zip|lock)$` so it does not alter a sibling application
 - change the SPA fallback to `location /blog/ { try_files $uri $uri/ /blog/index.php?$query_string; }`
@@ -252,6 +253,8 @@ location ^~ /public/temp_update/ { deny all; }
 # Server-wide security baseline. Add HSTS only after HTTPS works.
 server_tokens off;
 client_max_body_size 70m;
+# AI writing may take two minutes; the Nginx default stops waiting after 60 seconds.
+fastcgi_read_timeout 270s;
 fastcgi_hide_header X-Powered-By;
 add_header Strict-Transport-Security "max-age=31536000" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
@@ -331,7 +334,7 @@ location ~* ^/(?:public/)?core(?:/|$) {
     deny all;
 }
 
-location ~* ^/api/(ai_provider_helper|analytics_consent_helper|contact_honeypot_helper|content_audit_helper|content_embed_helper|content_slug_helper|ImageProcessor|mail_helper|media_library_filter_helper|post_query_helper|post_views_helper|publication_time_helper|public_cache_helper|redirect_loop_helper|role_capability_helper|schema_repair_helper|settings_audit_helper)\.php$ {
+location ~* ^/api/(ai_provider_helper|analytics_consent_helper|contact_honeypot_helper|content_audit_helper|content_embed_helper|content_slug_helper|ImageProcessor|mail_helper|media_library_filter_helper|post_query_helper|post_views_helper|publication_time_helper|public_cache_helper|redirect_loop_helper|role_capability_helper|schema_definitions_helper|schema_repair_helper|settings_audit_helper)\.php$ {
     deny all;
 }
 
@@ -339,7 +342,12 @@ location ~* ^/api/(system/IndexNow|security/SecurityLogger)\.php$ {
     deny all;
 }
 
-location = /api/tools/wp_wxr_reader_helper.php {
+location ~* ^/api/tools/(wp_content_helper|wp_image_helper|wp_wxr_reader_helper)\.php$ {
+    deny all;
+}
+
+# Block the internal page helpers at the website root.
+location ~* ^/[a-z_]+_helper\.php$ {
     deny all;
 }
 
@@ -505,11 +513,16 @@ for path in \
     "/api/public_cache_helper.php" \
     "/api/redirect_loop_helper.php" \
     "/api/role_capability_helper.php" \
+    "/api/schema_definitions_helper.php" \
     "/api/schema_repair_helper.php" \
     "/api/settings_audit_helper.php" \
     "/api/system/IndexNow.php" \
     "/api/security/SecurityLogger.php" \
+    "/api/tools/wp_content_helper.php" \
+    "/api/tools/wp_image_helper.php" \
     "/api/tools/wp_wxr_reader_helper.php" \
+    "/document_seo_helper.php" \
+    "/document_shell_helper.php" \
     "/von_config.php" \
     "/install.lock" \
     "/data/" \
@@ -520,7 +533,7 @@ do
 done
 
 # Concealed runtime paths and missing public media.
-check_code "/api/public-cache/test.json" 404
+check_code "/api/public-cache/test" 404
 check_code "/api/content_audit_helper.php/sdsj" 404
 check_code "/api/verify_email.php/invalid" 404
 check_code "/api.php/invalid?action=get_csrf_token" 404
@@ -686,8 +699,9 @@ server/CDN layer. It is not required for a normal VonCMS install.
 ## Server Tuning
 
 VonCMS already has a lightweight guest JSON cache for public post lists and
-public settings. If you want more performance on a VPS, dedicated server, CDN,
-or LiteSpeed host, tune static delivery first instead of adding full-page cache
+public settings. Public HTML also reuses that settings projection, and reads
+the article itself from the database on every view. If you want more performance
+on a VPS, dedicated server, CDN, or LiteSpeed host, tune static delivery first instead of adding full-page cache
 logic to the CMS core.
 
 ### Safe Cache Targets
@@ -786,7 +800,7 @@ On VPS or dedicated servers, adjust these in `/etc/mysql/my.cnf` or via aaPanel:
 
 - `innodb_buffer_pool_size` - set to 50-70% of available RAM. This keeps indexes in memory and eliminates disk reads for most queries.
 - `innodb_log_file_size` - 256M or higher for write-heavy workloads (frequent publishing, imports).
-- `ft_min_word_len` - default is 4. Lower to 3 if you need shorter keyword matching in FULLTEXT search (requires rebuild: `REPAIR TABLE posts QUICK`).
+- `innodb_ft_min_token_size` - default is 3. Lower to 2 if you need two-letter keywords in FULLTEXT search. Restart the database server, then rebuild the indexes with `ALTER TABLE posts ENGINE=InnoDB` and `ALTER TABLE pages ENGINE=InnoDB`. (`ft_min_word_len` and `REPAIR TABLE` apply only to MyISAM tables, which VonCMS does not use.)
 - `max_connections` - default 151. Increase if you expect high concurrent traffic, but monitor RAM usage per connection.
 
 ### Why Indexes Matter Most

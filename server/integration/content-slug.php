@@ -192,11 +192,8 @@ if (in_array($argv[1] ?? '', ['--mysql', '--mysql-worker'], true)) {
         throw new RuntimeException('Holder did not acquire real database lock');
       }
       $waiter = $start([$mode, $waiterType, $waiterSlug, 'wait', 'commit']);
-      $read = [$waiter[1][1]];
-      $write = $except = null;
-      if (stream_select($read, $write, $except, 0, 200000) !== 0) {
-        throw new RuntimeException('Competing connection bypassed held database lock');
-      }
+      // Windows reports an empty process pipe as readable, so the waiter's own clock is the proof.
+      usleep(400000);
       $waiterResult = null;
       if ($action === 'timeout') {
         $waiterResult = $finish($waiter);
@@ -211,8 +208,10 @@ if (in_array($argv[1] ?? '', ['--mysql', '--mysql-worker'], true)) {
         $waiterResult = $finish($waiter);
       }
       $children = [];
+      if (!is_array($waiterResult) || $waiterResult['elapsed'] < 0.35) {
+        throw new RuntimeException('Competing connection bypassed held database lock');
+      }
       if (
-        !is_array($waiterResult) ||
         $holderResult['status'] !== ($action === 'fail' ? 500 : 200) ||
         $waiterResult['status'] !== $expected
       ) {
@@ -513,6 +512,37 @@ try {
 foreach (['posts', 'pages'] as $table) {
   if ((int) $pdo->query("SELECT COUNT(*) FROM {$table}")->fetchColumn() !== 6) {
     throw new RuntimeException('Slug checks changed existing records');
+  }
+  $checks++;
+}
+// The browser and the server must build the same address from a title.
+$slugCases = json_decode((string) file_get_contents(__DIR__ . '/slug-cases.json'), true);
+foreach ($slugCases as $title => $expected) {
+  $actual = voncms_normalize_ascii_content_slug((string) $title);
+  if ($actual !== $expected || voncms_normalize_ascii_content_slug($actual) !== $actual) {
+    throw new RuntimeException("Slug for {$title} is '{$actual}', expected '{$expected}'");
+  }
+  $checks++;
+}
+// Other scripts have no letters in the shared tables; the optional intl extension reads them.
+$serverSlugCases = json_decode(
+  (string) file_get_contents(__DIR__ . '/slug-server-cases.json'),
+  true,
+);
+if (class_exists('Transliterator')) {
+  foreach ($serverSlugCases as $title => $expected) {
+    $actual = voncms_normalize_ascii_content_slug((string) $title);
+    if ($actual !== $expected) {
+      throw new RuntimeException("Slug for {$title} is '{$actual}', expected '{$expected}'");
+    }
+    $checks++;
+  }
+  $longSlug = voncms_normalize_ascii_content_slug(str_repeat('新闻', 120));
+  if (
+    strlen($longSlug) > 255 ||
+    preg_match('/^(?:xin-wen-)+(?:xin|wen|xin-wen)$/', $longSlug) !== 1
+  ) {
+    throw new RuntimeException("A long title must end on a whole word: {$longSlug}");
   }
   $checks++;
 }

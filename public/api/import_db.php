@@ -62,7 +62,9 @@ if ($file['size'] > 50 * 1024 * 1024) {
 }
 
 // Increase limits for large imports without leaving the request unbounded forever.
-set_time_limit(300);
+if (function_exists('set_time_limit')) {
+  set_time_limit(300);
+}
 ini_set('memory_limit', '512M'); // Increase memory
 
 function getImportMysqlBufferedQueryAttribute(): ?int
@@ -298,14 +300,16 @@ function iterateSqlStatementsFromFile($path)
         if ($char === "'" && !$inDoubleQuote && !$inBacktick) {
           $buffer .= $char;
           if ($inSingleQuote) {
+            // An escaped quote is content; only an unescaped pair is a doubled quote.
+            if (isSqlQuoteEscaped($line, $i)) {
+              continue;
+            }
             if ($next === "'") {
               $buffer .= $next;
               $i++;
               continue;
             }
-            if (!isSqlQuoteEscaped($line, $i)) {
-              $inSingleQuote = false;
-            }
+            $inSingleQuote = false;
           } else {
             $inSingleQuote = true;
           }
@@ -315,14 +319,15 @@ function iterateSqlStatementsFromFile($path)
         if ($char === '"' && !$inSingleQuote && !$inBacktick) {
           $buffer .= $char;
           if ($inDoubleQuote) {
+            if (isSqlQuoteEscaped($line, $i)) {
+              continue;
+            }
             if ($next === '"') {
               $buffer .= $next;
               $i++;
               continue;
             }
-            if (!isSqlQuoteEscaped($line, $i)) {
-              $inDoubleQuote = false;
-            }
+            $inDoubleQuote = false;
           } else {
             $inDoubleQuote = true;
           }

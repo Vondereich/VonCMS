@@ -869,6 +869,7 @@ if (($argv[1] ?? '') === '--worker') {
     $_SESSION['user'] = ['id' => '1', 'role' => 'Root'];
     $input = $options['input'] ?? [];
     if ($endpoint === 'contact/get_forms.php') {
+      require_once $root . '/public/api/contact_honeypot_helper.php';
       $_SERVER['REQUEST_METHOD'] = 'GET';
     }
   } elseif ($endpoint === 'newsletter_subscribe.php') {
@@ -959,6 +960,7 @@ if (($argv[1] ?? '') === '--worker') {
         : ['action' => 'delete', 'commentId' => $case === 'not-owner' ? '12' : '10'];
   } elseif ($endpoint === 'get_settings.php') {
     require $root . '/public/public_render_helper.php';
+    require_once $root . '/public/core/SettingsStorage.php';
     require $root . '/public/api/ai_provider_helper.php';
     function voncms_public_cache_key(string $scope, array $parts): string
     {
@@ -977,6 +979,7 @@ if (($argv[1] ?? '') === '--worker') {
     {
       return true;
     }
+    require_once $root . '/public/api/public_cache_helper.php';
     $_SERVER['REQUEST_METHOD'] = 'GET';
     if (($options['actor'] ?? null) === null) {
       unset($_SESSION['user']);
@@ -1430,7 +1433,8 @@ function actionRun(string $directory, array $requests, ?callable $whileReady = n
         JSON_THROW_ON_ERROR,
       );
       actionCheck(
-        !$result['fatal'] && is_array($result['body']),
+        !$result['fatal'] &&
+          (is_array($result['body']) || ($options['query']['format'] ?? '') === 'csv'),
         'Invalid endpoint output: ' . $result['output'],
       );
       $result['diagnostics'] = $stderr;
@@ -2207,6 +2211,7 @@ function actionSettingsChecks(): void
         'json',
       ],
       ['general', 'admin_palette', 'harbour-amber', 'string'],
+      ['general', 'spam_keywords', 'casino, judi', 'string'],
       ['general', 'discussion_enabled', 'false', 'boolean'],
       ['sidebar', 'layout', '[{"type":"profile","isVisible":true}]', 'json'],
       ['theme', 'active_theme_id', 'theme-digest', 'string'],
@@ -2330,6 +2335,12 @@ function actionSettingsChecks(): void
         'Settings masking failed.',
       );
     }
+    actionCheck(
+      $admin
+        ? ($settings['spamKeywords'] ?? null) === 'casino, judi'
+        : !str_contains($response['output'], 'judi'),
+      'Spam Keywords are hidden from ' . $role . ', who can edit them, or shown to visitors.',
+    );
     if ($admin) {
       actionCheck(
         $settings['theme']['corporatePro']['contactEmail'] === 'public@example.invalid',
@@ -3109,6 +3120,17 @@ function actionPagePermalinkChecks(): void
         'Unchanged legacy Page slug survives a content save',
       );
       unset($input['id']);
+      foreach (['Καλημέρα Ελλάδα' => 'kalimera-ellada', '😃' => null] as $title => $slug) {
+        $result = $save(array_merge($input, ['title' => $title, 'slug' => '']));
+        actionCheck(
+          $slug === null
+            ? $result['status'] === 400 &&
+              ($result['body']['error'] ?? '') === 'A valid slug is required.'
+            : $result['status'] === 200 && ($result['body']['slug'] ?? '') === $slug,
+          'A Page without a slug takes its address from the title: ' . $result['output'],
+        );
+      }
+      $db->exec("DELETE FROM pages WHERE slug = 'kalimera-ellada'");
       $db->exec("INSERT INTO posts VALUES(903, 'taken-slug')");
       foreach (
         [
@@ -3419,6 +3441,26 @@ function actionMysqlEditorClockChecks(): void
           'TIMESTAMP projection shifted the instant or leaked its internal field',
         );
         if ($endpoint === 'security/get_security_logs.php' && $zone === 'America/New_York') {
+          // A visitor chooses the User-Agent. It must stay in one cell of the exported file.
+          $agent = 'Mozilla\\",=HYPERLINK("http://x")';
+          $insert = $db->prepare(
+            "INSERT INTO security_logs(event_type,ip_address,user_agent,severity,details,blocked) VALUES('qa_csv','127.0.0.1',?,'low','{}',1)",
+          );
+          $insert->execute([$agent]);
+          $csv = actionRun($directory, [
+            [
+              'endpoint' => $endpoint,
+              'mysqlDatabase' => $name,
+              'mysqlTimeZone' => '+08:00',
+              'query' => ['format' => 'csv'],
+            ],
+          ])[0]['output'];
+          $line = current(preg_grep('/qa_csv/', explode("\n", $csv)) ?: ['']);
+          $cells = str_getcsv(trim($line), ',', '"', '');
+          actionCheck(
+            count($cells) === 9 && $cells[3] === $agent && !str_contains($csv, 'Deprecated'),
+            'Security log export let a visitor add spreadsheet cells: ' . $line,
+          );
           foreach (['start_date', 'end_date'] as $field) {
             foreach (["2026-11-21\0", '2026-02-30', ['bad']] as $invalid) {
               $invalidResult = actionRun($directory, [
@@ -3443,6 +3485,104 @@ function actionMysqlEditorClockChecks(): void
     if ($created && preg_match('/^voncms_auth_[a-f0-9]{16}$/D', $name)) {
       $admin->exec('DROP DATABASE `' . $name . '`');
     }
+  }
+}
+
+function actionScheduleChecks(): void
+{
+  foreach (['Asia/Kuala_Lumpur', 'America/New_York'] as $zone) {
+    $directory = actionFixture('schedule-' . bin2hex(random_bytes(4)));
+    $db = actionDatabase($directory);
+    $db->exec(
+      'CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,image_url TEXT,keywords TEXT,category TEXT,meta_description TEXT,author_id INTEGER,scheduled_at TEXT,published_at TEXT,created_at TEXT,updated_at TEXT)',
+    );
+    $db->exec(
+      'CREATE TABLE pages(id INTEGER PRIMARY KEY,title TEXT,slug TEXT,content TEXT,excerpt TEXT,status TEXT,keywords TEXT,meta_description TEXT,author TEXT,author_id INTEGER,published_at TEXT,created_at TEXT,updated_at TEXT)',
+    );
+    $db->exec(
+      'CREATE TABLE content_audit_logs(content_type TEXT,content_id INTEGER,action TEXT,actor_user_id INTEGER,actor_username TEXT,actor_role TEXT,summary TEXT,context_json TEXT)',
+    );
+    $base = [
+      'endpoint' => 'save_post.php',
+      'case' => 'editor-inputs',
+      'phpTimezone' => $zone,
+      'publicationReady' => true,
+    ];
+    $input = [
+      'title' => 'Schedule QA',
+      'slug' => 'schedule-qa',
+      'content' => '<p>QA body.</p>',
+      'status' => 'scheduled',
+      'category' => 'Berita',
+    ];
+    $run = static fn(array $payload, array $options = []): array => actionRun($directory, [
+      $options + $base + ['input' => $payload],
+    ])[0];
+    $now = new DateTimeImmutable('now', new DateTimeZone($zone));
+    $past = $now->modify('-1 hour')->format('Y-m-d H:i:s');
+    $future = $now->modify('+1 hour')->format('Y-m-d\TH:i');
+    foreach ([$past, $now->format('Y-m-d H:i:s'), '2026-02-30T10:00', ['invalid']] as $date) {
+      $result = $run($input + ['scheduledAt' => $date]);
+      actionCheck(
+        $result['status'] === 400 &&
+          (int) $db->query('SELECT COUNT(*) FROM posts')->fetchColumn() === 0,
+        'Invalid/past schedule must not create a post: ' . $result['output'],
+      );
+    }
+    $result = $run($input + ['scheduledAt' => $future]);
+    $row = $db->query('SELECT * FROM posts')->fetch();
+    actionCheck(
+      $result['status'] === 200 &&
+        $row['status'] === 'scheduled' &&
+        $row['scheduled_at'] === str_replace('T', ' ', $future) . ':00' &&
+        $row['published_at'] === null,
+      'Future schedule must retain site wall clock with zero seconds: ' . $result['output'],
+    );
+    $db->exec(
+      "UPDATE posts SET status='pending_review', scheduled_at=NULL, created_at='2000-01-01 01:00:00'",
+    );
+    $pending = $db->query('SELECT * FROM posts')->fetch();
+    $review = array_replace($input, [
+      'id' => $pending['id'],
+      'expectedStatus' => 'pending_review',
+      'baseRevision' => ContentRevision::forRow('post', $pending),
+      'workflowAction' => 'schedule',
+    ]);
+    $result = $run($review + ['scheduledAt' => $past], ['role' => 'moderator']);
+    actionCheck(
+      $result['status'] === 400 && $db->query('SELECT * FROM posts')->fetch() === $pending,
+      'Rejected review schedule must preserve the pending post: ' . $result['output'],
+    );
+    $result = $run($review + ['scheduledAt' => $future], ['role' => 'moderator']);
+    $scheduled = $db->query('SELECT * FROM posts')->fetch();
+    actionCheck(
+      $result['status'] === 200 &&
+        $scheduled['status'] === 'scheduled' &&
+        $scheduled['published_at'] === null &&
+        $scheduled['created_at'] === $pending['created_at'],
+      'Reviewer must be able to schedule a future post: ' . $result['output'],
+    );
+    $db->exec("UPDATE posts SET status='pending_review', scheduled_at=NULL");
+    $review['baseRevision'] = ContentRevision::forRow(
+      'post',
+      $db->query('SELECT * FROM posts')->fetch(),
+    );
+    $before = time();
+    $result = $run(
+      array_replace($review, ['status' => 'published', 'workflowAction' => 'publish']),
+      ['role' => 'moderator'],
+    );
+    $published = $db->query('SELECT * FROM posts')->fetch();
+    $publishedTime = new DateTimeImmutable($published['published_at'], new DateTimeZone($zone));
+    actionCheck(
+      $result['status'] === 200 &&
+        $published['status'] === 'published' &&
+        $published['created_at'] === $pending['created_at'] &&
+        $publishedTime->getTimestamp() >= $before &&
+        $publishedTime->getTimestamp() <= time(),
+      'Review first publication must keep creation time and use actual publication time: ' .
+        $result['output'],
+    );
   }
 }
 
@@ -3793,6 +3933,54 @@ function actionMaintenanceChecks(): void
         'Rejected reply changed comments.',
       );
     }
+    // A reply to a reply joins its thread, so hiding the thread cannot leave it behind.
+    $actor = ['id' => $role === 'Root' ? '1' : '2', 'role' => $role];
+    $replyId = (int) $db->query('SELECT MAX(id) FROM comments')->fetchColumn();
+    $result = actionRun($directory, [
+      [
+        'endpoint' => 'save_comments.php',
+        'case' => 'add',
+        'actor' => $actor,
+        'input' => ['parentId' => $replyId, 'requireAuth' => true],
+      ],
+    ])[0];
+    actionCheck(
+      $result['status'] === 200 &&
+        (int) $db
+          ->query('SELECT parent_id FROM comments ORDER BY id DESC LIMIT 1')
+          ->fetchColumn() === 100,
+      'Reply to a reply left its thread: ' . $result['output'],
+    );
+    // Like state belongs to the account, never to the browser that shows it.
+    $readLikes = static function (?array $reader) use ($directory): array {
+      $result = actionRun($directory, [
+        [
+          'endpoint' => 'get_comments.php',
+          'case' => $reader === null ? 'guest' : 'normal',
+          'actor' => $reader,
+          'query' => ['post_id' => '42', 'flat' => 'true'],
+        ],
+      ])[0];
+      return array_map(
+        static fn(array $comment): mixed => $comment['liked'] ?? null,
+        $result['body']['comments'] ?? [],
+      );
+    };
+    actionCheck(
+      !in_array(true, $readLikes($actor), true),
+      'Missing like storage broke comment reads: ' . $role,
+    );
+    $db->exec('CREATE TABLE comment_likes(comment_id INT,user_id INT,UNIQUE(comment_id,user_id))');
+    $db->exec('INSERT INTO comment_likes VALUES(100,' . $actor['id'] . '),(' . $replyId . ',99)');
+    $liked = $readLikes($actor);
+    actionCheck(
+      $liked[0] === true && array_filter(array_slice($liked, 1)) === [],
+      'Account like state: ' . $role . json_encode($liked),
+    );
+    actionCheck(
+      array_filter($readLikes(null), static fn(mixed $value): bool => $value !== null) === [],
+      'Guest received like state.',
+    );
     // A parent can be moderated after the reply was created. The public reader must hide that reply.
     $db->exec("UPDATE comments SET status='pending' WHERE id=100");
     $result = actionRun($directory, [
@@ -3956,8 +4144,14 @@ try {
     echo "PASS Editor metadata: $checks checks; actual Save Post/Page/category controllers, SQLite with a deliberately different DB clock, three site zones, keyword storage/response and ordinary controls. No installed data.\n";
     return;
   }
+  if (($argv[1] ?? '') === '--schedule-only') {
+    actionScheduleChecks();
+    echo "PASS Schedule safety: $checks checks; actual Save Post controller and disposable SQLite in two timezones.\n";
+    return;
+  }
   actionEditorRevisionChecks();
   actionEditorMetadataChecks();
+  actionScheduleChecks();
   if (($argv[1] ?? '') === '--maintenance-qc') {
     actionMaintenanceChecks();
     echo "PASS Maintenance API: $checks checks; actual comment/inbox controllers with SQLite, fixture session revocation and shared honeypot logger calls. No installed data or mail.\n";
@@ -4660,6 +4854,32 @@ try {
     }
   }
 
+  // The template of a new form, stored the way Contact Forms saves it.
+  $directory = actionFixture('contact-default-sender');
+  $pdo = actionDatabase($directory);
+  $pdo
+    ->prepare('UPDATE contact_forms SET template=?,mail_from=?')
+    ->execute([
+      '[text* your-name][email* your-email][textarea message]',
+      '[your-name] &lt;[your-email]&gt;',
+    ]);
+  actionRun($directory, [
+    [
+      'endpoint' => 'submit_contact.php',
+      'case' => 'mail-format',
+      'data' => [
+        'your-name' => 'Siti <QA> & Co',
+        'your-email' => 'siti@example.invalid',
+        'message' => 'Ordinary QA message',
+      ],
+    ],
+  ]);
+  $mail = json_decode($pdo->query('SELECT payload FROM mail_calls')->fetchColumn(), true);
+  actionCheck(
+    $mail['from'] === 'siti@example.invalid' && $mail['name'] === 'Siti <QA> & Co',
+    'The default From template did not resolve to the visitor: ' . json_encode($mail),
+  );
+
   $recipientCases = [
     'qa@example.invalid' => true,
     'a&b@example.invalid' => true,
@@ -5250,6 +5470,43 @@ try {
     $result['status'] === 200 && ($result['body']['user']['id'] ?? null) === 2,
     'Distributed failures locked out the correct owner on a new IP',
   );
+  // Forgotten password: five wrong tries, an email reset, then the owner signs in at once.
+  $directory = actionFixture('locked-login-recovery');
+  $pdo = actionDatabase($directory);
+  $signIn = static fn(string $password, string $ip = '198.51.100.61'): array => actionRun(
+    $directory,
+    [['endpoint' => 'login.php', 'ip' => $ip, 'password' => $password]],
+  )[0];
+  $resetFrom = static function (string $token, string $ip) use ($directory): int {
+    return actionRun($directory, [
+      [
+        'endpoint' => 'reset_password.php',
+        'ip' => $ip,
+        'input' => ['action' => 'reset', 'token' => $token, 'password' => 'New1!Password'],
+      ],
+    ])[0]['status'];
+  };
+  for ($attempt = 1; $attempt <= 5; $attempt++) {
+    actionCheck($signIn('Wrong1!Password')['status'] === 401, 'Wrong sign-in accepted');
+    $signIn('Wrong1!Password', '198.51.100.62');
+  }
+  actionCheck($signIn('Old1!Password')['status'] === 429, 'Five wrong tries must lock sign-in');
+  $token = str_repeat('c', 64);
+  $pdo
+    ->prepare('UPDATE users SET reset_token=? WHERE id=2')
+    ->execute([voncms_account_token_digest($token)]);
+  actionCheck($resetFrom(str_repeat('d', 64), '198.51.100.61') === 400, 'Unknown token accepted');
+  actionCheck($signIn('Old1!Password')['status'] === 429, 'A rejected reset lifted the lock');
+  actionCheck($resetFrom($token, '198.51.100.61') === 200, 'Owner reset failed');
+  actionCheck(
+    $signIn('New1!Password')['status'] === 200,
+    'The owner is still locked out after resetting the password',
+  );
+  actionCheck(
+    $signIn('New1!Password', '198.51.100.62')['status'] === 429,
+    'A reset lifted the lock of another address',
+  );
+  $pdo = null;
   foreach (['zero', 'array', 'object', 'null', 'omitted'] as $kind) {
     $directory = actionFixture('managed-password-' . $kind);
     $result = actionRun($directory, [
@@ -5599,7 +5856,7 @@ try {
   actionCheck(str_contains($video, 'youtube.com/embed/example'), 'Supported video retained');
   eval(
     actionDeclaration(
-      $root . '/public/api/tools/wp_import.php',
+      $root . '/public/api/tools/wp_content_helper.php',
       'function sanitize_imported_content_html(',
     )
   );
@@ -5714,13 +5971,15 @@ try {
     [
       'sanitize_import_media_name',
       'get_import_image_extension',
+      'find_copied_import_image',
+      'find_earlier_import_copy',
       'rehost_import_image_url',
       'rollback_imported_media_since',
     ]
     as $name
   ) {
     $declaration = actionDeclaration(
-      $root . '/public/api/tools/wp_import.php',
+      $root . '/public/api/tools/wp_image_helper.php',
       'function ' . $name . '(',
     );
     eval(str_replace('__DIR__', var_export($storageDirectory . '/api/tools', true), $declaration));
@@ -5790,8 +6049,11 @@ try {
       'public_cache_helper',
       'redirect_loop_helper',
       'role_capability_helper',
+      'schema_definitions_helper',
       'schema_repair_helper',
       'settings_audit_helper',
+      'tools/wp_content_helper',
+      'tools/wp_image_helper',
     ]
     as $helper
   ) {

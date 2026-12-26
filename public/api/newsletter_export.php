@@ -69,7 +69,8 @@ try {
   }
 
   // Header row
-  fputcsv($output, ['Email', 'Status', 'Subscribed At', 'Source']);
+  // No escape character: a backslash before a quote must not end the cell.
+  fputcsv($output, ['Email', 'Status', 'Subscribed At', 'Source'], escape: '');
 
   // Stream data rows - O(1) memory instead of O(N)
   while ($sub = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC))) {
@@ -81,7 +82,7 @@ try {
       }
       $csvRow[$index] = $cell;
     }
-    fputcsv($output, $csvRow);
+    fputcsv($output, $csvRow, escape: '');
   }
 
   fclose($output);

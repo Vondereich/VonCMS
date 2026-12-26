@@ -747,6 +747,23 @@ if (!function_exists('buildCanonicalContentPath')) {
   }
 }
 
+if (!function_exists('voncms_encode_url_path')) {
+  /**
+   * Browsers send letters such as "Ä" percent-encoded, while stored slugs keep the letters.
+   * Encode only those bytes, so an ASCII path (including its own escapes) stays unchanged.
+   */
+  function voncms_encode_url_path(string $path): string
+  {
+    return (string) preg_replace_callback(
+      '/%[89a-f][0-9a-f]|[\x80-\xFF]/i',
+      static fn(array $match): string => strlen($match[0]) === 1
+        ? rawurlencode($match[0])
+        : strtoupper($match[0]),
+      $path,
+    );
+  }
+}
+
 if (!function_exists('voncms_content_slug_redirect_paths')) {
   /**
    * Redirect Manager stores installation-relative sources, while browser-facing

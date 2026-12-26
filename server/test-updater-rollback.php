@@ -357,6 +357,48 @@ try {
     'Updater cleanup did not recover after a deferred failure.',
   );
 
+  // After a successful update only the three newest update backups stay. Nothing else is touched.
+  $pruneRoot = $basePath . '/prune';
+  $updateBackup = fn(string $day): string => $pruneRoot . "/pre_update_2026-01-{$day}_08-00-00.zip";
+  foreach (['01', '02', '03', '04', '05'] as $day) {
+    updaterRollbackWrite($updateBackup($day), 'zip-' . $day);
+  }
+  $otherFiles = [
+    'manual_backup.sql',
+    'pre_update_note.zip',
+    'pre_update_2026-01-01_08-00-00.zip.bak',
+    'old/pre_update_2025-01-01_08-00-00.zip',
+    '.htaccess',
+  ];
+  foreach ($otherFiles as $file) {
+    updaterRollbackWrite($pruneRoot . '/' . $file, 'keep');
+  }
+  $reflection->getProperty('backupPath')->setValue($updater, $pruneRoot);
+  $prune = $reflection->getMethod('pruneBackups');
+  $prune->invoke($updater, $updateBackup('05'));
+  $remaining = fn(): array => array_map('basename', glob($pruneRoot . '/pre_update_2*.zip') ?: []);
+  updaterRollbackAssert(
+    $remaining() === array_map(fn($day) => basename($updateBackup($day)), ['03', '04', '05']),
+    'Update backups were not limited to the three newest.',
+  );
+  foreach ($otherFiles as $file) {
+    updaterRollbackAssert(
+      is_file($pruneRoot . '/' . $file),
+      'Backup pruning removed an unrelated file: ' . $file,
+    );
+  }
+
+  // A server clock that moved back must not cost the backup this update just made.
+  updaterRollbackWrite($updateBackup('01'), 'zip-01');
+  $prune->invoke($updater, $updateBackup('01'));
+  updaterRollbackAssert(
+    $remaining() === array_map(fn($day) => basename($updateBackup($day)), ['01', '04', '05']),
+    'The backup made by the current update was not kept.',
+  );
+
+  $reflection->getProperty('backupPath')->setValue($updater, $basePath . '/missing');
+  $prune->invoke($updater, null);
+
   echo 'ok';
 } finally {
   ini_set('error_log', $previousErrorLog);

@@ -276,20 +276,26 @@ try {
     $parentIdRaw = isset($input['parentId']) ? (string) $input['parentId'] : null;
     $parentId = $parentIdRaw ? intval(preg_replace('/[^0-9]/', '', $parentIdRaw)) : null;
     if ($parentId) {
-      $parentStmt = $pdo->prepare('SELECT post_id, status FROM comments WHERE id = ?');
-      $parentStmt->execute([$parentId]);
-      $parentComment = DataBoundary::row($parentStmt->fetch(PDO::FETCH_ASSOC));
+      $parentStmt = $pdo->prepare('SELECT post_id, status, parent_id FROM comments WHERE id = ?');
+      do {
+        $parentStmt->execute([$parentId]);
+        $parentComment = DataBoundary::row($parentStmt->fetch(PDO::FETCH_ASSOC));
 
-      if (!$parentComment) {
-        ResponseHelper::sendError('Parent comment not found', 404);
-      }
+        if (!$parentComment) {
+          ResponseHelper::sendError('Parent comment not found', 404);
+        }
 
-      if ((string) ($parentComment['post_id'] ?? '') !== (string) $postId) {
-        ResponseHelper::sendError('Parent comment does not belong to this post', 400);
-      }
-      if (($parentComment['status'] ?? '') !== 'approved') {
-        ResponseHelper::sendError('Parent comment is not available for replies', 404);
-      }
+        if ((string) ($parentComment['post_id'] ?? '') !== (string) $postId) {
+          ResponseHelper::sendError('Parent comment does not belong to this post', 400);
+        }
+        if (($parentComment['status'] ?? '') !== 'approved') {
+          ResponseHelper::sendError('Parent comment is not available for replies', 404);
+        }
+        // Readers see one level of replies, so a reply to a reply joins the same thread.
+        $threadId = DataBoundary::inputInt($parentComment['parent_id'] ?? 0);
+        $isNestedReply = $threadId > 0 && $threadId < $parentId;
+        $parentId = $isNestedReply ? $threadId : $parentId;
+      } while ($isNestedReply);
     }
 
     $content = isset($input['content']) ? (string) $input['content'] : '';
@@ -351,7 +357,8 @@ try {
       array_map('trim', explode(',', mb_strtolower($keywordsString, 'UTF-8'))),
       static fn(string $keyword): bool => $keyword !== '',
     );
-    $contentLower = mb_strtolower($content, 'UTF-8');
+    // Keywords are typed text, while $content is already encoded for storage.
+    $contentLower = mb_strtolower(html_entity_decode($content, ENT_QUOTES, 'UTF-8'), 'UTF-8');
     foreach ($spamKeywords as $keyword) {
       if (strpos($contentLower, $keyword) !== false) {
         if ($status !== 'spam') {
@@ -459,9 +466,18 @@ try {
       }
     }
 
+    $likesStmt = $pdo->prepare('SELECT likes FROM comments WHERE id = ?');
+    $likesStmt->execute([$commentId]);
+    $likes = (int) $likesStmt->fetchColumn();
     $pdo->commit();
 
-    echo json_encode(['success' => true, 'message' => 'Like updated', 'source' => 'database']);
+    echo json_encode([
+      'success' => true,
+      'message' => 'Like updated',
+      'likes' => $likes,
+      'liked' => $delta === 1,
+      'source' => 'database',
+    ]);
     exit();
   }
 

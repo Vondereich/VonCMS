@@ -62,8 +62,11 @@ export const rememberPublicPosts = (posts: Post[]) => {
   });
 };
 
-export const getCachedPublicPost = (postId: string): Post | null => {
-  return publicPostCache.get(String(postId)) || null;
+export const getCachedPublicPost = (postId: string | null, slug?: string | null): Post | null => {
+  if (postId) return publicPostCache.get(String(postId)) || null;
+  if (!slug) return null;
+  for (const post of publicPostCache.values()) if (post.slug === slug) return post;
+  return null;
 };
 
 const normalizePost = (p: import('../types').PostApiRecord): Post => ({

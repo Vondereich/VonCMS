@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 import toast from 'react-hot-toast';
 import {
   Settings,
@@ -40,6 +41,9 @@ import { CategorySettings } from './components/CategorySettings';
 const defaultAiModel = 'gemini-3.6-flash';
 const currentAiModels = [
   { value: defaultAiModel, label: 'Gemini 3.6 Flash (Default)' },
+  { value: 'gemini-helium', label: 'Gemini Helium' },
+  { value: 'gemini-4-neon', label: 'Gemini 4 Neon (Paid)' },
+  { value: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Paid)' },
   { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
   { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
   { value: 'gemini-flash-latest', label: 'Gemini Flash Latest (Automatic)' },
@@ -86,6 +90,21 @@ const isSavedAiKeyExpired = (api?: SiteSettings['api']) => {
   );
 };
 
+const settingsTabs = [
+  'general',
+  'google',
+  'profile',
+  'permalinks',
+  'ads',
+  'categories',
+  'menu',
+  'api',
+  'tools',
+  'media',
+  'bridge',
+] as const;
+type SettingsTab = (typeof settingsTabs)[number];
+
 interface SettingsViewProps {
   settings: SiteSettings;
   onUpdate: (s: SiteSettings) => boolean | Promise<boolean>;
@@ -103,19 +122,14 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   posts = [],
   pages = [],
 }) => {
-  const [activeTab, setActiveTab] = useState<
-    | 'general'
-    | 'google'
-    | 'profile'
-    | 'permalinks'
-    | 'ads'
-    | 'categories'
-    | 'menu'
-    | 'api'
-    | 'tools'
-    | 'media'
-    | 'bridge'
-  >('general');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const { search, key: navigationKey } = useLocation();
+  const requestedTab = new URLSearchParams(search).get('tab');
+  // The navigation key lets the same alert link work again after a normal tab click.
+  useLayoutEffect(() => {
+    if (requestedTab === null) return;
+    setActiveTab(settingsTabs.find((tab) => tab === requestedTab) ?? 'general');
+  }, [requestedTab, navigationKey]);
   const [tempSettings, setTempSettings] = useState<SiteSettings>(settings);
   const draftBaselineRef = useRef<SiteSettings>(settings);
   const settingsSnapshotRef = useRef(settings);
@@ -886,7 +900,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 </li>
                 <li className="flex items-center gap-2">✓ CSRF protection on admin forms</li>
                 <li className="flex items-center gap-2">
-                  ✓ Session timeout after 1 hour inactivity
+                  ✓ Session timeout after 30 minutes of inactivity
                 </li>
               </ul>
             </div>
@@ -1006,7 +1020,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                   {tempSettings.api?.aiKeyStorage === 'unavailable' && (
                     <p role="alert" className="text-xs text-red-700 dark:text-red-300 mt-2">
                       Saved key cannot be decrypted. Restore the matching private encryption key
-                      backup. Unchanged saves keep the stored credential; it is not erased.
+                      backup. If it is lost, clear this field and save, then enter a new key.
+                      Unchanged saves keep the stored credential; it is not erased.
                     </p>
                   )}
                   {(savedAiKeyExpired || expiredAiKeyNotice) && (

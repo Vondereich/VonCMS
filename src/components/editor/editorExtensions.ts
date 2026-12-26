@@ -1,4 +1,6 @@
 import { Node as TiptapNode, mergeAttributes } from '@tiptap/core';
+import type { DOMOutputSpec } from '@tiptap/pm/model';
+import { Plugin } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import TiptapLink from '@tiptap/extension-link';
 import TextAlign from '@tiptap/extension-text-align';
@@ -18,6 +20,10 @@ export type LegacyImageAttrs = {
   'data-von-image-size'?: ImageSize | null;
   'data-von-image-align'?: Exclude<MediaAlignment, 'justify'> | null;
   credit?: string;
+  creditHtml?: string;
+  linkHref?: string | null;
+  linkTarget?: string | null;
+  linkRel?: string | null;
 };
 export type LegacyImageMatch = { pos: number; attrs: LegacyImageAttrs };
 
@@ -83,9 +89,44 @@ const inferImageSizeFromStyle = (styleValue: string | null | undefined): ImageSi
   return '100';
 };
 
-const buildLegacyImageAttrsFromElement = (image: HTMLElement, credit = '') => {
+const readSafeHref = (link: Element | null) => {
+  const href = readHtmlAttr(link?.getAttribute('href') ?? null);
+  const compact = Array.from(href || '')
+    .filter((character) => character > ' ')
+    .join('');
+  return href && !/^(?!https?:|mailto:|tel:)[a-z][a-z0-9+.-]*:/i.test(compact) ? href : null;
+};
+
+const CAPTION_TAGS = new Set(['a', 'em', 'i', 'strong', 'b', 'br']);
+
+/** Caption links and emphasis as an output spec; any other markup becomes its text. */
+const buildCaptionSpec = (html: string): (string | DOMOutputSpec)[] => {
+  const convert = (node: Node): (string | DOMOutputSpec)[] => {
+    if (node.nodeType === Node.TEXT_NODE) return [node.textContent || ''];
+    if (!(node instanceof Element)) return [];
+    const children = Array.from(node.childNodes).flatMap(convert);
+    const tag = node.tagName.toLowerCase();
+    if (!CAPTION_TAGS.has(tag)) return children;
+    if (tag === 'br') return [['br']];
+    if (tag !== 'a') return [[tag, {}, ...children]];
+    const href = readSafeHref(node);
+    if (!href) return children;
+    const attrs: Record<string, string> = { href };
+    for (const name of ['target', 'rel']) {
+      const value = readHtmlAttr(node.getAttribute(name));
+      if (value) attrs[name] = value;
+    }
+    return [['a', attrs, ...children]];
+  };
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  return Array.from(parsed.body.childNodes).flatMap(convert);
+};
+
+const buildLegacyImageAttrsFromElement = (image: HTMLElement, caption: Element | null = null) => {
   const src = readHtmlAttr(image.getAttribute('src'));
   if (!src) return false;
+  const link = image.closest('a[href]');
+  const linkHref = readSafeHref(link);
   const figure = image.closest('figure') as HTMLElement | null;
   const figureStyle = figure
     ? figure.getAttribute('style') || DEFAULT_FIGURE_STYLE
@@ -108,7 +149,11 @@ const buildLegacyImageAttrsFromElement = (image: HTMLElement, credit = '') => {
     'data-id': readHtmlAttr(image.getAttribute('data-id')),
     'data-von-image-size': resolvedSize,
     'data-von-image-align': resolvedAlignment,
-    credit,
+    credit: caption?.textContent?.trim() || '',
+    creditHtml: caption?.firstElementChild ? caption.innerHTML : '',
+    linkHref,
+    linkTarget: linkHref ? readHtmlAttr(link?.getAttribute('target') ?? null) : null,
+    linkRel: linkHref ? readHtmlAttr(link?.getAttribute('rel') ?? null) : null,
   };
 };
 
@@ -218,7 +263,28 @@ const LegacyImage = TiptapNode.create({
       'data-von-image-size': { default: null },
       'data-von-image-align': { default: null },
       credit: { default: '' },
+      creditHtml: { default: '' },
+      linkHref: { default: null },
+      linkTarget: { default: null },
+      linkRel: { default: null },
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            // A linked picture is selected for editing, never followed.
+            click: (_view, event) => {
+              if (event.target instanceof HTMLImageElement && event.target.closest('a'))
+                event.preventDefault();
+              return false;
+            },
+          },
+        },
+      }),
+    ];
   },
 
   parseHTML() {
@@ -227,11 +293,20 @@ const LegacyImage = TiptapNode.create({
         tag: 'figure',
         getAttrs: (node) => {
           const figure = node as HTMLElement;
-          const image = figure.querySelector('img');
-          if (!image) return false;
+          const images = figure.querySelectorAll('img');
+          // A gallery or mixed figure is read piece by piece, so nothing inside it is lost.
+          const captions = figure.querySelectorAll('figcaption');
+          const captionText = captions[0]?.textContent?.trim() || '';
+          if (
+            images.length !== 1 ||
+            captions.length > 1 ||
+            figure.querySelector('figure, table, iframe, video, audio') ||
+            (figure.textContent?.trim() || '') !== captionText
+          ) {
+            return false;
+          }
 
-          const credit = figure.querySelector('figcaption')?.textContent?.trim() || '';
-          return buildLegacyImageAttrsFromElement(image, credit);
+          return buildLegacyImageAttrsFromElement(images[0], captions[0]);
         },
       },
       {
@@ -274,22 +349,41 @@ const LegacyImage = TiptapNode.create({
       imageAttrs['data-von-image-align'] = HTMLAttributes['data-von-image-align'];
     }
 
+    const linkHref = HTMLAttributes['linkHref'];
+    const picture: DOMOutputSpec = linkHref
+      ? [
+          'a',
+          {
+            href: linkHref,
+            ...(HTMLAttributes['linkTarget'] ? { target: HTMLAttributes['linkTarget'] } : {}),
+            ...(HTMLAttributes['linkRel'] ? { rel: HTMLAttributes['linkRel'] } : {}),
+          },
+          ['img', imageAttrs],
+        ]
+      : ['img', imageAttrs];
+
     const credit =
       typeof HTMLAttributes['credit'] === 'string' ? HTMLAttributes['credit'].trim() : '';
     if (credit) {
+      const creditHtml = String(HTMLAttributes['creditHtml'] || '');
+      // Formatted captions keep their links until the caption text itself is edited.
+      const keepsFormat =
+        creditHtml !== '' &&
+        new DOMParser().parseFromString(creditHtml, 'text/html').body.textContent?.trim() ===
+          credit;
       return [
         'figure',
         { style: HTMLAttributes['figureStyle'] || DEFAULT_FIGURE_STYLE },
-        ['img', imageAttrs],
-        ['figcaption', { style: DEFAULT_FIGCAPTION_STYLE }, credit],
+        picture,
+        [
+          'figcaption',
+          { style: DEFAULT_FIGCAPTION_STYLE },
+          ...(keepsFormat ? buildCaptionSpec(creditHtml) : [credit]),
+        ],
       ];
     }
 
-    return [
-      'figure',
-      { style: HTMLAttributes['figureStyle'] || DEFAULT_FIGURE_STYLE },
-      ['img', imageAttrs],
-    ];
+    return ['figure', { style: HTMLAttributes['figureStyle'] || DEFAULT_FIGURE_STYLE }, picture];
   },
 });
 

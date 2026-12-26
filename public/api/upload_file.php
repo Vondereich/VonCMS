@@ -185,9 +185,6 @@ if ($isSvgLogo) {
 // Server-side MIME sniffing
 $finfo = finfo_open(FILEINFO_MIME_TYPE);
 $realMime = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
-if ($finfo) {
-  finfo_close($finfo);
-}
 
 if (
   !is_string($realMime) ||

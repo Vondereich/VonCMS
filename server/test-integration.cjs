@@ -5,13 +5,16 @@ const { spawnSync: runProcessSync } = require('child_process');
 const ts = require('typescript');
 const vm = require('vm');
 const { listZipEntries } = require('./zip-archive-helper.cjs');
+const { readSplitSource } = require('./integration/split-sources.cjs');
 
 console.log('Starting VonCMS integration smoke test...');
 
 const root = path.resolve(__dirname, '..');
 const resolveFromRoot = (file) => path.resolve(root, file);
 const exists = (file) => fs.existsSync(resolveFromRoot(file));
-const read = (file) => fs.readFileSync(resolveFromRoot(file), 'utf8');
+const readSource = (file) => fs.readFileSync(resolveFromRoot(file), 'utf8');
+// Contracts for a split file cover its sibling modules as well.
+const read = (file) => readSplitSource(readSource, file);
 const probeTimingEnabled =
   process.argv.includes('--timing') || process.env.VONCMS_TEST_TIMING === '1';
 const probeTimings = new Map();
@@ -182,6 +185,41 @@ try {
   );
 } catch (error) {
   fail('Development Glob Boundary: ' + error.message);
+}
+
+{
+  // The installer's checklist is the reference; every form that sets a password shares it.
+  const forms = {
+    'src/plugins/von-core/features/setup/InstallWizard.tsx': ['formData.adminPass'],
+    'src/plugins/von-core/features/auth/Login.tsx': ['password', 'password'],
+    'src/plugins/von-core/features/users/UserManager.tsx': [
+      'newUser.password',
+      'editForm.password',
+    ],
+    'src/plugins/von-core/features/users/UserProfile.tsx': ['newPassword'],
+    'src/themes/techpress/Profile.tsx': ['newPassword'],
+    'src/themes/corporate-pro/components/CorporateProfile.tsx': ['newPassword'],
+    'src/themes/digest/components/DigestProfile.tsx': ['newPassword'],
+    'src/themes/portfolio/components/PortfolioProfile.tsx': ['newPassword'],
+    'src/themes/prism/components/PrismProfile.tsx': ['newPassword'],
+  };
+  const different = Object.entries(forms).filter(([file, values]) => {
+    const source = read(file);
+    const shown = [...source.matchAll(/<PasswordRequirements\s+password=\{([^}]+)\}/g)].map(
+      (match) => match[1]
+    );
+    return (
+      JSON.stringify(shown) !== JSON.stringify(values) ||
+      /min 8 chars|Min 8 characters|8\+ chars|hasPasswordSpecialCharacter/.test(source)
+    );
+  });
+  if (different.length === 0)
+    pass('Password Requirements: every form that sets a password shows the same checklist.');
+  else
+    fail(
+      'Password Requirements: forms with their own wording: ' +
+        different.map(([file]) => file).join(', ')
+    );
 }
 
 try {
@@ -749,7 +787,14 @@ try {
 
 const installerApiSource = read('public/api/install.php');
 const installerUiSource = read('src/plugins/von-core/features/setup/InstallWizard.tsx');
-const publicIndexSource = read('public/index.php');
+// index.php plus the builders and static HTML it prints, so moved code stays under every check.
+const publicDocumentFiles = [
+  'public/index.php',
+  'public/document_shell_helper.php',
+  'public/document_seo_helper.php',
+];
+const readPublicDocument = () => publicDocumentFiles.map(read).join('\n');
+const publicIndexSource = readPublicDocument();
 if (
   publicIndexSource.includes('InstallBootstrap::ensureKey()') &&
   installerUiSource.includes('name="setupKey"') &&
@@ -882,6 +927,46 @@ if (
   fail(
     'Public Date Format Runtime: configured date/time output, fallback, invalid input, or timezone handling drifted.'
   );
+}
+
+const contentSlugModule = loadTsModuleForSmoke('src/utils/slugify.ts');
+const contentSlugMismatches = Object.entries(JSON.parse(read('server/integration/slug-cases.json')))
+  .map(([title, expected]) => [title, expected, contentSlugModule.slugify(title)])
+  .concat(
+    // The browser leaves these to the server, which can read them.
+    Object.keys(JSON.parse(read('server/integration/slug-server-cases.json'))).map((title) => [
+      title,
+      '',
+      contentSlugModule.slugify(title),
+    ])
+  )
+  .filter(([, expected, actual]) => actual !== expected);
+if (
+  contentSlugMismatches.length === 0 &&
+  (read('src/hooks/useContent.ts').match(/slugify\(newItem\.(?:slug|title)\)/g) || []).length === 2
+) {
+  pass(
+    'Content Slug: Turkish, Greek and Cyrillic titles become Latin addresses; other scripts go to the server.'
+  );
+} else {
+  fail(`Content Slug: unexpected addresses ${JSON.stringify(contentSlugMismatches)}.`);
+}
+
+const googleCodesModule = loadTsModuleForSmoke('src/utils/googleCodes.ts');
+const googleCodeCases = JSON.parse(read('server/integration/google-code-cases.json'));
+const googleCodeMismatches = [
+  ['searchConsole', googleCodesModule.searchConsoleToken],
+  ['adsense', googleCodesModule.adsensePublisher],
+  ['analytics', googleCodesModule.googleAnalyticsId],
+].flatMap(([field, normalize]) =>
+  Object.entries(googleCodeCases[field])
+    .map(([input, expected]) => [field, input, expected, normalize(input)])
+    .filter(([, , expected, actual]) => actual !== expected)
+);
+if (googleCodeMismatches.length === 0) {
+  pass('Google Codes: Settings reads pasted tags, DNS records and bare IDs like the public page.');
+} else {
+  fail(`Google Codes: unexpected values ${JSON.stringify(googleCodeMismatches)}.`);
 }
 
 const headerIdentityModule = loadTsModuleForSmoke('src/utils/headerIdentity.ts');
@@ -1244,6 +1329,8 @@ const criticalFiles = [
   'public/search_query_helper.php',
   'public/seo_schema_helper.php',
   'public/public_render_helper.php',
+  'public/document_shell_helper.php',
+  'public/document_seo_helper.php',
   'public/media_variants.php',
   'public/api/login.php',
   'public/api/get_settings.php',
@@ -1251,6 +1338,9 @@ const criticalFiles = [
   'public/api/publication_time_helper.php',
   'public/api/post_query_helper.php',
   'public/api/ai_provider_helper.php',
+  'public/api/schema_definitions_helper.php',
+  'public/api/tools/wp_content_helper.php',
+  'public/api/tools/wp_image_helper.php',
   'public/api/analytics_consent_helper.php',
   'public/api/post_views_helper.php',
   'public/api/contact_honeypot_helper.php',
@@ -1263,6 +1353,7 @@ const criticalFiles = [
   'public/api/media_tools.php',
   'public/api/system/repair_htaccess.php',
   'public/api/system/clear_public_cache.php',
+  'public/api/system/send_test_email.php',
   'src/utils/siteUtils.ts',
   'server/test-integration.cjs',
   'package.json',
@@ -1659,7 +1750,7 @@ assertIncludes(
   'Release Public Cache Runtime Exclusion: packager can still include generated public cache runtime files.'
 );
 const rootIndexHtmlContent = read('index.html');
-const publicIndexHtmlContent = read('public/index.php');
+const publicIndexHtmlContent = readPublicDocument();
 const distIndexHtmlContent = exists('dist/index.html') ? read('dist/index.html') : '';
 const criticalFirstPaintMarkers = [
   'background-color: #f8fafc;',
@@ -1674,7 +1765,9 @@ if (
   ) &&
   rootIndexHtmlContent.indexOf('color-scheme: dark;') <
     rootIndexHtmlContent.indexOf('<script type="module"') &&
-  publicIndexHtmlContent.indexOf('color-scheme: dark;') <
+  read('public/document_shell_helper.php').includes('color-scheme: dark;') &&
+  publicIndexHtmlContent.includes('<?php voncms_render_critical_shell_styles(); ?>') &&
+  publicIndexHtmlContent.indexOf('voncms_render_critical_shell_styles();') <
     publicIndexHtmlContent.indexOf('$basePath . $assetPrefix . $cssFile')
 ) {
   pass(
@@ -1694,7 +1787,7 @@ assertExcludes(
 );
 const localInterCssContent = read('public/fonts/inter/inter.css');
 const localInterLicenseContent = read('public/fonts/inter/LICENSE.txt');
-const publicRuntimeIndexContent = read('public/index.php');
+const publicRuntimeIndexContent = readPublicDocument();
 const skeletonFontContent = read('public/skeleton.css');
 const themeRegistryFontContent = read('src/plugins/von-core/features/themes/themeRegistry.ts');
 const defaultThemeSettingsFontContent = read(
@@ -1744,20 +1837,17 @@ if (
 }
 
 if (
-  skeletonFontContent.includes('.dark .sk-nav,') &&
-  skeletonFontContent.includes('background: #202124;') &&
-  skeletonFontContent.includes('border: 1px solid #34343a;') &&
-  skeletonFontContent.includes('.dark .sk-nav::after,') &&
-  skeletonFontContent.includes('rgba(69, 69, 77, 0.18)') &&
+  skeletonFontContent.includes('.dark .voncms-theme-image-placeholder {') &&
+  skeletonFontContent.includes('background: #27272a;') &&
   skeletonFontContent.includes('rgba(255, 255, 255, 0.14)') &&
   !skeletonFontContent.includes('rgba(59, 130, 246, 0.1)')
 ) {
   pass(
-    'Skeleton Dark Palette Contract: dark-mode skeleton blocks, borders, and shimmer use the neutral charcoal loading surface without a blue trace.'
+    'Skeleton Dark Palette Contract: dark-mode image placeholders and shimmer use the neutral charcoal loading surface without a blue trace.'
   );
 } else {
   fail(
-    'Skeleton Dark Palette Contract: dark-mode skeleton blocks still use an old navy/blue trace or lack the charcoal loading hierarchy.'
+    'Skeleton Dark Palette Contract: dark-mode image placeholders still use an old navy/blue trace or lack the charcoal loading surface.'
   );
 }
 
@@ -1958,6 +2048,13 @@ const contactSaveFormContent = read('public/api/contact/save_form.php');
 const contactDeleteFormContent = read('public/api/contact/delete_form.php');
 const contactMigrateContent = read('public/api/contact/migrate_from_settings.php');
 const contactManagerContent = read('src/pages/admin/ContactManager.tsx');
+if (
+  /const DEFAULT_MAIL = \{\s*to: '\[_site_email\]',\s*from: '\[your-name\] <\[your-email\]>',/.test(
+    contactManagerContent
+  )
+)
+  pass('Contact Form Default Sender: replies to a new form go to the visitor, not to the site.');
+else fail('Contact Form Default Sender: a new form must use the visitor as its From template.');
 const securityDashboardContent = read(
   'src/plugins/von-core/features/security/SecurityDashboard.tsx'
 );
@@ -1965,7 +2062,16 @@ const securityLogsContent = read('public/api/security/get_security_logs.php');
 const securityLoggerContent = read('public/api/security/SecurityLogger.php');
 const clearSecurityLogsContent = read('public/api/security/clear_all_logs.php');
 const securityRetentionSchedulerContent = read('public/scheduler_helper.php');
-const appShellContent = read('src/App.tsx');
+// The App shell and the route wrappers it renders form one source contract.
+const appSourceFiles = [
+  'src/App.tsx',
+  'src/routes/AdminContentRouteLoader.tsx',
+  'src/routes/ContentManagerWrapper.tsx',
+  'src/routes/PostEditorWrapper.tsx',
+  'src/routes/PublicContentRoutes.tsx',
+];
+const readAppSource = () => appSourceFiles.map(read).join('\n');
+const appShellContent = readAppSource();
 if (
   appShellContent.includes('await loadSettings();') &&
   !appShellContent.includes('Promise.all([loadSettings(), loadContent(), loadComments()])') &&
@@ -2360,7 +2466,7 @@ assertIncludes(
 
 assertIncludes(
   'Security Dashboard Primary Maintenance Boundary',
-  securityDashboardContent + '\n' + read('src/App.tsx'),
+  securityDashboardContent + '\n' + readAppSource(),
   [
     'interface SecurityDashboardProps',
     'isPrimaryAdmin &&',
@@ -2559,7 +2665,7 @@ if (
 }
 
 const authBootContent = read('public/api/check_auth.php');
-const publicIndexPerformanceContent = read('public/index.php');
+const publicIndexPerformanceContent = readPublicDocument();
 const publicTimezoneApplyCount = (
   publicIndexPerformanceContent.match(/voncms_apply_site_timezone\(/g) || []
 ).length;
@@ -3733,7 +3839,7 @@ if (!topReleaseEntry.trim()) {
 }
 
 const currentReleaseLabel = `v${pkg.version}`;
-const currentSeriesName = 'The BluePrint';
+const currentSeriesName = 'Banyan Root';
 const currentSeriesVersion = pkg.version.split('.').slice(0, 2).join('.');
 const currentSeriesLabel = `v${pkg.version} "${currentSeriesName}"`;
 const docsVersionChecks = [
@@ -3745,7 +3851,7 @@ const docsVersionChecks = [
   ['docs/UPGRADE.md', currentReleaseLabel],
   [
     'docs/FEATURES.md',
-    `VonCMS ${currentReleaseLabel} feature baseline for ${currentSeriesName} line.`,
+    `VonCMS ${currentReleaseLabel} feature baseline for the ${currentSeriesName} line.`,
   ],
   ['docs/FEATURES.md', currentSeriesLabel],
   ['docs/EXTENSION_DEVELOPMENT.md', `VonCMS Extension Development Guide ${currentReleaseLabel}`],
@@ -4923,6 +5029,7 @@ assertIncludes(
     'LOCK_EX',
     'flock($handle, LOCK_EX)',
     'rename($tempFile, $cacheFile)',
+    'voncms_public_cache_prune_if_due();',
     'voncms_public_cache_prune(60, 250);',
     '$maxFiles',
     'return null;',
@@ -4939,36 +5046,34 @@ const cacheTempPosition = publicCacheHelperContent.indexOf(
   '$tempFile = $cacheFile .',
   publicCacheHelperContent.indexOf('function voncms_public_cache_set')
 );
-const cacheRenamePosition = publicCacheHelperContent.indexOf('rename($tempFile, $cacheFile)');
-const cachePostWritePrunePosition = publicCacheHelperContent.indexOf(
-  'voncms_public_cache_prune(60, 250);',
-  cacheRenamePosition
+const cachePrunePosition = publicCacheHelperContent.indexOf(
+  'voncms_public_cache_prune_if_due();',
+  cacheTryPosition
 );
 if (
   cacheTryPosition !== -1 &&
   cacheTempPosition > cacheTryPosition &&
-  cachePostWritePrunePosition > cacheRenamePosition
+  cachePrunePosition > cacheTryPosition &&
+  cachePrunePosition < cacheTempPosition
 ) {
   pass(
-    'Public Cache Write Failure Boundary: temp-name generation is caught and successful writes enforce the final file cap.'
+    'Public Cache Write Failure Boundary: temp-name generation is caught and every write first runs the shared cleaning when it is due.'
   );
 } else {
   fail(
-    'Public Cache Write Failure Boundary: temp-name generation can escape fail-open handling or writes can exceed the final file cap.'
+    'Public Cache Write Failure Boundary: temp-name generation can escape fail-open handling or writes no longer trigger the cleaning.'
   );
 }
 
 if (
-  publicCacheHelperContent.includes(
-    "return voncms_public_cache_directory() . '/.rebuild-purge.lock';"
-  ) &&
-  publicCacheHelperContent.includes('voncms_public_cache_clear_files()') &&
-  publicCacheHelperContent.includes('voncms_public_cache_release_gate($gateHandle);') &&
-  publicCacheHelperContent.includes("'errors' => ['cache-gate']") &&
+  publicCacheHelperContent.includes("sprintf('/.rebuild-%02d.lock', $stripe)") &&
+  publicCacheHelperContent.includes("hash('sha256', $cacheKey . '|' . $generation)") &&
+  publicCacheHelperContent.includes('voncms_public_cache_advance_generation($bucket)') &&
+  publicCacheHelperContent.includes("$result['errors'][] = 'cache-generation';") &&
   !publicCacheHelperContent.includes('@unlink($cacheFile);')
 ) {
   pass(
-    'Public Cache Rebuild And Purge Gate: cold rebuilds and invalidation share one fixed exclusive gate, failed lock acquisition stays coordinated, and stale readers cannot unlink a newly activated response.'
+    'Public Cache Rebuild And Purge Gate: cold rebuilds lock only their own key within a fixed set of lock files, every purge moves entries to a new generation, and stale readers cannot unlink a newly activated response.'
   );
 } else {
   fail(
@@ -5239,13 +5344,13 @@ try {
 } catch (error) {
   fail(`Admin Navigation Runtime: ${error.stack || error.message}`);
 }
-const widgetAdminAppContent = read('src/App.tsx');
+const widgetAdminAppContent = readAppSource();
 try {
   const assert = require('node:assert/strict');
   const jsx = require('react/jsx-runtime');
   const wrapperSource = widgetAdminAppContent.slice(
     widgetAdminAppContent.indexOf('const PostEditorWrapper:'),
-    widgetAdminAppContent.indexOf('export default App;')
+    widgetAdminAppContent.indexOf('export default PostEditorWrapper;')
   );
   const compiled = ts.transpileModule(wrapperSource + '\nexport { PostEditorWrapper };', {
     compilerOptions: {
@@ -5681,7 +5786,7 @@ assertIncludes(
 );
 
 const categoryNavigationBlock = sliceBetween(
-  read('src/App.tsx'),
+  readAppSource(),
   'const handleCategoryNavigation = (cat: string) => {',
   'const handleBackToHome = () => {'
 );
@@ -5752,7 +5857,7 @@ assertIncludes(
     read('src/hooks/useContent.ts') +
     savePostCategoryMutationContent +
     read('src/plugins/von-core/features/settings/components/CategorySettings.tsx') +
-    read('src/App.tsx'),
+    readAppSource(),
   [
     "'voncms:public-categories-invalidated'",
     'const handlePublicCategoriesInvalidated = () => {',
@@ -5868,9 +5973,17 @@ if (
   fail('Admin Warning: integrity warning still points to the old hammer fix flow.');
 }
 
-const aiGenerateContent = read('public/api/ai_generate.php');
-const aiCheckContent = read('public/api/ai_check.php');
 const aiProviderHelperContent = read('public/api/ai_provider_helper.php');
+// Both endpoints finish through one shared request flow, so each contract covers endpoint and flow.
+const readAiEndpoint = (file) => {
+  const endpoint = read(file);
+  const flowStart = aiProviderHelperContent.indexOf('function voncms_ai_generate_text(');
+  return endpoint.includes('$aiResult = voncms_ai_generate_text(') && flowStart > 0
+    ? endpoint + '\n' + aiProviderHelperContent.slice(flowStart)
+    : endpoint;
+};
+const aiGenerateContent = readAiEndpoint('public/api/ai_generate.php');
+const aiCheckContent = readAiEndpoint('public/api/ai_check.php');
 if (
   aiGenerateContent.includes("function_exists('curl_init')") &&
   aiCheckContent.includes("function_exists('curl_init')") &&
@@ -5920,9 +6033,10 @@ assertIncludes(
 );
 
 if (
-  aiGenerateContent.includes('$providerFields = voncms_ai_response_fields($data);') &&
-  aiGenerateContent.includes("$finishReason = $providerFields['finishReason'];") &&
-  aiGenerateContent.includes("$finishReason !== '' && $finishReason !== 'STOP'") &&
+  aiGenerateContent.includes("$providerFields = voncms_ai_response_fields($aiResponse['data']);") &&
+  aiGenerateContent.includes(
+    "$providerFields['finishReason'] !== '' && $providerFields['finishReason'] !== 'STOP'"
+  ) &&
   aiGenerateContent.includes("'AI_RESPONSE_INCOMPLETE'")
 ) {
   pass(
@@ -5935,10 +6049,11 @@ if (
 }
 
 if (
-  aiCheckContent.includes('$providerFields = voncms_ai_response_fields($data);') &&
-  aiCheckContent.includes("$finishReason = $providerFields['finishReason'];") &&
-  aiCheckContent.includes("$finishReason !== '' && $finishReason !== 'STOP'") &&
-  aiCheckContent.indexOf("$finishReason !== '' && $finishReason !== 'STOP'") <
+  aiCheckContent.includes("$providerFields = voncms_ai_response_fields($aiResponse['data']);") &&
+  aiCheckContent.includes(
+    "$providerFields['finishReason'] !== '' && $providerFields['finishReason'] !== 'STOP'"
+  ) &&
+  aiCheckContent.indexOf("$providerFields['finishReason'] !== 'STOP'") <
     aiCheckContent.indexOf('if (empty($generatedText))')
 ) {
   pass(
@@ -6069,8 +6184,11 @@ if (
 const saveSettingsContent = read('public/api/save_settings.php');
 const settingsStorageContent = read('public/core/SettingsStorage.php');
 const getSettingsContent = read('public/api/get_settings.php');
-const getSettingsPublicContractContent =
-  getSettingsContent + '\n' + read('public/public_render_helper.php');
+const getSettingsPublicContractContent = [
+  getSettingsContent,
+  read('public/public_render_helper.php'),
+  settingsStorageContent,
+].join('\n');
 const dateFormatUtilityContent = read('src/utils/dateFormat.ts');
 const dateFormatSettingsContract = [
   read('src/types.ts'),
@@ -6083,7 +6201,7 @@ const dateFormatSettingsContract = [
   getSettingsContent,
   read('public/public_render_helper.php'),
   installContent,
-  read('public/index.php'),
+  readPublicDocument(),
 ].join('\n');
 assertIncludes(
   'Public Date Format Settings Contract',
@@ -6094,9 +6212,9 @@ assertIncludes(
     "dateFormat: _s?.dateFormat || 'month_day_year_long'",
     'aria-label="Date Format"',
     'SITE_DATE_FORMAT_OPTIONS.map',
-    "['dateFormat', 'general', 'date_format', 'string']",
     "ResponseHelper::sendError('Invalid date format.', 400);",
-    "'date_format',",
+    "['dateFormat', 'general', 'date_format', 'string', true]",
+    'voncms_assign_setting($settings, $group, $key, $value);',
     "['general', 'date_format', 'month_day_year_long', 'string']",
     "['general', 'time_zone', 'UTC', 'string']",
     "'timeZone'              => $timeZoneValue",
@@ -6167,7 +6285,7 @@ assertIncludes(
   getSettingsPublicContractContent,
   [
     "require_once __DIR__ . '/public_cache_helper.php';",
-    '$publicSettingsCacheKey = voncms_public_cache_key',
+    '$publicSettingsCacheKey = voncms_public_settings_cache_key();',
     'voncms_public_cache_get($publicSettingsCacheKey',
     'voncms_public_cache_set($publicSettingsCacheKey',
     "$hasSessionUser = isset($_SESSION['user']);",
@@ -6175,7 +6293,7 @@ assertIncludes(
     '$isAdmin = $hasSessionUser && SessionManager::isAdmin();',
     '$isPrimaryAdmin = $isAdmin && SessionManager::isPrimaryAdmin();',
     'voncms_project_public_admin_profile',
-    "$key === 'admin_profile'",
+    "unset($settings['adminProfile']);",
     'SecurityHelper::maskSensitiveData($settings);',
     "header('Cache-Control: no-cache, no-store, must-revalidate');",
   ],
@@ -6187,7 +6305,7 @@ const publicSettingsCacheReadPosition = getSettingsContent.indexOf(
 );
 const publicSettingsConfigLoadPosition = getSettingsContent.indexOf('require_once $configFile;');
 const publicSettingsGatePosition = getSettingsContent.indexOf(
-  '$publicSettingsCacheGate = voncms_public_cache_acquire_gate();'
+  '$publicSettingsCacheGate = voncms_public_cache_acquire_gate($publicSettingsCacheKey);'
 );
 const publicSettingsSessionClosePosition = getSettingsContent.indexOf('session_write_close();');
 if (
@@ -6248,14 +6366,14 @@ assertIncludes(
     "settings['aiAssistant'] = voncms_ai_staff_projection($pdo)",
     'voncms_ai_personal_row($pdo, $userId)',
     'voncms_ai_personal_plaintext($personal, $userId)',
-    "'credentialSource' => $aiRequest['shared'] ? 'shared' : 'personal'",
+    "'credentialSource' => $aiResult['shared'] ? 'shared' : 'personal'",
     "'shared' => true",
     "voncms_ai_consume_quota('shared-site', 300, 3600)",
     '$httpCode === 404',
     "$providerStatus === 'NOT_FOUND'",
     "'code' => $code",
     "'model' => $aiResponse['model']",
-    "'fallbackUsed' => $aiResponse['fallback_used']",
+    "'fallbackUsed' => $aiResult['fallback_used']",
   ],
   'Staff-Safe Shared AI Boundary: eligible staff share the server-owned model/key without browser disclosure, Member access or unbounded provider retries.',
   'Staff-Safe Shared AI Boundary: role, key projection, server-model authority, quota, fallback, error, or actual-model markers are incomplete.'
@@ -6281,6 +6399,11 @@ if (
   aiProviderHelperContent.includes("$payload['store'] = false;") &&
   settingsManagerContent.includes("const defaultAiModel = 'gemini-3.6-flash';") &&
   settingsManagerContent.includes('Gemini 3.8 Flash') &&
+  ['gemini-helium', 'gemini-4-neon', 'gemini-4-carbon'].every(
+    (model) =>
+      settingsManagerContent.includes(`value: '${model}'`) &&
+      aiProviderHelperContent.includes(`'${model}'`)
+  ) &&
   settingsManagerContent.includes('currentAiModels.map(') &&
   settingsManagerContent.includes('legacyAiModels.includes(selectedAiModel)') &&
   settingsManagerContent.includes('<option value={selectedAiModel} disabled>') &&
@@ -6300,8 +6423,9 @@ if (
 }
 
 if (
-  aiGenerateContent.includes("'maxOutputTokens' => 4096") &&
-  aiCheckContent.includes("'maxOutputTokens' => 4096") &&
+  aiGenerateContent.includes("'maxOutputTokens' => $maxOutputTokens") &&
+  aiGenerateContent.includes('int $maxOutputTokens = 32768,') &&
+  aiCheckContent.includes('voncms_ai_rewrite_limits(strlen($text))') &&
   !aiGenerateContent.includes("'temperature' =>") &&
   !aiGenerateContent.includes("'topK' =>") &&
   !aiGenerateContent.includes("'topP' =>") &&
@@ -6763,9 +6887,15 @@ assertIncludes(
 );
 assertIncludes(
   'Post Slug Separator Normalization',
-  useContentContent + '\n' + savePostApiContent + '\n' + read('public/api/content_slug_helper.php'),
   [
-    ".replace(/-+/g, '-')",
+    useContentContent,
+    read('src/utils/slugify.ts'),
+    savePostApiContent,
+    read('public/api/content_slug_helper.php'),
+  ].join('\n'),
+  [
+    'newItem.slug = slugify(newItem.title);',
+    ".replace(/[^a-z0-9]+/g, '-')",
     "$input['slug'] = voncms_normalize_ascii_content_slug($rawSlug === '' ? $rawTitle : $rawSlug);",
     "trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($value)), '-')",
   ],
@@ -7266,7 +7396,7 @@ const appointedAdminSettingsGuard =
     : '';
 const appointedAdminSettingsCommit = saveSettingsContent.indexOf('$pdo->commit();');
 const appointedAdminSettingsCachePurge = saveSettingsContent.indexOf(
-  'voncms_public_cache_clear();',
+  "voncms_public_cache_clear('settings');",
   appointedAdminSettingsCommit
 );
 if (
@@ -7281,8 +7411,8 @@ if (
   saveSettingsContent.includes(
     "ResponseHelper::sendError('Primary Admin permission is required for these settings.', 403);"
   ) &&
-  settingsStorageContent.includes("['activePlugins', 'plugins', 'active_plugins', 'json']") &&
-  settingsStorageContent.includes("['pluginConfig', 'plugins', 'plugin_config', 'json']") &&
+  settingsStorageContent.includes("['activePlugins', 'plugins', 'active_plugins', 'json', true]") &&
+  settingsStorageContent.includes("['pluginConfig', 'plugins', 'plugin_config', 'json', true]") &&
   saveSettingsContent.includes('$mappings = voncms_settings_mappings();') &&
   appointedAdminSettingsCommit >= 0 &&
   appointedAdminSettingsCachePurge > appointedAdminSettingsCommit &&
@@ -7652,20 +7782,23 @@ assertExcludes(
   'Retired Sonido Theme Type: dead theme configuration remains in the shared type.'
 );
 
+const themeSeoContent = read('src/themes/shared/components/ThemeSeo.tsx');
+for (const theme of ['default', 'prism', 'techpress', 'portfolio', 'corporate-pro', 'digest']) {
+  assertExcludes(
+    'VonSEO Theme Toggle Contract',
+    read(`src/themes/${theme}/Layout.tsx`).replace(
+      /<ThemeSeo\s+isRoutePending=\{isRoutePending\}/g,
+      ''
+    ),
+    ['<VonSEO', '<ThemeSeo'],
+    `VonSEO Theme Toggle Contract: ${theme} renders SEO only through the gated ThemeSeo.`,
+    `VonSEO Theme Toggle Contract: ${theme} bypasses the shared plugin and route gate.`
+  );
+}
 assertIncludes(
   'VonSEO Theme Toggle Contract',
-  pluginRuntimeContent +
-    read('src/themes/default/Layout.tsx') +
-    read('src/themes/prism/Layout.tsx') +
-    read('src/themes/techpress/Layout.tsx') +
-    read('src/themes/portfolio/Layout.tsx') +
-    read('src/themes/corporate-pro/Layout.tsx') +
-    read('src/themes/digest/Layout.tsx'),
-  [
-    "isSystemPluginActive(settings, 'vp_von_seo')",
-    "isSystemPluginActive(siteSettings, 'vp_von_seo')",
-    'const shouldRenderVonSEO =',
-  ],
+  pluginRuntimeContent + themeSeoContent,
+  ["!isRoutePending && isSystemPluginActive(seo.settings, 'vp_von_seo')"],
   'VonSEO Theme Toggle Contract: bundled themes gate VonSEO with the shared active/pluginStatus helper.',
   'VonSEO Theme Toggle Contract: at least one bundled theme can still render VonSEO while the plugin is disabled.'
 );
@@ -7683,8 +7816,10 @@ assertIncludes(
     'if (!analyticsPluginActive && !payload.postId && !payload.pageId) return;',
     'const analyticsPluginActive = isSystemPluginActive(props.settings,',
     'cookieConsentRequired={',
-    'analyticsPluginActive && (props.settings.analytics?.cookieConsent || false)',
-    'analyticsTrackingAllowed(Boolean(analytics.cookieConsent))',
+    'const consentRequired = Boolean(props.settings.analytics?.cookieConsent);',
+    'Boolean(LayoutComponent) && analyticsPluginActive && consentRequired',
+    'const cookieConsent = Boolean(analytics?.cookieConsent);',
+    'analyticsTrackingAllowed(cookieConsent)',
   ],
   'VonAnalytics Runtime Toggle Contract: visitor analytics and the banner respect plugin state and consent while aggregate content views remain independent.',
   'VonAnalytics Runtime Toggle Contract: analytics can run after the plugin is disabled or external tracking can bypass consent.'
@@ -7715,7 +7850,7 @@ assertIncludes(
     "ensureMeta('og:image:height', 'property', '');",
     '? { width: currentImageWidth, height: currentImageHeight }',
     "'@type': 'ImageObject',",
-    '...(absoluteOgImage',
+    'const schemaImage = absoluteOgImage',
     "['featured', 'large', 'default'].includes(candidate.kind)",
   ],
   'VonSEO Social Metadata Contract: route images and configured large, square, and logo fallbacks retain explicit card kind, stale dimensions are removed, and JSON-LD shares the final image.',
@@ -7921,12 +8056,13 @@ assertExcludes(
 
 assertIncludes(
   'Robots Settings Persistence Contract',
-  read('public/api/get_settings.php') +
+  read('public/core/SettingsStorage.php') +
     read('public/api/save_settings.php') +
     read('public/robots.php'),
   [
     "'robots_txt'",
-    "['seo']['robotsTxt']",
+    "case 'seo.robots_txt':",
+    "$seo['robotsTxt'] = $value;",
     "setting_key = 'site_config'",
     'json_decode',
     'normalizeRobotsContent',
@@ -7944,7 +8080,7 @@ const modernSeoSitemapContent = read('public/sitemap.php');
 const modernSeoLlmsContent = read('public/llms.php');
 const modernSeoIndexNowContent = read('public/api/system/IndexNow.php');
 const modernSeoSavePostContent = read('public/api/save_post.php');
-const modernSeoPublicIndexContent = read('public/index.php');
+const modernSeoPublicIndexContent = readPublicDocument();
 const modernSeoRssContent = read('public/rss.php');
 
 assertIncludes(
@@ -8140,17 +8276,19 @@ const databaseConnectionFailureEnd = modernSeoPublicIndexContent.indexOf(
 const databaseConnectionFailureSection =
   databaseConnectionFailureStart >= 0 &&
   databaseConnectionFailureEnd > databaseConnectionFailureStart
-    ? modernSeoPublicIndexContent.slice(
-        databaseConnectionFailureStart,
-        databaseConnectionFailureEnd
-      )
+    ? (
+        modernSeoPublicIndexContent.slice(
+          databaseConnectionFailureStart,
+          databaseConnectionFailureEnd
+        ) + read('public/document_shell_helper.php')
+      ).replace(/\r\n/g, '\n')
     : '';
 assertIncludes(
   'Database Connection Failure Page Contract',
   databaseConnectionFailureSection,
   [
     'if (!isset($pdo) || $pdo === null)',
-    'http_response_code(503);',
+    'http_response_code(503);\n      voncms_render_database_error_page();\n      exit();',
     '<title>Database Error</title>',
     'Error establishing a database connection',
   ],
@@ -8226,8 +8364,10 @@ if (
 const techPressLayoutContent = read('src/themes/techpress/Layout.tsx');
 if (
   techPressLayoutContent.includes(
-    'const storyPosts = heroArticle ? paginatedPosts.slice(1) : paginatedPosts;'
+    'const listPosts = isInitialDiscoveryLoading ? skeletonPosts(5) : paginatedPosts;'
   ) &&
+  techPressLayoutContent.includes('const heroArticle = listPosts[0];') &&
+  techPressLayoutContent.includes('const storyPosts = listPosts.slice(1);') &&
   techPressLayoutContent.includes('const latestHighlightPosts = storyPosts.slice(0, 4);') &&
   techPressLayoutContent.includes('const latestNews = storyPosts.slice(4);') &&
   techPressLayoutContent.includes('heroArticle?.author_data?.avatar') &&
@@ -8700,7 +8840,7 @@ assertIncludes(
     'parsed?.version === CHECKPOINT_VERSION',
     'function voncms_wp_read_next_item(XMLReader $reader): ?DOMNode',
     'while (($node = voncms_wp_read_next_item($reader)) !== null)',
-    'voncms_wp_inspect_document($filePath)',
+    'voncms_wp_inspect_document($filePath, ',
     'voncms_wp_item_is_protected($sxe)',
     'voncms_wp_finalize_links',
   ],
@@ -9234,7 +9374,7 @@ const phpStaticAnalysisMetadataContracts = [
   {
     file: 'public/api/tools/wp_wxr_reader_helper.php',
     markers: [
-      'function voncms_wp_inspect_document(string $path): array',
+      'function voncms_wp_inspect_document(string $path, ',
       'function voncms_wp_fields(SimpleXMLElement $item): ?SimpleXMLElement',
     ],
   },
@@ -9684,7 +9824,12 @@ assertIncludes(
 assertIncludes(
   'Personal AI Storage Repair Notification Contract',
   read('public/api/system/check_db_status.php'),
-  ["'personal_ai_keys' => 'Personal AI key storage'"],
+  [
+    "'personal_ai_keys' => 'Personal AI key storage'",
+    'array_keys(voncms_schema_capability_manifest()) as $capability',
+    'RelatedPostIndex::isReady($pdo)',
+    'Related Posts archive index requires Database Repair',
+  ],
   'Personal AI Storage Repair Notification Contract: the owner bell checks the new credential storage.',
   'Personal AI Storage Repair Notification Contract: missing credential storage can be reported as healthy.'
 );
@@ -9789,7 +9934,7 @@ assertIncludes(
     '\n' +
     read('public/api/get_pages.php') +
     '\n' +
-    read('public/index.php') +
+    readPublicDocument() +
     '\n' +
     read('public/rss.php') +
     '\n' +
@@ -9846,7 +9991,7 @@ assertExcludes(
   'First Publication Permalink Stability Guard',
   read('src/utils/siteUtils.ts') +
     '\n' +
-    read('public/index.php') +
+    readPublicDocument() +
     '\n' +
     read('public/rss.php') +
     '\n' +
@@ -9926,7 +10071,7 @@ assertIncludes(
   adminLayoutContent,
   [
     'ADMIN_DB_STATUS_CACHE_TTL_MS = 60_000',
-    '`voncms:admin-db-status:${pkg.version}`',
+    '`voncms:admin-db-status:${pkg.version}:related-archive`',
     'window.sessionStorage.getItem(ADMIN_DB_STATUS_CACHE_KEY)',
     'parsed.needsRepair === false',
     'alertsRefreshTick === 0',
@@ -9997,15 +10142,16 @@ if (
   saveCommentsContent.includes('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?') &&
   saveCommentsContent.includes('CSRFProtection::requireToken();') &&
   saveCommentsContent.includes('RateLimiter::requireAttempt($commentRateIdentifier);') &&
-  useCommentsContent.includes('const delta = wasJustLiked ? -1 : 1;') &&
+  useCommentsContent.includes('const delta = wasLiked ? -1 : 1;') &&
+  useCommentsContent.includes('liked: result.liked ?? comment.liked,') &&
   useCommentsContent.includes('setComments(originalComments);') &&
   useCommentsContent.includes(
     "await saveCommentToDb('like', { commentId: commentIdNum, delta });"
   ) &&
   useCommentsContent.includes('return false;') &&
-  publicCommentsContent.includes('const rollbackLikedState = () =>') &&
-  publicCommentsContent.includes('rollbackLikedState();') &&
-  publicCommentsContent.includes('const likeSaved = await onLikeComment(commentId);')
+  !(useCommentsContent + publicCommentsContent).includes('localStorage') &&
+  publicCommentsContent.includes('Boolean(user && comment.liked)') &&
+  publicCommentsContent.includes('await onLikeComment(commentId);')
 ) {
   pass(
     'Comments Like Persistence: comment likes are installed or explicitly repaired, authenticated, deduplicated server-side, and optimistic UI rolls back on save failure.'
@@ -10072,7 +10218,7 @@ assertIncludes(
   'Comment Reply Parent Post Boundary',
   saveCommentsContent,
   [
-    'SELECT post_id, status FROM comments WHERE id = ?',
+    'SELECT post_id, status, parent_id FROM comments WHERE id = ?',
     "(string) ($parentComment['post_id'] ?? '') !== (string) $postId",
     'Parent comment does not belong to this post',
     'Parent comment is not available for replies',
@@ -10611,7 +10757,7 @@ assertIncludes(
   'Legacy Comment Manager Marker: CommentManager still lacks an explicit legacy marker.'
 );
 
-const indexContent = read('public/index.php');
+const indexContent = readPublicDocument();
 const phpSeoRouteHelperContent = read('public/seo_route_helper.php');
 const phpSearchQueryHelperContent = read('public/search_query_helper.php');
 const phpSeoResponseHelperContent = read('public/seo_response_helper.php');
@@ -10635,7 +10781,7 @@ assertIncludes(
     'Comments are disabled for this site.',
     '$discussionEnabledValue = true;',
     "'discussionEnabled'      => $discussionEnabledValue,",
-    "'discussion_enabled',",
+    'foreach (voncms_public_setting_keys() as $group => $keys) {',
   ],
   'Public Discussion Toggle Rendering: disabled comments show the disabled notice instead of an empty public discussion shell.',
   'Public Discussion Toggle Rendering: disabled comments can still leak an empty public discussion shell.'
@@ -10644,7 +10790,8 @@ assertIncludes(
 if (
   indexContent.includes('buildCanonicalContentPath') &&
   indexContent.includes('Canonical Permalink Redirect') &&
-  indexContent.includes('$normalizedRequestPath !== $canonicalPath')
+  indexContent.includes('$encodedCanonicalPath = voncms_encode_url_path($canonicalPath);') &&
+  indexContent.includes('$normalizedRequestPath !== $encodedCanonicalPath')
 ) {
   pass(
     'SEO Canonical: fallback slug routing now collapses legacy alternate paths to the official permalink.'
@@ -10742,9 +10889,10 @@ const publicBootstrapSourceMarkers = [
   "$homepagePosts = $publicListing['posts'];",
   'json_encode($homepagePosts,',
   '$listingPosts = $isCategoryLanding ? $categoryPosts : $homepagePosts;',
-  '$initialPostPayload = [',
-  "'title'            => $post['title']            ?? '',",
-  "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');",
+  '$initialState = voncms_build_initial_content_state(',
+  '$postPayload = [',
+  "'title' => $post['title'] ?? '',",
+  "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);",
 ];
 const homepagePostsFetchCount = indexContent.split(homepagePostsFetchMarker).length - 1;
 if (
@@ -10772,7 +10920,22 @@ assertIncludes(
     'class="voncms-noscript-item"',
     'class="voncms-noscript-content"',
     'echo $noscriptPostContent;',
+    "if ($seoImageKind === 'featured') {",
+    'voncms_add_noscript_featured_image($noscriptPostContent, $post, $basePath)',
+    'echo voncms_render_noscript_byline($post, $basePath, $dateFormatValue);',
+    'echo voncms_render_noscript_item($hp, $basePath, $dateFormatValue);',
+    'voncms_render_noscript_not_found($basePath);',
+    'elseif (voncms_is_private_spa_shell_route($path)):',
+    'voncms_render_noscript_script_required($basePath, $path);',
+    'voncms_fetch_public_profile_posts(',
+    '.voncms-noscript-categories',
+    '.voncms-noscript-article {',
+    'max-width: 78ch;',
+    '.voncms-noscript-content img',
     '.voncms-noscript-content p + p',
+    '.voncms-noscript-content :is(h1, h2, h3, h4, h5, h6) {',
+    '.voncms-noscript-content ol {',
+    '.voncms-noscript-content blockquote {',
     '.voncms-noscript-home:focus-visible',
     '.voncms-noscript-item a:focus-visible',
     '@media (max-width: 640px)',
@@ -11162,9 +11325,7 @@ if (
   phpSeoSchemaHelperContent.includes("$schemaData['url'] = $seoUrl;") &&
   phpSeoSchemaHelperContent.includes('function voncms_truncate_word_safe') &&
   phpSeoSchemaHelperContent.includes('voncms_truncate_word_safe(') &&
-  indexContent.includes(
-    "voncms_truncate_word_safe(voncms_extract_plaintext_for_noscript($hp['excerpt']), 200)"
-  ) &&
+  indexContent.includes("voncms_extract_plaintext_for_noscript($item['excerpt'] ?? '')") &&
   phpSeoSchemaHelperContent.includes("$schemaData['mainEntityOfPage'] = [") &&
   phpSeoSchemaHelperContent.includes("$schemaData['articleSection'] = $articleSection;") &&
   phpSeoSchemaHelperContent.includes("$schemaData['inLanguage'] = $schemaLanguage;") &&
@@ -11250,8 +11411,8 @@ assertIncludes(
     '<meta property="og:url"',
     '<link rel="canonical"',
     "if (props.isRoutePending || isSystemPluginActive(props.settings, 'vp_von_seo')) return;",
-    "const shouldRenderVonSEO = !isRoutePending && isSystemPluginActive(settings, 'vp_von_seo');",
-    '{shouldRenderVonSEO && (',
+    '<ThemeSeo',
+    'isRoutePending={isRoutePending}',
   ],
   'VonSEO Disabled Fallback Contract: PHP SSR keeps default SEO output while React VonSEO stays idle when the plugin is disabled.',
   'VonSEO Disabled Fallback Contract: disabled VonSEO behavior or SSR fallback SEO markers are missing.'
@@ -11271,7 +11432,9 @@ assertIncludes(
     "$seoOgType = 'profile';",
     "'@type' => 'ProfilePage'",
     "'@type' => 'Person'",
-    "'mainEntity' => $schemaPerson",
+    'voncms_build_profile_document_seo(',
+    "$schemaData = $profileSeo['schemaData'];",
+    "'mainEntity' => $person",
   ],
   'Public Profile SSR SEO Contract: profile view-source metadata uses canonical profile URLs and public-safe ProfilePage/Person schema.',
   'Public Profile SSR SEO Contract: profile SSR metadata is missing canonical public-safe profile schema markers.'
@@ -11483,9 +11646,10 @@ assertIncludes(
     'const discoveryScopeChanged = previousDiscoveryScopeRef.current !== discoveryScope;',
     '!discoveryScopeChanged &&',
     '!publicPosts.isLoading',
-    'publicTickerPosts.length > 0 ? publicTickerPosts : publishedPosts',
-    'posts={displayedPosts.slice(0, 5)}',
-    '? displayedPosts.slice(0, config.breakingNewsCount || 3)',
+    'publicTickerPosts?.length ? publicTickerPosts : publishedPosts',
+    'posts={listPosts.slice(0, 5)}',
+    '? listPosts.slice(0, config.breakingNewsCount || 3)',
+    ': paginatedPosts;',
     'latestTickerItems={latestTickerItems}',
   ],
   'Bundled Guest Ticker Public Source Guard: Default, Digest, and TechPress tickers follow hydrated public discovery data after a guest direct-post navigation.',
@@ -11523,7 +11687,7 @@ const bundledCategoryRefreshContracts = [
   {
     name: 'Default',
     content: read('src/themes/default/Layout.tsx'),
-    stateMarker: 'Boolean(selectedCategory) && publicPosts.isLoading && currentPosts.length > 0;',
+    stateMarker: 'Boolean(selectedCategory) && publicPosts.isLoading && finalPosts.length > 0;',
   },
   {
     name: 'Digest',
@@ -11680,8 +11844,8 @@ try {
 }
 
 if (
-  read('src/App.tsx').includes('publicDiscoveryResetKey: `category-from-${location.key}`') &&
-  read('src/App.tsx').includes(
+  readAppSource().includes('publicDiscoveryResetKey: `category-from-${location.key}`') &&
+  readAppSource().includes(
     'setSearchParams(cat ? { category: cat } : {}, { state: location.state })'
   ) &&
   read('src/hooks/usePublicPostsQuery.ts').includes(
@@ -12626,6 +12790,29 @@ if (/\bimagedestroy\s*\(/.test(imageProcessorContent)) {
   pass('GD Object Lifecycle: PHP GD objects are released without deprecated destruction calls.');
 }
 
+// PHP 8.4 and later log a notice for each of these. An empty CSV escape also keeps \" in one cell.
+const lapsedPhpCalls = walkFiles(path.join(root, 'public'), (file) =>
+  file.endsWith('.php')
+).flatMap((file) => {
+  const content = fs.readFileSync(file, 'utf8');
+  const name = path.relative(root, file);
+  return [
+    ...[
+      ...content.matchAll(
+        /\b(curl_close|curl_share_close|finfo_close|imagedestroy|xml_parser_free)\s*\(/g
+      ),
+    ].map((match) => `${name}: ${match[1]}`),
+    ...[...content.matchAll(/\b(fputcsv|fgetcsv|str_getcsv)\s*\(([\s\S]*?)\);/g)]
+      .filter((match) => !match[2].includes("escape: ''"))
+      .map((match) => `${name}: ${match[1]} without an empty escape`),
+  ];
+});
+if (lapsedPhpCalls.length === 0) {
+  pass('PHP 8.6 Compatibility: public PHP avoids calls that PHP 8.4 to 8.6 deprecate.');
+} else {
+  fail(`PHP 8.6 Compatibility: deprecated calls remain: ${lapsedPhpCalls.join('; ')}`);
+}
+
 const siteUtilsImageContent = read('src/utils/siteUtils.ts');
 assertIncludes(
   'Thumbnail Object Position Contract',
@@ -12729,8 +12916,9 @@ assertIncludes(
   'Ads Manager Style Tag Containment Contract',
   sharedAdBlockContent,
   [
-    '/<(script|iframe|style|form|input|button|select|textarea)(?:\\s|\\/?>)/i.test(',
-    'boundedContent !== isolatedContent',
+    '/<(script|iframe|style|form|input|button|select|textarea)(?:\\s|\\/?>)/i;',
+    '!activeMarkup.test(unitContent)',
+    'boundedContent !== isolatedContent || activeMarkup.test(isolatedContent)',
     'preserveSandboxedAdStyles: true',
     'if (!requiresIsolation)',
   ],
@@ -12902,7 +13090,7 @@ assertIncludes(
 );
 assertIncludes(
   'PHP Admin Palette First-Paint Contract',
-  read('public/index.php'),
+  readPublicDocument(),
   [
     "'von_admin_palette:' + <?php echo json_encode($basePath",
     "['charcoal-blue', 'meadow-gold', 'harbour-amber'].includes(adminPalette)",
@@ -13182,7 +13370,7 @@ if (exists(publicPostsQueryHookPath)) {
   );
   const publicPostsConfigLoadPosition = getPostsContent.indexOf('require_once $configFile;');
   const publicPostsGatePosition = getPostsContent.indexOf(
-    '$publicPostsCacheGate = voncms_public_cache_acquire_gate();'
+    '$publicPostsCacheGate = voncms_public_cache_acquire_gate($publicPostsCacheKey);'
   );
   const publicPostsSessionClosePosition = getPostsContent.indexOf('session_write_close();');
   if (
@@ -13199,7 +13387,7 @@ if (exists(publicPostsQueryHookPath)) {
     )
   ) {
     pass(
-      'Public Posts Early Cache Hit: public-shaped warm lists return before configuration, PDO, timezone, and schema probes, while cold rebuild waits release the session and recheck under the shared gate.'
+      'Public Posts Early Cache Hit: public-shaped warm lists return before configuration, PDO, timezone, and schema probes, while cold rebuild waits release the session and recheck under their own key.'
     );
   } else {
     fail(
@@ -13603,7 +13791,7 @@ assertIncludes(
   'Search API Boolean Payload Guard: post/page search can still pass raw Boolean payloads or treat multi-word terms as optional.'
 );
 
-const appContent = read('src/App.tsx');
+const appContent = readAppSource();
 const singlePageHookContent = read('src/hooks/useSinglePage.ts');
 const singlePostHookContent = read('src/hooks/useSinglePost.ts');
 assertIncludes(
@@ -13622,10 +13810,10 @@ assertIncludes(
 if (
   publicPostsQueryContent.includes('const publicPostCache = new Map<string, Post>();') &&
   publicPostsQueryContent.includes(
-    'export const getCachedPublicPost = (postId: string): Post | null =>'
+    'export const getCachedPublicPost = (postId: string | null, slug?: string | null): Post | null =>'
   ) &&
   publicPostsQueryContent.includes('rememberPublicPosts(fetchedPosts);') &&
-  appContent.includes("import { getCachedPublicPost } from './hooks/usePublicPostsQuery';") &&
+  appContent.includes("import { getCachedPublicPost } from '../hooks/usePublicPostsQuery';") &&
   appContent.includes('posts.find((x: Post) => x.id === pid) || getCachedPublicPost(pid)') &&
   appContent.includes('navigate(`/post/${encodeURIComponent(pid)}`);') &&
   !appContent.includes(
@@ -13878,9 +14066,6 @@ if (
   );
 }
 
-const reactSkeletonContent = exists('src/components/SkeletonLoader.tsx')
-  ? read('src/components/SkeletonLoader.tsx')
-  : '';
 const privateEntryLoaderContent = read('src/components/PrivateEntryLoader.tsx');
 const protectedRouteContent = read('src/components/ProtectedRoute.tsx');
 const publicRouteLoaderContent = read('src/components/PublicRouteLoader.tsx');
@@ -13915,7 +14100,9 @@ if (
   publicIndexHtmlContent.includes('window.__INITIAL_SETTINGS_READY__ =') &&
   publicIndexHtmlContent.includes('array_merge($publicSettingsSnapshot, [') &&
   phpPublicRenderHelperContent.includes('function voncms_build_public_settings_projection') &&
-  phpPublicRenderHelperContent.includes("setting_group = 'plugins'") &&
+  phpPublicRenderHelperContent.includes(
+    'foreach (voncms_public_setting_keys() as $group => $keys) {'
+  ) &&
   !phpPublicRenderHelperContent.includes("setting_group = 'api'") &&
   getSettingsSourceContent.includes('$settings = voncms_build_public_settings_projection($pdo);') &&
   !getSettingsSourceContent.includes('function voncms_project_public_admin_profile') &&
@@ -13946,7 +14133,7 @@ if (
   publicSiteContent.includes('<PublicRouteLoader />') &&
   publicThemeImageLayouts.every(
     (content) =>
-      content.includes("import ThemeImage from '../shared/ThemeImage';") &&
+      /import ThemeImage from '(?:\.\.\/){1,2}shared\/ThemeImage';/.test(content) &&
       content.includes('<ThemeImage') &&
       content.includes('isAuthLoading') &&
       content.includes('isAuthLoading ? (') &&
@@ -14003,27 +14190,50 @@ if (
 }
 
 if (
-  reactSkeletonContent.includes('Array.from({ length: 3 }') &&
-  reactSkeletonContent.includes('className="sk-card sk-card-tablet"') &&
-  reactSkeletonContent.includes('aria-label="Loading content"') &&
-  skeletonCssContent.includes('.skeleton-loader,') &&
-  skeletonCssContent.includes('.skeleton-loader-react {') &&
-  skeletonCssContent.includes('padding: clamp(1rem, 4vw, 2rem);') &&
-  skeletonCssContent.includes('background: #202124;') &&
-  skeletonCssContent.includes('border: 1px solid #34343a;') &&
-  skeletonCssContent.includes('rgba(69, 69, 77, 0.18) 20%') &&
-  skeletonCssContent.includes('rgba(255, 255, 255, 0.14) 60%') &&
-  !skeletonCssContent.includes('rgba(59, 130, 246, 0.1)') &&
-  !skeletonCssContent.includes('rgba(15, 23, 42, 0)') &&
-  !reactSkeletonContent.includes('<style>') &&
-  !reactSkeletonContent.includes('style={{')
+  read('public/api/get_post.php').includes(
+    "$post = voncms_with_content_image_sizes($post, dirname(__DIR__) . '/uploads/');"
+  ) &&
+  /if \(\$isSinglePage\) \{\s+\$publicPage = voncms_with_content_image_sizes\(/.test(
+    read('public/api/get_pages.php')
+  ) &&
+  read('src/hooks/useSinglePost.ts').split('contentImageSizes:').length === 3 &&
+  read('src/hooks/useSinglePage.ts').includes('contentImageSizes: rawPage.contentImageSizes')
 ) {
   pass(
-    'Legacy Skeleton Style Contract: the retained skeleton component keeps its responsive charcoal styles and accessibility markers.'
+    'Article Image Size Contract: single Post and Page reads send real upload sizes beside unchanged content; lists do not read image files.'
   );
 } else {
   fail(
-    'Legacy Skeleton Style Contract: the retained skeleton component styles or accessibility markers can drift.'
+    'Article Image Size Contract: a single Post or Page read lost its image sizes, or a list request can read image files.'
+  );
+}
+
+const themeSkeletonContent = read('src/themes/shared/components/ThemeSkeleton.tsx');
+const themeSkeletonCss = read('src/index.css');
+if (
+  !exists('src/components/SkeletonLoader.tsx') &&
+  !exists('src/themes/shared/components/PublicDiscoverySkeleton.tsx') &&
+  !/\.sk-|skeleton-loader/.test(skeletonCssContent) &&
+  themeSkeletonContent.includes('if (!active) return <>{children}</>;') &&
+  themeSkeletonContent.includes('aria-hidden="true" inert') &&
+  themeSkeletonContent.includes("role: 'status', 'aria-label': label, 'aria-busy': true") &&
+  themeSkeletonContent.includes('<SkeletonContext value={true}>') &&
+  read('src/components/ContentRenderer.tsx').includes(
+    'useIsSkeleton() ? SKELETON_HTML : contentHtml'
+  ) &&
+  read('src/plugins/von-core/features/public/components/Sidebar.tsx').includes(
+    '<ThemeSkeleton active={isWaiting}>'
+  ) &&
+  themeSkeletonCss.includes('voncms-skeleton-reveal 160ms 300ms ease-out backwards') &&
+  themeSkeletonCss.includes('.dark .voncms-skeleton-sweep::after') &&
+  themeSkeletonCss.includes('.voncms-content img.voncms-image-loading')
+) {
+  pass(
+    "Theme Skeleton Contract: one shared component draws the loading state from each theme's own markup, out of reach of keyboard and screen readers, with no generic card skeleton left."
+  );
+} else {
+  fail(
+    'Theme Skeleton Contract: a generic card skeleton is back, the article text or story widget loads blank, or the shared theme skeleton lost its delay, dark palette or accessibility guards.'
   );
 }
 
@@ -14108,7 +14318,7 @@ const publicDiscoveryThemeContracts = [
       'publicPosts.posts',
       'publicPosts.loadMore',
       'publicPosts.hasMore',
-      'displayedPosts.slice(0, config.breakingNewsCount || 3)',
+      'listPosts.slice(0, config.breakingNewsCount || 3)',
       'config.enableBreaking && !selectedCategory && !activeSearchQuery',
     ],
     forbids: ['? publishedPosts.slice(0, config.breakingNewsCount || 3)'],
@@ -14191,7 +14401,7 @@ if (publicDiscoveryIssues.length === 0) {
 
 assertIncludes(
   'Category Navigation Single Transition Contract',
-  read('src/App.tsx'),
+  readAppSource(),
   [
     'const isCurrentHomePath = () =>',
     'const handleCategoryNavigation = (cat: string) => {',
@@ -14207,7 +14417,7 @@ assertIncludes(
 
 assertExcludes(
   'Category Navigation Double Transition Guard',
-  read('src/App.tsx'),
+  readAppSource(),
   ['onCategoryClick={(cat: string) => {', 'setSearchParams({ category: cat });'],
   'Category Navigation Double Transition Guard: category buttons no longer update the current route before navigating home.',
   'Category Navigation Double Transition Guard: the legacy two-step category transition is still present.'
@@ -14235,7 +14445,7 @@ const sameSiteCategoryNavigationThemes = [
 ];
 const sameSiteCategoryNavigationIssues = sameSiteCategoryNavigationThemes.filter((file) => {
   const content = read(file);
-  return !content.includes('getSameSiteCategoryNavigation') || !content.includes('onCategoryClick');
+  return !content.includes('openNavigationTarget(') || !content.includes('onCategoryClick');
 });
 
 if (sameSiteCategoryNavigationIssues.length === 0) {
@@ -14397,11 +14607,11 @@ assertIncludes(
 
 assertIncludes(
   'Legacy Contact Settings Privacy Boundary',
-  getSettingsContent + '\n' + saveSettingsContent,
+  getSettingsContent + '\n' + saveSettingsContent + '\n' + settingsStorageContent,
   [
     'if (!$isAdmin) {',
     '$settings = voncms_build_public_settings_projection($pdo);',
-    "if ($key === 'forms')",
+    "['contactForms', 'contact', 'forms', 'json'],",
     "if (empty($settings['contactForms']))",
     "($group === 'contact' && $dbKey === 'forms')",
   ],
@@ -14528,7 +14738,7 @@ const appointedAdminCloseoutContent =
   '\n' +
   read('src/plugins/von-core/features/settings/SettingsManager.tsx') +
   '\n' +
-  read('src/App.tsx') +
+  readAppSource() +
   '\n' +
   read('src/components/layouts/AdminLayout.tsx') +
   '\n' +
@@ -14643,7 +14853,7 @@ if (
 }
 
 const userManagementBoundaryContent =
-  read('src/App.tsx') +
+  readAppSource() +
   '\n' +
   read('src/components/layouts/AdminLayout.tsx') +
   '\n' +
@@ -14753,9 +14963,7 @@ if (
   !read('src/components/layouts/AdminLayout.tsx').includes(
     "label: 'Users',\n      path: '/admin/users',\n      color: '#22d3ee', // Cyan 400\n      allowedRoles: ['Admin'],\n      requiresPrimaryAdmin: true"
   ) &&
-  !read('src/App.tsx').includes(
-    '{isPrimaryAdmin ? (\n                                  <UserManager'
-  )
+  !readAppSource().includes('{isPrimaryAdmin ? (\n                                  <UserManager')
 ) {
   pass(
     'Appointed Admin User Manager Boundary: appointed admins can manage Member, Writer, and Moderator accounts while Super Admin, peer Admin, Root, and role assignment boundaries remain protected server-side.'
@@ -14848,7 +15056,7 @@ assertIncludes(
     getPostPublicPrivacyContent +
     getPagesPublicPrivacyContent +
     getCommentsPublicPrivacyContent +
-    read('public/index.php') +
+    readPublicDocument() +
     sharedPrivacyHelperContent,
   [
     'public static function shapeContentPayload',
@@ -14860,8 +15068,8 @@ assertIncludes(
     'ResponseHelper::shapeContentPayload($post, $isAdmin)',
     'ResponseHelper::shapeContentPayload($publicPage, $isAdmin)',
     'ResponseHelper::shapeCommentPayload(',
-    'ResponseHelper::shapeContentPayload($initialPostPayload, false)',
-    'ResponseHelper::shapeContentPayload($initialPagePayload, false)',
+    'ResponseHelper::shapeContentPayload($postPayload, false)',
+    'ResponseHelper::shapeContentPayload($pagePayload, false)',
     'ResponseHelper::shapeContentPayload($hp, false)',
     "'author_id' => $isAdmin ? $row['author_id'] ?? null : null",
     "$isAdmin && isset($page['author_id'])",
@@ -15091,11 +15299,15 @@ if (
   );
 }
 
-const defaultThemeContent = read('src/themes/default/Layout.tsx');
+const defaultThemeContent = readPublicThemeContract('src/themes/default/Layout.tsx');
 if (
-  defaultThemeContent.includes('const isSearching = publicPosts.isLoading;') &&
-  defaultThemeContent.includes(') : isSearching ? (') &&
-  defaultThemeContent.includes('<PublicDiscoverySkeleton />')
+  defaultThemeContent.includes(
+    'const isInitialDiscoveryLoading = publicPosts.isLoading && finalPosts.length === 0;'
+  ) &&
+  defaultThemeContent.includes(
+    'const currentPosts = isInitialDiscoveryLoading ? skeletonPosts(6) : finalPosts;'
+  ) &&
+  defaultThemeContent.includes('<ThemeSkeleton active={isInitialDiscoveryLoading}>')
 ) {
   pass(
     'Default Theme Discovery Loading Contract: first server-backed searches show a loading state instead of jumping straight to the empty-results UI.'
@@ -15109,8 +15321,8 @@ if (
 const digestThemeContent = read('src/themes/digest/Layout.tsx');
 if (
   digestThemeContent.includes('const isSearching = publicPosts.isLoading;') &&
-  digestThemeContent.includes(') : isSearching ? (') &&
-  digestThemeContent.includes('<PublicDiscoverySkeleton />')
+  digestThemeContent.includes('gridPosts.length > 0 || isSearching ? null : publicPosts.error') &&
+  digestThemeContent.includes('<ThemeSkeleton active={isInitialDiscoveryLoading}>')
 ) {
   pass(
     'Digest Theme Discovery Loading Contract: first server-backed searches show a loading state instead of jumping straight to the empty-results UI.'
@@ -15127,26 +15339,22 @@ const remainingDiscoveryLoadingContracts = [
     file: 'src/themes/techpress/Layout.tsx',
     marker:
       'const isInitialDiscoveryLoading = publicPosts.isLoading && paginatedPosts.length === 0;',
-    loader: '<PublicDiscoverySkeleton />',
   },
   {
     name: 'Prism',
     file: 'src/themes/prism/Layout.tsx',
     marker: 'const isInitialDiscoveryLoading = publicPosts.isLoading && currentPosts.length === 0;',
-    loader: '<PublicDiscoverySkeleton className="mb-12" />',
   },
   {
     name: 'Corporate Pro',
     file: 'src/themes/corporate-pro/Layout.tsx',
     marker: 'const isInitialDiscoveryLoading = publicPosts.isLoading && visiblePosts.length === 0;',
-    loader: '<PublicDiscoverySkeleton />',
   },
   {
     name: 'Portfolio',
     file: 'src/themes/portfolio/Layout.tsx',
     marker:
       'const isInitialDiscoveryLoading = publicPosts.isLoading && filteredProjects.length === 0;',
-    loader: '<PublicDiscoverySkeleton />',
   },
 ];
 
@@ -15167,15 +15375,18 @@ if (
 }
 
 const missingDiscoveryLoading = remainingDiscoveryLoadingContracts.flatMap(
-  ({ name, file, marker, loader }) => {
+  ({ name, file, marker }) => {
     const content = readPublicThemeContract(file);
-    return content.includes(marker) && content.includes(loader) ? [] : [`${name} (${file})`];
+    return content.includes(marker) &&
+      content.includes('<ThemeSkeleton active={isInitialDiscoveryLoading}>')
+      ? []
+      : [`${name} (${file})`];
   }
 );
 
 if (missingDiscoveryLoading.length === 0) {
   pass(
-    'Remaining Theme Discovery Loading Contract: TechPress, Prism, Corporate Pro, and Portfolio reuse the compact shared discovery skeleton before empty grids on server-backed category/search fetches.'
+    'Remaining Theme Discovery Loading Contract: TechPress, Prism, Corporate Pro, and Portfolio draw their own cards as the skeleton before empty grids on server-backed category/search fetches.'
   );
 } else {
   fail(
@@ -15249,7 +15460,7 @@ if (
   );
 }
 
-const categorySeoPublicIndexContent = exists('public/index.php') ? read('public/index.php') : '';
+const categorySeoPublicIndexContent = exists('public/index.php') ? readPublicDocument() : '';
 const categorySeoRouteHelperContent = exists('public/seo_route_helper.php')
   ? read('public/seo_route_helper.php')
   : '';
@@ -15308,8 +15519,8 @@ assertIncludes(
     '$additionalSchemaNodes[] = [',
     "'@type' => 'BreadcrumbList'",
     "'name' => $categoryName",
-    'name: selectedPost.category',
-    'position: 3',
+    "const categoryName = selectedPost.category?.trim() || 'Uncategorized';",
+    'position: index + 1',
   ],
   'Post Breadcrumb Category Contract: SSR and React expose Home > Category > Post as a standalone BreadcrumbList graph node for multi-word categories.',
   'Post Breadcrumb Category Contract: SSR or React can still nest BreadcrumbList under Article or make Google infer two-word categories from URL segments.'
@@ -15396,9 +15607,9 @@ assertIncludes(
 
 assertIncludes(
   'Single Post Noscript Whitespace Contract',
-  read('public/index.php'),
+  readPublicDocument(),
   [
-    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');",
+    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);",
     'echo $noscriptPostContent;',
   ],
   'Single Post Noscript Whitespace Contract: allowlisted HTML retains paragraph and link structure.',
@@ -15419,7 +15630,7 @@ const listReadTimeUsesBoundedContent =
   getPostsContent.includes('CHAR_LENGTH(p.content) AS content_chars') &&
   getPostsContent.includes("$chars = (int) ($row['content_chars'] ?? 0);") &&
   getPostsContent.includes('voncms_format_read_time($chars)');
-const publicIndexReadTimeContent = read('public/index.php');
+const publicIndexReadTimeContent = readPublicDocument();
 const publicListingReadTimeBlock = sliceBetween(
   phpSeoRouteHelperContent,
   "if (!function_exists('voncms_fetch_public_listing_page'))",
@@ -15479,19 +15690,22 @@ const cachePurgeHookContent = [
   .join('\n');
 
 assertIncludes(
-  'Public Cache Clear-All Purge Hooks',
+  'Public Cache Purge Hooks',
   cachePurgeHookContent,
   [
     "require_once __DIR__ . '/public_cache_helper.php';",
     "require_once __DIR__ . '/../public_cache_helper.php';",
     "require_once __DIR__ . '/api/public_cache_helper.php';",
     'voncms_public_cache_clear();',
+    "voncms_public_cache_clear('page');",
+    "voncms_public_cache_clear('user');",
+    "voncms_public_cache_clear('settings');",
   ],
-  'Public Cache Clear-All Purge Hooks: writes, imports, profile/user mutations, and scheduled publishes clear the lightweight public JSON cache.',
-  'Public Cache Clear-All Purge Hooks: write/import/profile/user/scheduler cache purge markers are incomplete.'
+  'Public Cache Purge Hooks: writes, imports, profile/user mutations, and scheduled publishes invalidate the public projections that read them.',
+  'Public Cache Purge Hooks: write/import/profile/user/scheduler cache purge markers are incomplete.'
 );
 const schedulerHelperContent = read('public/scheduler_helper.php');
-const publicIndexContent = read('public/index.php');
+const publicIndexContent = readPublicDocument();
 const publicPostLookupBlock = sliceBetween(
   phpSeoRouteHelperContent,
   'function voncms_fetch_public_post(',
@@ -15499,8 +15713,8 @@ const publicPostLookupBlock = sliceBetween(
 );
 const initialPostPayloadBlock = sliceBetween(
   publicIndexContent,
-  '$initialPostPayload = [',
-  '$initialState = ['
+  '$postPayload = [',
+  'ResponseHelper::shapeContentPayload($postPayload, false)'
 );
 const useSinglePostContent = read('src/hooks/useSinglePost.ts');
 const injectedPostBuilderBlock = sliceBetween(
@@ -15510,8 +15724,8 @@ const injectedPostBuilderBlock = sliceBetween(
 );
 if (
   publicPostLookupBlock.includes('p.updated_at, p.scheduled_at,') &&
-  initialPostPayloadBlock.includes("'scheduled_at'     => $post['scheduled_at']     ?? null") &&
-  initialPostPayloadBlock.includes("'published_at'     => $post['published_at']     ?? null") &&
+  initialPostPayloadBlock.includes("'scheduled_at' => $post['scheduled_at'] ?? null") &&
+  initialPostPayloadBlock.includes("'published_at' => $post['published_at'] ?? null") &&
   injectedPostBuilderBlock.includes("scheduledAt: p.scheduled_at || p.scheduledAt || ''") &&
   injectedPostBuilderBlock.includes("publishedAt: p.published_at || p.publishedAt || ''")
 ) {
@@ -15636,7 +15850,7 @@ if (
   phpSeoSchemaHelperContent.includes('function voncms_render_noscript_post_content') &&
   phpSeoSchemaHelperContent.includes('function voncms_render_noscript_post_node') &&
   publicIndexContent.includes(
-    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '');"
+    "$noscriptPostContent = voncms_render_noscript_post_content($post['content'] ?? '', $basePath);"
   ) &&
   !publicIndexContent.includes("<?php echo $post['content'] ?? ''; ?>")
 ) {
@@ -15694,7 +15908,7 @@ assertIncludes(
   'Public SSR Schema Image Contract: JSON-LD descriptions or image URLs can drift, double-prefix subfolders, or publish empty/malformed placeholders.'
 );
 if (
-  analyticsInjectorContent.includes('analytics.enableTracking === false') &&
+  analyticsInjectorContent.includes('analytics?.enableTracking !== false') &&
   analyticsInjectorContent.includes('const scriptId = `von-ga-script-${gaId}`;') &&
   analyticsInjectorContent.includes('send_page_view: false') &&
   analyticsInjectorContent.includes('resolveAnalyticsPageLocation(') &&
@@ -16124,7 +16338,7 @@ try {
 assertIncludes(
   'Hydration Responsive Contract',
   indexContent,
-  ['voncms_build_responsive_image_data', "'imageSrcSet'      => $initialResponsiveImage['srcSet']"],
+  ['voncms_build_responsive_image_data', "'imageSrcSet' => $responsiveImage['srcSet']"],
   'Hydration Responsive Contract: PHP hydration includes imageSrcSet.',
   'Hydration Responsive Contract: PHP hydration is missing imageSrcSet wiring.'
 );
@@ -16359,7 +16573,7 @@ assertIncludes(
   'Site Name SSR Whitespace Guard',
   phpPublicRenderHelperContent,
   [
-    "$settings['siteName'] = voncms_normalize_public_site_name((string) $value);",
+    '$value = voncms_normalize_public_site_name((string) $value);',
     "$siteNameValue = trim((string) ($publicSettings['siteName'] ?? ''));",
   ],
   'Site Name SSR Whitespace Guard: legacy stored site names render without leading or trailing whitespace.',
@@ -16580,7 +16794,7 @@ assertIncludes(
     '\n' +
     read('src/plugins/von-core/features/seo/VonSEO.tsx') +
     '\n' +
-    read('src/App.tsx'),
+    readAppSource(),
   [
     'voncms_is_private_spa_shell_route($path)',
     "$seoRobots = 'noindex, nofollow';",
@@ -16610,7 +16824,8 @@ assertIncludes(
   [
     "foreach (['meta_description', 'excerpt', 'content'] as $field)",
     "function_exists('voncms_clean_seo_description')",
-    '$desc = voncms_pick_seo_description($post);',
+    'voncms_clean_seo_description(voncms_pick_seo_description($post))',
+    'voncms_build_content_document_seo($post, $seoTitle, $seoDescription)',
     'const pickHydratedSeoDescription = (',
     "document.createElement('textarea')",
     'selectedPost.metaDescription,',
@@ -17160,7 +17375,7 @@ const themeResponsiveContracts = {
     "'portalHero'",
     "'gridFourMd'",
     "'listCard'",
-    "'articleHero'",
+    '<ArticleHero',
     'loading="lazy"',
   ],
   'src/themes/digest/Layout.tsx': [
@@ -17169,25 +17384,25 @@ const themeResponsiveContracts = {
     "'gridTwoSm'",
     "'gridThreeSm'",
     "'gridFourSm'",
-    "'articleHero'",
+    '<ArticleHero',
     'loading="lazy"',
   ],
   'src/themes/default/Layout.tsx': [
     "'gridThreeMd'",
-    "'articleHero'",
+    '<ArticleHero',
     "loading={index === 0 ? 'eager' : 'lazy'}",
     "fetchPriority={index === 0 ? 'high' : 'auto'}",
   ],
   'src/themes/prism/Layout.tsx': [
     "'gridThreeMd'",
-    "'articleHero'",
+    '<ArticleHero',
     "loading={idx === 0 ? 'eager' : 'lazy'}",
     "fetchPriority={idx === 0 ? 'high' : 'auto'}",
   ],
   'src/themes/corporate-pro/Layout.tsx': [
     "'thumbnail96'",
     "'gridThreeFromMd'",
-    "'articleHero'",
+    '<ArticleHero',
     'loading="lazy"',
   ],
   'src/themes/portfolio/Layout.tsx': [
@@ -17195,8 +17410,13 @@ const themeResponsiveContracts = {
     "'gridTwoMd'",
     "'gridThreeMd'",
     "'gridFourMd'",
-    "'wideArticleHero'",
+    '<ArticleHero',
     'loading="lazy"',
+  ],
+  'src/themes/shared/components/ArticleHero.tsx': [
+    "'wideArticleHero'",
+    'aspect-video',
+    'object-cover',
   ],
   'src/themes/techpress/Profile.tsx': ["'gridThreeFromMd'", 'loading="lazy"'],
   'src/themes/prism/components/PrismProfile.tsx': ["'thumbnail96'", 'loading="lazy"'],
@@ -17237,7 +17457,7 @@ const themeLogoIssues = themeNavigationFiles.flatMap((file) => {
   const content = read(file);
   const missing = [];
 
-  if (!content.includes("from '../shared/components/ThemeLogo'")) {
+  if (!/from '(?:\.\.\/){1,2}shared\/components\/ThemeLogo'/.test(content)) {
     missing.push('shared ThemeLogo import');
   }
 
@@ -17310,7 +17530,7 @@ const headerIdentityPersistenceMarkers = [
   generalSettingsContent.includes("onChange('useLogoAsTitle', mode === 'logo_only')"),
   saveSettingsContent.includes("['logo_and_text', 'logo_only', 'text_only']"),
   read('public/core/SettingsStorage.php').includes(
-    "['headerIdentityMode', 'general', 'header_identity_mode', 'string']"
+    "['headerIdentityMode', 'general', 'header_identity_mode', 'string', true]"
   ),
   saveSettingsContent.includes(
     "$settings['headerIdentityMode'] = $legacyLogoAsTitle ? 'logo_only' : 'logo_and_text';"
@@ -17400,7 +17620,7 @@ if (
   logoGeneralSettingsContent.includes("onChange('invertLogoInDarkMode', e.target.checked)") &&
   logoGeneralSettingsContent.includes('Invert logo in dark mode') &&
   read('public/core/SettingsStorage.php').includes(
-    "['invertLogoInDarkMode', 'general', 'invert_logo_in_dark_mode', 'boolean']"
+    "['invertLogoInDarkMode', 'general', 'invert_logo_in_dark_mode', 'boolean', true]"
   ) &&
   getSettingsPublicContractContent.includes("'invert_logo_in_dark_mode'") &&
   publicInstallSqlContent.includes("('general', 'invert_logo_in_dark_mode', 'false', 'boolean'") &&
@@ -17427,20 +17647,13 @@ const themeNavigationIssues = themeNavigationFiles.flatMap((file) => {
   const content = read(file);
   const missing = [];
 
-  if (!content.includes('shouldUseTabletBurgerMenu(')) {
-    missing.push('shouldUseTabletBurgerMenu');
-  }
-
-  if (!content.includes('getVisibleNavigationItems(')) {
-    missing.push('getVisibleNavigationItems');
-  }
-
-  if (!content.includes('getOverflowNavigationItems(')) {
-    missing.push('getOverflowNavigationItems');
-  }
-
-  if (!content.includes('useTabletBurgerMenu ?')) {
-    missing.push('dynamic tablet breakpoint');
+  for (const marker of [
+    'getNavigationLayout(',
+    'visibleNavigationItems.map(',
+    'overflowNavigationItems.map(',
+    'compactNavigationClassName}',
+  ]) {
+    if (!content.includes(marker)) missing.push(marker);
   }
 
   return missing.length ? [`${file}: ${missing.join(', ')}`] : [];
@@ -17600,7 +17813,7 @@ assertIncludes(
 );
 
 const publicSiteProfileTitleContent = read('src/plugins/von-core/features/public/PublicSite.tsx');
-const appProfileTitleContent = read('src/App.tsx');
+const appProfileTitleContent = readAppSource();
 assertIncludes(
   'Shared Profile Display Name Title Fallback',
   `${publicSiteProfileTitleContent}\n${appProfileTitleContent}`,
@@ -17633,7 +17846,7 @@ const rememberInstallContent = read('public/api/install.php');
 const rememberRepairContent = read('public/api/repair_db.php');
 const rememberInstallSqlContent = read('public/install.sql');
 const rememberUseAuthContent = read('src/hooks/useAuth.ts');
-const rememberAppContent = read('src/App.tsx');
+const rememberAppContent = readAppSource();
 const rememberResetPasswordContent = read('public/api/reset_password.php');
 const rememberUpdateProfileContent = read('public/api/update_profile.php');
 const rememberSaveUserContent = read('public/api/save_user.php');
@@ -18176,7 +18389,7 @@ if (
 }
 
 const sharedSsrPostQueryMarker =
-  'SELECT p.id, p.title, p.slug, p.content, p.excerpt, p.author, p.author_id, p.meta_description, p.keywords, p.image_url, p.category';
+  'p.id, p.title, p.slug, p.content, p.excerpt, p.author, p.author_id, p.meta_description, p.keywords, p.image_url, p.category';
 const sharedSsrPostQuerySource = sliceBetween(
   phpSeoRouteHelperContent,
   'function voncms_fetch_public_post',
@@ -18426,7 +18639,7 @@ if (
 }
 
 const sharedAdminModalConsumerFiles = [
-  'src/App.tsx',
+  'src/routes/PublicContentRoutes.tsx',
   'src/components/Editor.tsx',
   'src/components/editor/FeaturedMediaLibraryModal.tsx',
   'src/components/editor/PostEditorAudit.tsx',
@@ -18528,7 +18741,7 @@ assertIncludes(
 const v1268SeoSchemaHelperContent = read('public/seo_schema_helper.php');
 const v1268VonSeoContent = read('src/plugins/von-core/features/seo/VonSEO.tsx');
 const v1268UseSettingsContent = read('src/hooks/useSettings.ts');
-const v1268AppContent = read('src/App.tsx');
+const v1268AppContent = readAppSource();
 const v1268SocialMetadataContent = read('src/utils/socialMetadata.ts');
 const featuredImageSaveBranch = sliceBetween(
   v1268SavePostContent,
@@ -18563,7 +18776,7 @@ assertIncludes(
     'toAbsolutePublicMediaUrl(settings.faviconUrl, faviconBase)',
     'voncms_normalize_public_media_url($homepagePosts[0]',
     'voncms_normalize_public_media_url($matches[1])',
-    '...(absoluteOgImage',
+    'const schemaImage = absoluteOgImage',
   ],
   'v1.26.8 Social Metadata Contract: SSR and hydration share image priority/card semantics, omit absent tags, validate favicon and preload URLs, and hydrate both configured social images.',
   'v1.26.8 Social Metadata Contract: SSR/hydration priority, missing-image omission, favicon/preload validation, or initial settings parity is incomplete.'
@@ -18655,7 +18868,7 @@ if (
   v1268PublicSearchUrlContent.includes('queryRef.current = query') &&
   v1268PublicSearchUrlContent.includes('currentNormalizedQuery !== urlQuery') &&
   v1268PublicSiteContent.includes('publicSearchQuery?: string') &&
-  read('src/App.tsx').includes('publicSearchQuery={publicSearchQuery}') &&
+  readAppSource().includes('publicSearchQuery={publicSearchQuery}') &&
   v1268SearchThemeContents.every(
     (content) =>
       content.includes("publicSearchQuery = ''") && content.includes('onPublicSearchChange')
@@ -18711,7 +18924,13 @@ const v1268ProfileCardContents = [
   read('src/themes/prism/components/PrismProfile.tsx'),
 ];
 const v1268PrismProfileContent = v1268ProfileCardContents[2];
-const v12610AccountProfileContents = v1268ThemeNavigationContents.slice(0, 5);
+const accountMenuItemsContent = read('src/themes/shared/components/AccountMenuItems.tsx');
+// Themes either render the shared menu or keep their own profile link.
+const v12610AccountProfileContents = v1268ThemeNavigationContents
+  .slice(0, 5)
+  .map((content) =>
+    content.includes('<AccountMenuItems') ? content + accountMenuItemsContent : content
+  );
 const v12610NotFoundContent = read('src/components/NotFoundPage.tsx');
 let v1268PublicNavigationRuntimePass;
 let v12610PublicLinkBehaviorRuntimePass;
@@ -18913,7 +19132,7 @@ if (
   v12610AccountProfileContents.every(
     (content) =>
       content.includes('href={getPublicProfileHref(user.username)}') &&
-      content.includes('handleCrawlableLinkClick(event, () => {')
+      /handleCrawlableLinkClick\(\s*event,/.test(content)
   ) &&
   v12610PublicLinkBehaviorRuntimePass &&
   v12610NotFoundContent.includes('href={getPublicHomeHref()}') &&
@@ -19177,6 +19396,13 @@ if (phpBinary) {
   );
   if (credentialProbe.status === 0) pass(credentialProbe.stdout.trim().replace(/^PASS /, ''));
   else fail('Credential Storage: ' + (credentialProbe.stderr || credentialProbe.stdout).trim());
+  const debtProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/debt-regressions.php'), resolveFromRoot('public')],
+    { encoding: 'utf8' }
+  );
+  if (debtProbe.status === 0) pass(debtProbe.stdout.trim().replace(/^PASS /, ''));
+  else fail('Older Defects: ' + (debtProbe.stderr || debtProbe.stdout).trim());
 }
 if (phpBinary) {
   const maintenanceProbe = spawnSync(
@@ -19247,6 +19473,18 @@ if (phpBinary) {
   }
 }
 if (phpBinary) {
+  const publicDataCacheProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/public-data-cache.php')],
+    { encoding: 'utf8', timeout: 30000 }
+  );
+  if (publicDataCacheProbe.status === 0 && !publicDataCacheProbe.stderr.trim()) {
+    pass(publicDataCacheProbe.stdout.trim());
+  } else {
+    fail('Public data cache: ' + (publicDataCacheProbe.stderr || publicDataCacheProbe.stdout));
+  }
+}
+if (phpBinary) {
   const schemaReadCacheProbe = spawnSync(
     phpBinary,
     [resolveFromRoot('server/integration/schema-read-cache.php')],
@@ -19307,12 +19545,33 @@ if (phpBinary) {
     { enabled: false, publisher: 'ca-pub-1234567890123456', meta: true, loader: false },
     { enabled: true, publisher: 'ca-pub-1234567890123456', meta: true, loader: true },
     { enabled: true, publisher: '', meta: false, loader: false },
+    { enabled: true, publisher: '1234567890123456', meta: true, loader: true },
+    { enabled: true, publisher: 'not-an-id', meta: true, loader: false },
+    ...['login', 'admin', 'admin/settings', 'install'].map((path) => ({
+      enabled: true,
+      publisher: 'ca-pub-1234567890123456',
+      path,
+      meta: true,
+      loader: false,
+    })),
+    {
+      enabled: true,
+      publisher: 'ca-pub-1234567890123456',
+      path: 'missing-article',
+      status: 404,
+      meta: true,
+      loader: false,
+    },
   ];
   const adHeadResults = adHeadCases.map((testCase) => {
     const probe = spawnSync(phpBinary, ['-n'], {
       input:
         `<?php $adsenseVerification='${testCase.publisher}';` +
-        `$publicSettingsSnapshot=['ads'=>['adsEnabled'=>${testCase.enabled ? 'true' : 'false'}]]; ?>` +
+        `$publicSettingsSnapshot=['ads'=>['adsEnabled'=>${testCase.enabled ? 'true' : 'false'}]];` +
+        `define('VONCMS_CORE_LOADED', true);$path='${testCase.path || 'an-article'}';` +
+        `http_response_code(${testCase.status || 200});` +
+        `require ${JSON.stringify(resolveFromRoot('public/seo_route_helper.php'))};` +
+        `require ${JSON.stringify(resolveFromRoot('public/document_seo_helper.php'))}; ?>` +
         adHeadTemplate,
       encoding: 'utf8',
     });
@@ -19326,7 +19585,7 @@ if (phpBinary) {
   });
   if (adHeadResults.every(Boolean)) {
     pass(
-      'Ads Manager PHP Head Runtime: master-off keeps verification but omits the AdSense loader; enabled and empty-ID controls pass.'
+      'Ads Manager PHP Head Runtime: the AdSense loader needs the master switch and a valid ID, and stays off login, admin, install and 404 pages.'
     );
   } else {
     fail('Ads Manager PHP Head Runtime: AdSense discovery and master-switch gating regressed.');
@@ -19356,6 +19615,7 @@ if (!phpBinary) {
       'api/newsletter_subscribe.php',
       'api/reset_password.php',
       'api/mail_helper.php',
+      'api/schema_definitions_helper.php',
       'api/schema_repair_helper.php',
       'api/activity/schema.php',
       'api/security/SecurityLogger.php',
@@ -22622,7 +22882,7 @@ echo 'ok';`,
   assertIncludes(
     'SEO Canonical Origin Failure Contract',
     [
-      read('public/index.php'),
+      readPublicDocument(),
       read('public/public_render_helper.php'),
       read('public/sitemap.php'),
       read('public/robots.php'),
@@ -22850,6 +23110,43 @@ echo 'unguarded';`,
     fail(
       `Public Render Helper Direct Access Runtime: direct execution can pass the helper guard. ${(publicRenderHelperDirectProbe.stderr || publicRenderHelperDirectProbe.stdout || '').trim()}`
     );
+  }
+
+  for (const publicDirectory of ['public', 'dist']) {
+    const probe = spawnSync(
+      phpBinary,
+      [
+        resolveFromRoot('server/integration/public-document-helpers.php'),
+        resolveFromRoot(publicDirectory),
+      ],
+      { encoding: 'utf8' }
+    );
+    if (probe.status === 0 && /^Public document helpers: \d+ checks$/.test(probe.stdout.trim())) {
+      pass(`Public Document Helpers Runtime (${publicDirectory}): ${probe.stdout.trim()}.`);
+    } else {
+      fail(
+        `Public Document Helpers Runtime (${publicDirectory}): ${(probe.stderr || probe.stdout || '').trim()}`
+      );
+    }
+  }
+  for (const helper of ['document_shell_helper.php', 'document_seo_helper.php']) {
+    const directProbe = spawnSync(
+      phpBinary,
+      [
+        '-r',
+        `$_SERVER['SCRIPT_FILENAME'] = ${JSON.stringify(resolveFromRoot(`public/${helper}`))};
+require ${JSON.stringify(resolveFromRoot(`public/${helper}`))};
+echo 'unguarded';`,
+      ],
+      { encoding: 'utf8' }
+    );
+    if (directProbe.status === 0 && directProbe.stdout.trim() === 'Forbidden') {
+      pass(`Public Document Helper Direct Access (${helper}): stops at the 403 guard.`);
+    } else {
+      fail(
+        `Public Document Helper Direct Access (${helper}): ${(directProbe.stderr || directProbe.stdout || '').trim()}`
+      );
+    }
   }
 
   const runSeoResponseHelperProbe = (indexRelativePath, helperRelativePath) =>
@@ -23814,10 +24111,10 @@ function voncms_public_cache_directory(): string { return ${JSON.stringify(publi
 require ${JSON.stringify(publicCacheHelperPath)};
 if (!mkdir(voncms_public_cache_directory(), 0755, true) && !is_dir(voncms_public_cache_directory())) exit(10);
 $key = voncms_public_cache_key('posts-list', ['page' => 1]);
-$gatePath = voncms_public_cache_gate_path();
+$gatePath = voncms_public_cache_gate_path($key);
 if (voncms_public_cache_is_known_file(basename($gatePath))) exit(9);
-$gate = voncms_public_cache_acquire_gate();
-if (!is_resource($gate)) exit(10);
+$gate = voncms_public_cache_acquire_gate($key);
+if (!is_array($gate)) exit(10);
 voncms_public_cache_release_gate($gate);
 $freshTemp = voncms_public_cache_directory() . '/' . $key . '.abcdef.tmp';
 file_put_contents($freshTemp, '{"fresh":true}');
@@ -23872,8 +24169,8 @@ $mode = $argv[1] ?? '';
 $marker = ${JSON.stringify(cacheConcurrencyMarker.replace(/\\/g, '/'))};
 $key = voncms_public_cache_key('posts-list', ['page' => 1]);
 if ($mode === 'rebuild') {
-  $gate = voncms_public_cache_acquire_gate();
-  if (!is_resource($gate)) exit(20);
+  $gate = voncms_public_cache_acquire_gate($key);
+  if (!is_array($gate)) exit(20);
   try {
     if (voncms_public_cache_get($key, 60) === null) {
       file_put_contents($marker, "build\\n", FILE_APPEND | LOCK_EX);
@@ -23889,6 +24186,9 @@ if ($mode === 'clear') {
   $result = voncms_public_cache_clear();
   if (!isset($result['removed'], $result['errors'])) exit(21);
   exit(0);
+}
+if ($mode === 'assert-empty') {
+  exit(voncms_public_cache_get($key, 60) === null ? 0 : 23);
 }
 exit(22);
 `,
@@ -23928,6 +24228,7 @@ const cacheFiles = () => fs.existsSync(storage)
   const clearer = run('clear');
   await Promise.all([builder, clearer]);
   if (cacheFiles().length !== 0) throw new Error('purge-lost-race');
+  await run('assert-empty');
   process.stdout.write('ok');
 })().catch((error) => {
   process.stderr.write(String(error && error.stack || error));
@@ -23947,12 +24248,26 @@ const cacheFiles = () => fs.existsSync(storage)
     cacheConcurrencyProbe.stderr.trim() === ''
   ) {
     pass(
-      'Public Cache Concurrency Runtime: two simultaneous cold requests build once, while purge waits for an in-flight rebuild and removes its completed cache file.'
+      'Public Cache Concurrency Runtime: two simultaneous cold requests build once, while a purge during a rebuild leaves no entry behind.'
     );
   } else {
     fail(
       `Public Cache Concurrency Runtime: cold rebuild stampede or purge race remains. ${(cacheConcurrencyProbe.stderr || cacheConcurrencyProbe.stdout || '').trim()}`
     );
+  }
+
+  // Old backups go only once the new release is active; a failed update deletes none.
+  const updaterSource = read('public/api/system/updater.php');
+  const pruneCalls = updaterSource.split('$this->pruneBackups(').length - 1;
+  const pruneAt = updaterSource.indexOf('$this->pruneBackups($backupFile)');
+  if (
+    pruneCalls === 1 &&
+    pruneAt > updaterSource.indexOf("$this->log('Swap complete')") &&
+    pruneAt < updaterSource.indexOf("'status' => 'success',")
+  ) {
+    pass('OTA Backup Retention: old update backups are removed only after a successful swap.');
+  } else {
+    fail('OTA Backup Retention: old update backups can be removed before the update succeeds.');
   }
 
   const updaterRollbackProbe = spawnSync(
@@ -24028,7 +24343,7 @@ const cacheFiles = () => fs.existsSync(storage)
       'Return to Draft',
       "'Save Review'",
       'readOnly={isWriterLocked || isSaving}',
-      'editor.setEditable(!isCodeView && !readOnly);',
+      'editor.setEditable(!isCodeView && !readOnly, false);',
       '? { workflowAction: saveOptions.workflowAction }',
       '? { expectedStatus: saveOptions.expectedStatus }',
     ],
@@ -24123,6 +24438,7 @@ echo 'ok';
     'public/api/public_cache_helper.php',
     'public/api/role_capability_helper.php',
     'public/api/system/clear_public_cache.php',
+    'public/api/system/send_test_email.php',
     'public/api/get_storage.php',
     'public/api/media_tools.php',
     'public/api/update_media.php',
@@ -24135,6 +24451,8 @@ echo 'ok';
     'public/api/verify_email.php',
     'public/api/tools/wp_scan.php',
     'public/api/tools/wp_import.php',
+    'public/api/tools/wp_content_helper.php',
+    'public/api/tools/wp_image_helper.php',
     'public/api/system/fix_integrity.php',
     'public/api/system/repair_htaccess.php',
     'public/api/system/IndexNow.php',
@@ -24149,9 +24467,12 @@ echo 'ok';
     'public/api/update_profile.php',
     'public/api/save_user.php',
     'public/api/repair_db.php',
+    'public/api/schema_definitions_helper.php',
     'public/api/schema_repair_helper.php',
     'public/security.php',
     'public/index.php',
+    'public/document_shell_helper.php',
+    'public/document_seo_helper.php',
   ];
 
   phpFilesToLint.forEach((file) => {

@@ -4,6 +4,7 @@ import { Post, User, Comment, SiteSettings, Page } from '../../../../types';
 import { useTheme } from '../themes/ThemeContext';
 import { PluginSlot } from '../plugins/registry';
 import { API } from '../../../../config/site.config';
+import { applyContentImageSizes } from '../../../../utils/contentImageSizes';
 import { vonFetch } from '../../../../utils/api';
 import { GlobalLightbox } from '../../../../components/GlobalLightbox';
 import { CookieBanner } from '../../../../components/CookieBanner';
@@ -42,6 +43,7 @@ interface PublicSiteProps {
   // New Props for Controlled Navigation
   isRoutePending?: boolean;
   isPostRoutePending?: boolean;
+  pendingPost?: Post | null;
   routeEffectsKey?: string;
   currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category';
   selectedPost: Post | null;
@@ -59,6 +61,15 @@ interface PublicSiteProps {
   publicSearchQuery?: string;
   onPublicSearchChange?: (query: string) => void;
 }
+
+const useSizedContent = <T extends Post | Page>(item: T | null): T | null =>
+  useMemo(
+    () =>
+      item?.contentImageSizes
+        ? { ...item, content: applyContentImageSizes(item.content, item.contentImageSizes) }
+        : item,
+    [item]
+  );
 
 const PublicSite: React.FC<PublicSiteProps> = (props) => {
   const { activeTheme } = useTheme();
@@ -174,7 +185,8 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
 
   // Track page views (Monolithic Tracking)
   useEffect(() => {
-    if (props.isRoutePending) return;
+    // The session check can replace the session, and with it the token this request needs.
+    if (props.isRoutePending || props.isAuthLoading) return;
     // The PHP document remembers a declared crawler even if its renderer uses a browser UA.
     // This is measurement hygiene, not an authentication or anti-fraud signal.
     if (
@@ -238,6 +250,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
     };
   }, [
     props.isRoutePending,
+    props.isAuthLoading,
     props.routeEffectsKey,
     currentView,
     selectedPostId,
@@ -251,9 +264,15 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
   // Note: Shortcode support (e.g., [von-contact]) is now handled directly by
   // ContentRenderer in each theme. This is more reliable than DOM scanning.
 
-  // Render the selected layout with all props
+  // The consent provider supplies the in-footer trigger to the active bundled theme.
+  // The layout receives sized article images; Quick Edit outside it keeps the saved markup.
+  const selectedPost = useSizedContent(props.selectedPost);
+  const selectedPage = useSizedContent(props.selectedPage ?? null);
+
   return (
-    <>
+    <CookieBanner
+      cookieConsentRequired={Boolean(LayoutComponent) && analyticsPluginActive && consentRequired}
+    >
       {/* Global Plugin Slot: Header Top (Automatic for all themes) */}
       <PluginSlot
         location="header_top"
@@ -265,6 +284,8 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
       {LayoutComponent ? (
         <LayoutComponent
           {...props}
+          selectedPost={selectedPost}
+          selectedPage={selectedPage}
           settings={themeSettings}
           selectedProfile={props.isRoutePending ? null : props.selectedProfile}
           onPageClick={props.onPageClick || (() => {})}
@@ -282,14 +303,7 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
       />
       {/* Image Lightbox - Auto-detects images in content */}
       <GlobalLightbox />
-
-      {/* Cookie Banner - Frontend Only */}
-      <CookieBanner
-        cookieConsentRequired={
-          analyticsPluginActive && (props.settings.analytics?.cookieConsent || false)
-        }
-      />
-    </>
+    </CookieBanner>
   );
 };
 

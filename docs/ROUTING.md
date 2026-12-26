@@ -1,4 +1,4 @@
-# VonCMS Routing Flow v1.28.x
+# VonCMS Routing Flow v1.29.x
 
 This document explains VonCMS routing in plain English.
 
@@ -80,12 +80,14 @@ It handles things like:
 - deciding whether a slug is a post, a page, or a 404
 - injecting initial data into the frontend
 
+It prints the page with two helpers. `document_seo_helper.php` builds the title, description and first-render data. `document_shell_helper.php` holds the maintenance and outage pages and the critical styles.
+
 In simple terms:
 `index.php` is the main brain for normal page requests.
 
 ## 3. React Router in `src/App.tsx`
 
-Once the HTML is loaded and the app is running, React takes over routing in the browser.
+Once the HTML is loaded and the app is running, React takes over routing in the browser. `src/App.tsx` declares the routes. `src/routes/PublicContentRoutes.tsx` decides which post, page, profile, or 404 a public URL shows.
 
 Examples of routes it handles:
 
@@ -222,6 +224,7 @@ If the issue looks like page routing:
 - check `.htaccess`
 - check `public/index.php`
 - check `src/App.tsx`
+- check `src/routes/PublicContentRoutes.tsx`
 
 If the issue looks like an API request:
 

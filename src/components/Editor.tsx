@@ -538,7 +538,7 @@ const Editor: React.FC<EditorProps> = ({
 
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!isCodeView && !readOnly);
+    editor.setEditable(!isCodeView && !readOnly, false);
     if (isCodeView || readOnly) {
       setSelectedImage(null);
       setSelectedVideoEmbed(null);

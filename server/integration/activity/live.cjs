@@ -46,12 +46,6 @@ function createFixture() {
     owns = true;
     for (const file of [
       'security.php',
-      'core/DataBoundary.php',
-      'core/InstallBootstrap.php',
-      'core/PublicRead.php',
-      'core/ContentViewDeduplicator.php',
-      'core/RateLimiter.php',
-      'core/ResponseHelper.php',
       'scheduler_helper.php',
       'api/public_cache_helper.php',
       'api/publication_time_helper.php',
@@ -63,6 +57,8 @@ function createFixture() {
       fs.mkdirSync(path.dirname(to), { recursive: true });
       fs.copyFileSync(path.join(root, 'public', file), to);
     }
+    // security.php loads the core modules it needs; copy them all so this list cannot go stale.
+    fs.cpSync(path.join(root, 'public/core'), path.join(dir, 'core'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'sessions'));
     fs.writeFileSync(
       path.join(dir, 'von_config.php'),
@@ -122,7 +118,8 @@ function createFixture() {
             CONTENT_TYPE: req.headers['content-type'] || 'application/json',
             CONTENT_LENGTH: String(body.length),
             SCRIPT_FILENAME: path.join(dir, login ? 'bootstrap.php' : 'api/activity/index.php'),
-            SCRIPT_NAME: base + '/api/activity/index.php',
+            // The sign-in script needs its own API name: an index.php GET is a session-free public read.
+            SCRIPT_NAME: base + (login ? '/api/bootstrap.php' : '/api/activity/index.php'),
             REQUEST_URI: url.pathname,
             SERVER_PROTOCOL: 'HTTP/1.1',
             HTTP_HOST: req.headers.host,

@@ -283,7 +283,7 @@ const DatabaseManager: React.FC = () => {
             className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-yellow-50 px-4 py-2 text-sm font-medium text-yellow-800 transition-colors hover:bg-amber-200 hover:text-amber-950 focus-visible:bg-amber-200 focus-visible:text-amber-950 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:bg-amber-900/40 dark:hover:text-amber-200 dark:focus-visible:bg-amber-900/40 dark:focus-visible:text-amber-200"
           >
             {isRepairing ? <RefreshCw size={16} className="animate-spin" /> : <Shield size={16} />}{' '}
-            Schema Repair
+            Database Repair
           </button>
           <button
             onClick={handleBackupClick}

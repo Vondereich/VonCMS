@@ -142,9 +142,9 @@ final class RelatedPostIndex
     }
   }
 
-  private static function restoring(): bool
+  private static function restoring(bool $create = true): bool
   {
-    $guard = self::lock('.restore', LOCK_EX | LOCK_NB, true);
+    $guard = self::lock('.restore', LOCK_EX | LOCK_NB, $create);
     if ($guard === null) {
       return true;
     }
@@ -244,6 +244,45 @@ final class RelatedPostIndex
     });
   }
 
+  private static function tableExists(PDO $pdo): bool
+  {
+    return DataBoundary::statement(
+      $pdo->query(
+        "SELECT 1 FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = 'related_post_keywords'",
+      ),
+    )->fetchColumn() !== false;
+  }
+
+  /** Read-only readiness for the owner database status. Unsupported drivers need no archive index. */
+  public static function isReady(PDO $pdo): bool
+  {
+    if (!self::supported($pdo)) {
+      return true;
+    }
+    $file = self::lock('.state', LOCK_SH | LOCK_NB);
+    if ($file === null) {
+      return false;
+    }
+    try {
+      $state = self::state($file);
+    } finally {
+      fclose($file);
+    }
+    $generation = self::generation();
+    if (!$state['ready'] || $generation === '' || $state['generation'] !== $generation) {
+      return false;
+    }
+    // A status check must never create the restore lock file or initialize schema.
+    if (
+      is_file(voncms_publication_capability_path() . self::STATE_SUFFIX . '.restore') &&
+      self::restoring(false)
+    ) {
+      return false;
+    }
+    return self::tableExists($pdo) && self::generation() === $generation;
+  }
+
   /** Returns whether the optional index is ready after this repair step. */
   public static function repair(PDO $pdo): bool
   {
@@ -264,13 +303,7 @@ final class RelatedPostIndex
         return false;
       }
       $timeouts = self::limitWait($pdo);
-      $tableExists = DataBoundary::statement(
-        $pdo->query(
-          "SELECT 1 FROM information_schema.tables
-         WHERE table_schema = DATABASE() AND table_name = 'related_post_keywords'",
-        ),
-      )->fetchColumn();
-      if (!$tableExists) {
+      if (!self::tableExists($pdo)) {
         $generation = self::generation(true);
         if ($generation === '') {
           return false;

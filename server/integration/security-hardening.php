@@ -433,7 +433,7 @@ try {
     ]
     as $name
   ) {
-    loadFunction('public/api/tools/wp_import.php', $name);
+    loadFunction('public/api/tools/wp_content_helper.php', $name);
   }
   foreach (['https://example.test', 'https://example.test/zangetsu'] as $domainUrl) {
     eval(declaration($root . '/public/rss.php', '$buildAbsoluteUrl = function') . ';');
@@ -628,14 +628,22 @@ try {
     in_array('gemini-3.8-flash', voncms_ai_supported_models(), true),
     'Current Gemini model missing.',
   );
+  foreach (['gemini-helium', 'gemini-4-neon', 'gemini-4-carbon'] as $model) {
+    check(voncms_ai_normalize_model($model) === $model, 'Gemini 4 model missing: ' . $model);
+  }
   eval(
     'namespace GeminiHeaderProbe;
     function curl_init($url) { $GLOBALS["gemini_calls"][] = ["url" => $url]; return count($GLOBALS["gemini_calls"]) - 1; }
     function curl_setopt_array($ch, $options) { $GLOBALS["gemini_calls"][$ch]["options"] = $options; return true; }
     function curl_exec($ch) { return $GLOBALS["gemini_responses"][$ch]["body"]; }
-    function curl_getinfo($ch, $option) { return $GLOBALS["gemini_responses"][$ch]["status"]; }
+    function curl_getinfo($ch, $option) {
+      return match ($option) {
+        CURLINFO_HTTP_CODE => $GLOBALS["gemini_responses"][$ch]["status"],
+        CURLINFO_APPCONNECT_TIME => $GLOBALS["gemini_responses"][$ch]["ready"],
+      };
+    }
     function curl_errno($ch) { return $GLOBALS["gemini_responses"][$ch]["error"] ?? 0; }
-    function curl_close($ch) {}
+    function error_log($message) { $GLOBALS["gemini_logs"][] = $message; return true; }
   ' .
       declaration(
         $root . '/public/api/ai_provider_helper.php',
@@ -661,18 +669,53 @@ try {
       [401, [], 'AI_AUTH_FAILED'],
       [403, [], 'AI_AUTH_FAILED'],
       [429, [], 'AI_QUOTA_EXCEEDED'],
+      [500, ['status' => 'INTERNAL'], 'AI_PROVIDER_ERROR'],
+      [503, ['status' => 'UNAVAILABLE'], 'AI_PROVIDER_BUSY'],
+      [503, null, 'AI_PROVIDER_BUSY'],
+      [503, '<html>Service Unavailable</html>', 'AI_PROVIDER_BUSY'],
+      [504, ['status' => 'DEADLINE_EXCEEDED'], 'AI_TIMEOUT'],
+      [200, '<html>Not JSON</html>', 'AI_INVALID_RESPONSE'],
+      // cURL 28 is our own time limit, before or after the connection was ready. 7 is refused.
+      [0, null, 'AI_TIMEOUT', 28, 0.2],
+      [0, null, 'AI_NETWORK_ERROR', 28, 0.0],
+      [0, null, 'AI_NETWORK_ERROR', 7],
     ]
-    as [$status, $error, $expected]
+    as $case
   ) {
+    [$status, $error, $expected] = $case;
+    $curlError = $case[3] ?? 0;
+    $GLOBALS['gemini_logs'] = [];
     $GLOBALS['gemini_calls'] = [];
     $GLOBALS['gemini_responses'] = [
-      ['status' => $status, 'body' => json_encode(['error' => $error])],
+      [
+        'status' => $status,
+        'body' => match (true) {
+          $curlError !== 0 => false,
+          is_string($error) => $error,
+          default => json_encode(['error' => $error]),
+        },
+        'error' => $curlError,
+        'ready' => $case[4] ?? 0.0,
+      ],
       $success,
     ];
     $result = $generateProbe('qa-fake-personal-key', 'gemini-3.8-flash', ['contents' => []], 12);
     check(
       !$result['ok'] && $result['error_code'] === $expected,
-      'Gemini error classification: ' . $expected,
+      'Gemini error classification: ' . $status . ' ' . $expected,
+    );
+    check(
+      ($GLOBALS['gemini_calls'][0]['options'][CURLOPT_CONNECTTIMEOUT] ?? 0) === 10,
+      'Gemini must report a dead connection after 10 seconds.',
+    );
+    $log = implode("\n", $GLOBALS['gemini_logs']);
+    check(
+      count($GLOBALS['gemini_logs']) === 1 &&
+        str_contains($log, 'HTTP ' . $status) &&
+        str_contains($log, 'cURL ' . $curlError) &&
+        str_contains($log, 'gemini-3.8-flash') &&
+        !str_contains($log, 'qa-fake-personal-key'),
+      'Gemini failures must log their cause without the key: ' . $log,
     );
     check(
       count($GLOBALS['gemini_calls']) === 1 && !$result['fallback_used'],
@@ -823,7 +866,7 @@ try {
     ]
     as $name
   ) {
-    loadFunction('public/api/tools/wp_import.php', $name);
+    loadFunction('public/api/tools/wp_image_helper.php', $name);
   }
   function debug_log($message): void {}
   foreach (
@@ -905,7 +948,7 @@ try {
   ) {
     eval(
       'namespace ImportRedirectProbe;' .
-        declaration($root . '/public/api/tools/wp_import.php', 'function ' . $name . '(')
+        declaration($root . '/public/api/tools/wp_image_helper.php', 'function ' . $name . '(')
     );
   }
   $redirectProbe = Closure::fromCallable(
@@ -1453,6 +1496,76 @@ try {
       !RateLimiter::consumeAttempt('login:ip:failures'),
     'Owned-account success erased earlier failures.',
   );
+  // A completed email reset opens one try on a locked address; it never clears the budget.
+  $recovered = 'login:ip:recovered-owner';
+  $recoveredFile = $temp . '/' . md5($recovered) . '.json';
+  RateLimiter::allowAttemptAfterRecovery($recovered);
+  check(!is_file($recoveredFile), 'Recovery created login state for an unlocked address.');
+  check(RateLimiter::retryAfterSeconds($recovered) === 0, 'Unused address reports a wait.');
+  for ($i = 0; $i < 4; $i++) {
+    RateLimiter::consumeAttempt($recovered);
+  }
+  RateLimiter::allowAttemptAfterRecovery($recovered);
+  check(
+    json_decode(file_get_contents($recoveredFile), true)['attempts'] === 4 &&
+      RateLimiter::retryAfterSeconds($recovered) === 0,
+    'Recovery changed the attempts of an address that is not locked.',
+  );
+  RateLimiter::consumeAttempt($recovered);
+  $wait = RateLimiter::retryAfterSeconds($recovered);
+  check($wait > 895 && $wait <= 900, 'First lock does not report its real wait: ' . $wait);
+  for ($grant = 1; $grant <= 3; $grant++) {
+    RateLimiter::allowAttemptAfterRecovery($recovered);
+    check(
+      RateLimiter::consumeAttempt($recovered) && !RateLimiter::consumeAttempt($recovered),
+      'Recovery must open exactly one try: ' . $grant,
+    );
+    $wait = RateLimiter::retryAfterSeconds($recovered);
+    check($wait > 895 && $wait <= 900, 'A wrong try after recovery must restore the same lock.');
+  }
+  RateLimiter::allowAttemptAfterRecovery($recovered);
+  check(!RateLimiter::consumeAttempt($recovered), 'Repeated recovery bypasses the login lock.');
+  // Day-long grants must not use up the space that reset-link requests need.
+  $heldGrants = static fn(string $ledger): int => count(
+    array_intersect_key(
+      json_decode((string) @file_get_contents($temp . '/' . md5($ledger) . '.json'), true) ?? [],
+      [hash('sha256', 'login-recovery:' . $recovered) => true],
+    ),
+  );
+  check($heldGrants('fixed-window-ledger:v1') === 0, 'Sign-in grants fill the reset-link ledger.');
+  check($heldGrants('login-recovery-ledger:v1') === 1, 'Sign-in grants are not counted.');
+  $signedIn = 'login:ip:recovered-sign-in';
+  for ($i = 0; $i < 5; $i++) {
+    RateLimiter::consumeAttempt($signedIn);
+  }
+  $signedInFile = $temp . '/' . md5($signedIn) . '.json';
+  $originalEnd = json_decode(file_get_contents($signedInFile), true)['lockout_until'];
+  RateLimiter::allowAttemptAfterRecovery($signedIn);
+  RateLimiter::consumeAttempt($signedIn);
+  RateLimiter::refundSuccessfulAttempt($signedIn);
+  $signedInState = json_decode(file_get_contents($signedInFile), true);
+  check(
+    $signedInState === [
+      'attempts' => 4,
+      'lockout_until' => 0,
+      'penalty_level' => 0,
+      'recovered_until' => $originalEnd,
+    ],
+    'Sign-in after recovery erased the earlier failures or kept the lifted lock.',
+  );
+  // Once the lifted lock would have ended anyway, the address has its normal five tries again.
+  $signedInState['recovered_until'] = time() - 1;
+  file_put_contents($signedInFile, json_encode($signedInState));
+  for ($i = 0; $i < 4; $i++) {
+    RateLimiter::consumeAttempt($signedIn);
+  }
+  check(
+    RateLimiter::retryAfterSeconds($signedIn) === 0 && RateLimiter::consumeAttempt($signedIn),
+    'A typo long after a recovery locks the address.',
+  );
+  check(!RateLimiter::consumeAttempt($signedIn), 'An expired recovery removed the login limit.');
+  $wait = RateLimiter::retryAfterSeconds($signedIn);
+  check($wait > 3595 && $wait <= 3600, 'Recovery stops the lock from growing: ' . $wait);
   require_once $root . '/public/api/security/SecurityLogger.php';
   $eventIdentifier = 'login:ip:security-events';
   $eventFile = $temp . '/' . md5($eventIdentifier) . '.json';
@@ -1914,6 +2027,35 @@ try {
     $processor->generateResponsiveVariants($temp . '/animated.gif', [1]) === [],
     'GIF variants flattened.',
   );
+  // TinyPNG-style indexed PNG: GD once wrote a 0-byte WebP and the original was deleted.
+  $indexedImage = imagecreate(40, 20);
+  imagecolortransparent($indexedImage, imagecolorallocate($indexedImage, 0, 0, 0));
+  imagefilledrectangle(
+    $indexedImage,
+    20,
+    0,
+    39,
+    19,
+    imagecolorallocate($indexedImage, 200, 30, 30),
+  );
+  imagepng($indexedImage, $temp . '/indexed.png');
+  unset($indexedImage);
+  $indexed = $processor->processUpload($temp . '/indexed.png');
+  $indexedInfo = is_file($indexed['processed']) ? @getimagesize($indexed['processed']) : false;
+  check(
+    $indexed['success'] &&
+      is_array($indexedInfo) &&
+      $indexedInfo[0] === 40 &&
+      $indexedInfo['mime'] === 'image/webp',
+    'Indexed PNG was replaced by an unusable WebP: ' . json_encode($indexed),
+  );
+  $indexedImage = imagecreatefromwebp($indexed['processed']);
+  check(
+    imagecolorsforindex($indexedImage, imagecolorat($indexedImage, 2, 2))['alpha'] === 127 &&
+      imagecolorsforindex($indexedImage, imagecolorat($indexedImage, 30, 10))['red'] > 180,
+    'Indexed PNG lost its transparency or colour.',
+  );
+  unset($indexedImage);
   $transparentImage = imagecreatetruecolor(120, 60);
   imagealphablending($transparentImage, false);
   imagesavealpha($transparentImage, true);

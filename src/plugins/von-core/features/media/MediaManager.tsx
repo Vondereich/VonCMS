@@ -334,6 +334,8 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightboxIndex(null);
+      // Arrow keys belong to the ALT or caption field while someone types there.
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
       if (e.key === 'ArrowLeft')
         setLightboxIndex((prev) =>
           prev !== null ? (prev - 1 + filteredMedia.length) % filteredMedia.length : null

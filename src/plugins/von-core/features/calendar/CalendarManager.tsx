@@ -233,6 +233,11 @@ export default function CalendarManager({ settings }: { settings: SiteSettings }
     setError('');
     setConfirmDelete(false);
   };
+  const closePanel = () => {
+    if (!canLeave()) return;
+    if (dirty) clearPanel();
+    setPanelOpen(false);
+  };
   const chooseDay = (next: string) => {
     if (!canLeave()) return;
     dateNavigated.current = true;
@@ -386,9 +391,7 @@ export default function CalendarManager({ settings }: { settings: SiteSettings }
             aria-label="Close calendar panel"
             className={control}
             disabled={busy}
-            onClick={() => {
-              if (canLeave()) setPanelOpen(false);
-            }}
+            onClick={closePanel}
           >
             <X size={18} />
           </button>
@@ -915,9 +918,7 @@ export default function CalendarManager({ settings }: { settings: SiteSettings }
       </div>
       <AdminModal
         isOpen={!wide && panelOpen}
-        onClose={() => {
-          if (canLeave()) setPanelOpen(false);
-        }}
+        onClose={closePanel}
         closeOnEscape={!busy}
         closeOnBackdrop={!busy}
         ariaLabel="Calendar details"

@@ -10,7 +10,7 @@ PHP and MySQL run the website. React powers the editing experience and interacti
 
 [Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**Package: v1.28.10 - The BluePrint - 12 December 2026.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+**Package: v1.29.0 - Banyan Root.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ## From First Draft To A Working Website
 
@@ -34,25 +34,33 @@ Use the features that fit your site. VonCMS keeps their settings in the dashboar
 
 PHP supplies public metadata and initial page data; React renders the interactive theme after startup. This keeps the PHP hosting model while supporting in-site navigation. It does not require a separate frontend service in production.
 
-## What's New In v1.28.10
+## What's New In v1.29.0
 
-- **Dark-mode ad slots.** Sandboxed ad slots follow the page's color scheme so unused space beside a banner blends into the theme. The ad creative keeps its own colors and dimensions.
+- **Loading that matches the theme.** Lists and articles load as grey shapes drawn from the theme's own layout, and images hold their space.
+- **Pages without JavaScript.** The simple HTML version that many bots read carries the full article content, images, listings and profiles.
+- **Wide featured images.** All six themes show the featured image across the article header.
+- **Simple Lite Cache.** Public pages reuse cached settings, and the article lists that themes load are cached for guests.
+- **WordPress import.** Images can come from a copied `wp-content/uploads` folder. Shared addresses no longer stop an import, and trashed items stay out.
+- **More languages.** Turkish, Greek, Cyrillic and other non-English titles get readable Latin addresses.
+- **Editor.** Text pasted from Word and other sites keeps its spaces, sentences and lists.
+- **AI writing.** Gemini 4 models, longer articles and AI Check for long text.
+- **Google settings.** Analytics counts each page once, and Settings checks Search Console, Analytics and AdSense codes.
+- **Ads.** Wide script banners shrink to fit phones, and ad clicks open in a normal tab.
+- **Email.** Settings can send a test email to check SMTP, and contact form replies go to the visitor.
 
-An up-to-date v1.28.9 installation can upgrade without Database Repair. To enable archive matches in Related Posts Relevance on an existing installation, run **Database Repair** as Primary Admin. Related Posts uses its regular candidates until the index is ready. Reload open browser tabs after replacing the application files. Older installations should follow their starting-version instructions in [Upgrade](docs/UPGRADE.md).
+A site on the previous release can upgrade without Database Repair. Reload open browser tabs after replacing the application files. Older installations and sites that want to enable Related Posts archive matching should follow [Upgrade](docs/UPGRADE.md).
 
-The BluePrint line covers v1.28.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
+The Banyan Root line covers v1.29.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 
 ## See The Dashboard
 
 Grouped admin navigation and the Create menu:
 
-![VonCMS v1.28.0 grouped admin navigation and Create menu](https://i.ibb.co/7Nnk0sF7/new-dropdown.png)
+![VonCMS grouped admin navigation and Create menu](https://i.ibb.co/7Nnk0sF7/new-dropdown.png)
 
 Editorial Calendar:
 
-![VonCMS v1.28.0 Editorial Calendar](https://i.ibb.co/0VmVfFKN/calendar.png)
-
-These screenshots show the v1.28.0 foundation of the current release family.
+![VonCMS Editorial Calendar](https://i.ibb.co/0VmVfFKN/calendar.png)
 
 ## Get Started
 
@@ -98,7 +106,7 @@ For a manual update:
 4. Follow any Database Repair, `.htaccess` repair or configuration instruction for your installed starting version.
 5. Reload browser tabs and check the homepage, a post, a Page and `/admin`.
 
-Existing sites crossing v1.28.3 need Primary Admin Database Repair for Personal AI Keys; sites crossing v1.28.4 need it for Activity Log storage and Settings actor snapshots. The v1.27.7 large-archive indexes also require their documented Repair step. Fresh installations create these structures automatically. See the [upgrade guide](docs/UPGRADE.md) for exact steps and backup precautions.
+Sites upgrading from an older version may need Database Repair, run by the Primary Admin. Fresh installations create every table and index automatically. See the [upgrade guide](docs/UPGRADE.md) for the steps for your version and backup precautions.
 
 The dashboard updater is available on the supported updater baseline when the host permits outbound release downloads. Keep an independent recovery copy before updating.
 
@@ -145,14 +153,16 @@ In the source checkout, the public entry point is `public/index.php`; in Deploy 
 
 ```text
 src/
-  App.tsx                         Public/admin routing
+  App.tsx                         Session, settings and route tree
   components/                     Editor, content renderer and UI
   hooks/                          Shared React data hooks
   plugins/von-core/features/      Admin features and built-in plugins
-  themes/                         Six bundled themes and shared SDK
+  routes/                         Public route resolver and admin content wrappers
+  themes/                         Six bundled themes (Layout.tsx plus components/) and shared SDK
 
 public/
-  index.php                       PHP entry point and initial page data
+  index.php                       PHP entry point, public routing and redirects
+  document_*_helper.php           Page metadata, first-render data and static pages
   api/                            PHP endpoints
   install.sql                     Fresh installation schema
   .htaccess                       Routing and protection rules

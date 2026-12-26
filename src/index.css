@@ -479,6 +479,125 @@ html[data-admin-palette='harbour-amber'] .admin-modal-layer:not(.dark) {
   }
 }
 
+/* Loading state drawn from a theme's own markup. See ThemeSkeleton. */
+.voncms-skeleton {
+  --skeleton-bar: rgb(148 163 184 / 0.3);
+  position: relative;
+  display: flow-root;
+  pointer-events: none;
+  user-select: none;
+  /* Fast responses finish before anything is drawn. */
+  animation: voncms-skeleton-reveal 160ms 300ms ease-out backwards;
+}
+
+.voncms-skeleton * {
+  color: transparent !important;
+  /* Also covers themes that set their own important text color. */
+  -webkit-text-fill-color: transparent !important;
+}
+
+.voncms-skeleton a {
+  background-color: transparent !important;
+}
+
+/* Every element that directly holds text shows one bar for each line of that text. */
+.voncms-skeleton :is(a, span, div, figcaption):not(:empty):not(:has(*)) {
+  border-radius: 0.25rem;
+  background: linear-gradient(
+      to bottom,
+      transparent 20%,
+      var(--skeleton-bar) 20% 80%,
+      transparent 80%
+    )
+    0 0 / 100% 1lh repeat-y content-box !important;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A paragraph or heading ends with a shorter line. */
+.voncms-skeleton :is(h1, h2, h3, h4, p):not(:empty):not(:has(*)) {
+  background:
+    repeating-linear-gradient(
+        to bottom,
+        transparent 0 0.2lh,
+        var(--skeleton-bar) 0.2lh 0.8lh,
+        transparent 0.8lh 1lh
+      )
+      0 0 / 100% calc(100% - 1lh) no-repeat content-box,
+    linear-gradient(to bottom, transparent 20%, var(--skeleton-bar) 20% 80%, transparent 80%) 0
+      100% / 65% 1lh no-repeat content-box !important;
+}
+
+.voncms-skeleton :is(.text-center, .text-center *):is(h1, h2, h3, h4, p):not(:empty):not(:has(*)) {
+  background-position:
+    0 0,
+    50% 100% !important;
+}
+
+/* Decoration without content, such as accent bars and image overlays. */
+.voncms-skeleton :empty:not(.voncms-theme-image-placeholder, .voncms-skeleton-image) {
+  visibility: hidden;
+}
+
+.voncms-skeleton-image {
+  display: block;
+  background: #dbe0e7;
+}
+
+.dark .voncms-skeleton-image {
+  background: #3b3f47;
+}
+
+/* One light passes over the whole block instead of one for each image. */
+.voncms-skeleton .voncms-theme-image-placeholder::after {
+  animation: none;
+}
+
+.voncms-skeleton-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+}
+
+.voncms-skeleton > .voncms-skeleton-sweep {
+  visibility: visible;
+}
+
+.voncms-skeleton-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
+  animation: shimmer 1.8s infinite;
+}
+
+.dark .voncms-skeleton-sweep::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voncms-skeleton-sweep::after {
+    animation: none;
+  }
+}
+
+@keyframes voncms-skeleton-reveal {
+  from {
+    opacity: 0;
+  }
+}
+
+/* An article image that is still loading. The server supplies its real size. */
+.voncms-content img.voncms-image-loading {
+  background: #e5e7eb;
+}
+
+.dark .voncms-content img.voncms-image-loading {
+  background: #27272a;
+}
+
 /* Shared semantic reading view when JavaScript is unavailable. */
 body:has(.voncms-noscript) {
   background: #f8fafc !important;
@@ -497,6 +616,35 @@ body:has(.voncms-noscript) {
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
+}
+
+.voncms-noscript-notice {
+  width: min(calc(100% - 2rem), 26rem);
+  margin: 20vh auto 0;
+  padding: 2rem 1.5rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #17233a;
+  text-align: center;
+}
+
+.voncms-noscript-notice h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.voncms-noscript-notice p {
+  margin: 0;
+  color: #526076;
+  line-height: 1.6;
+}
+
+.voncms-noscript-notice a {
+  display: inline-block;
+  margin-top: 1rem;
+  color: #1d4ed8;
 }
 
 .voncms-noscript-header {
@@ -609,6 +757,15 @@ body:has(.voncms-noscript) {
   line-height: 1.75;
 }
 
+/* The whole article shares one centered column. */
+.voncms-noscript-article {
+  max-width: 78ch;
+}
+
+.voncms-noscript-article :is(h1, .voncms-noscript-header p) {
+  max-width: none;
+}
+
 .voncms-noscript-article .voncms-noscript-content {
   padding-top: clamp(1.5rem, 4vw, 2.25rem);
   color: #293548;
@@ -616,6 +773,126 @@ body:has(.voncms-noscript) {
 
 .voncms-noscript-content p + p {
   margin-top: 1.5rem;
+}
+
+/* Tailwind's reset removes these; articles need them back when themes cannot run. */
+.voncms-noscript-content :is(h1, h2, h3, h4, h5, h6) {
+  max-width: none;
+  margin: 2rem 0 0.75rem;
+  color: #162033;
+  font-size: 1.125rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.voncms-noscript-content :is(h1, h2) {
+  font-size: 1.5rem;
+}
+
+.voncms-noscript-content h3 {
+  font-size: 1.25rem;
+}
+
+.voncms-noscript-content > :first-child {
+  margin-top: 0;
+}
+
+.voncms-noscript-content :is(ul, ol, blockquote) {
+  margin: 1.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.voncms-noscript-content ul {
+  list-style: disc;
+}
+
+.voncms-noscript-content ol {
+  list-style: decimal;
+}
+
+.voncms-noscript-content :is(li ul, li ol) {
+  margin: 0.25rem 0;
+}
+
+.voncms-noscript-content blockquote {
+  border-left: 3px solid #cbd5e1;
+}
+
+.voncms-noscript-header .voncms-noscript-meta {
+  font-size: 0.9375rem;
+}
+
+.voncms-noscript-item {
+  display: flow-root;
+}
+
+.voncms-noscript-item > img {
+  float: right;
+  width: 30%;
+  max-width: 200px;
+  height: auto;
+  margin-left: 1rem;
+  border-radius: 0.5rem;
+}
+
+.voncms-noscript-item .voncms-noscript-meta {
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.voncms-noscript-avatar {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.voncms-noscript-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.voncms-noscript-content + .voncms-noscript-categories {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #dbe3ee;
+}
+
+.voncms-noscript-content a,
+.voncms-noscript-meta a,
+.voncms-noscript-categories a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.voncms-noscript-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 0.5rem;
+}
+
+.voncms-noscript-content :is(figure, table) {
+  margin: 1.5rem 0;
+}
+
+.voncms-noscript-content figcaption {
+  margin-top: 0.5rem;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.voncms-noscript-content :is(th, td) {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  text-align: left;
 }
 
 .voncms-noscript-empty {

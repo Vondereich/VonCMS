@@ -261,6 +261,9 @@ if ($action === 'request') {
       throw $e;
     }
 
+    RateLimiter::allowAttemptAfterRecovery(
+      'login:ip:' . RateLimiter::normalizeLoginAddress($clientIp),
+    );
     echo json_encode([
       'success' => true,
       'message' => 'Password updated successfully. You can now log in.',

@@ -1,70 +1,165 @@
-import React, { useState, useEffect } from 'react';
-import { Cookie } from 'lucide-react';
-import { readAnalyticsConsent, writeAnalyticsConsent } from '../utils/analyticsConsent';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  notifyAnalyticsConsentChange,
+  readAnalyticsConsent,
+  writeAnalyticsConsent,
+} from '../utils/analyticsConsent';
+
+interface CookiePreferencesContextValue {
+  showBanner: boolean;
+  openPreferences: (button: HTMLButtonElement) => void;
+}
+const CookiePreferencesContext = createContext<CookiePreferencesContextValue | null>(null);
+
+export function CookiePreferencesButton({
+  className = '',
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const preferences = useContext(CookiePreferencesContext);
+  if (!preferences) return null;
+  return (
+    <button
+      type="button"
+      aria-expanded={preferences.showBanner}
+      aria-controls={preferences.showBanner ? 'von-cookie-preferences' : undefined}
+      onClick={(event) => preferences.openPreferences(event.currentTarget)}
+      className={'cursor-pointer hover:underline focus-visible:outline ' + className}
+      style={style}
+    >
+      Cookie preferences
+    </button>
+  );
+}
+
+// Decline and Accept share one size so that neither choice is harder to pick.
+const choiceButton =
+  'min-h-10 flex-1 rounded-md border px-4 text-sm font-medium transition-colors md:min-h-8 md:w-24 md:flex-none';
 
 interface CookieBannerProps {
   cookieConsentRequired: boolean;
+  children: React.ReactNode;
 }
 
-export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequired }) => {
+export const CookieBanner: React.FC<CookieBannerProps> = ({ cookieConsentRequired, children }) => {
   const [showBanner, setShowBanner] = useState(false);
+  const [reopened, setReopened] = useState(false);
+  const [error, setError] = useState('');
+  const preferencesButton = useRef<HTMLButtonElement>(null);
+  const declineButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setShowBanner(cookieConsentRequired && readAnalyticsConsent() === 'unset');
+    setReopened(false);
+    setError('');
   }, [cookieConsentRequired]);
 
-  const handleAccept = () => {
-    writeAnalyticsConsent(true);
+  useEffect(() => {
+    if (showBanner && reopened) declineButton.current?.focus();
+  }, [showBanner, reopened]);
 
+  const openPreferences = useCallback((button: HTMLButtonElement) => {
+    preferencesButton.current = button;
+    setError('');
+    setReopened(true);
+    setShowBanner(true);
+  }, []);
+
+  const preferences = useMemo(
+    () => (cookieConsentRequired ? { showBanner, openPreferences } : null),
+    [cookieConsentRequired, showBanner, openPreferences]
+  );
+
+  const closePreferences = () => {
     setShowBanner(false);
-
-    // Slight delay to allow cookie to propagate, then reload cleanly to trigger AnalyticsInjector
-    setTimeout(() => {
-      window.location.reload();
-    }, 200);
+    setReopened(false);
+    setError('');
+    if (reopened) preferencesButton.current?.focus();
   };
 
-  const handleDecline = () => {
-    writeAnalyticsConsent(false);
-
-    setShowBanner(false);
+  const handleDecision = (accepted: boolean) => {
+    const previous = readAnalyticsConsent();
+    const next = accepted ? 'accepted' : 'declined';
+    try {
+      writeAnalyticsConsent(accepted);
+      if (readAnalyticsConsent() !== next) {
+        throw new Error('Preference cookie was not saved');
+      }
+    } catch {
+      setError('Your cookie preference could not be saved. Please check your browser settings.');
+      return;
+    }
+    notifyAnalyticsConsentChange();
+    closePreferences();
+    // Reload when enabling analytics or withdrawing previous consent to unload the old tag.
+    if (previous !== next && (accepted || previous === 'accepted')) window.location.reload();
   };
-
-  if (!showBanner) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-100 p-4 animate-fade-in-up">
-      <div className="max-w-6xl mx-auto bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="flex items-start gap-4">
-          <div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400">
-            <Cookie size={28} />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-              Cookies & Privacy
-            </h3>
-            <p className="text-slate-600 dark:text-slate-400 text-sm max-w-2xl leading-relaxed">
-              We use optional analytics cookies to understand site traffic. Choose Accept to allow
-              visitor analytics, or Decline to continue without visitor analytics.
-            </p>
-          </div>
-        </div>
+    <CookiePreferencesContext.Provider value={preferences}>
+      {children}
+      {cookieConsentRequired && showBanner && (
+        <div
+          id="von-cookie-preferences"
+          role="region"
+          aria-label="Cookies & Privacy"
+          className="fixed inset-x-0 bottom-0 z-100 border-t border-slate-200 bg-white px-4 py-2 shadow-lg animate-fade-in-up dark:border-slate-700 dark:bg-slate-900"
+          onKeyDown={(event) => {
+            if (reopened && event.key === 'Escape') closePreferences();
+          }}
+        >
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-6">
+            <div className="text-[13px] leading-snug text-slate-600 dark:text-slate-300">
+              <p>
+                We use optional analytics cookies to understand site traffic. Change your choice any
+                time in Cookie preferences.
+              </p>
+              {error && (
+                <p role="alert" className="mt-1 text-red-600 dark:text-red-400">
+                  {error}
+                </p>
+              )}
+            </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <button
-            onClick={handleDecline}
-            className="flex-1 md:flex-none px-6 py-2.5 text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200 dark:border-slate-700"
-          >
-            Decline
-          </button>
-          <button
-            onClick={handleAccept}
-            className="flex-1 md:flex-none px-8 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all shadow-lg shadow-blue-600/30"
-          >
-            Accept
-          </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                ref={declineButton}
+                type="button"
+                onClick={() => handleDecision(false)}
+                className={`${choiceButton} border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800`}
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDecision(true)}
+                className={`${choiceButton} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}
+              >
+                Accept
+              </button>
+              {reopened && (
+                <button
+                  type="button"
+                  onClick={closePreferences}
+                  className="min-h-10 rounded px-3 text-sm text-slate-600 hover:underline md:min-h-8 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </CookiePreferencesContext.Provider>
   );
 };

@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../security.php';
 require_once __DIR__ . '/../schema_repair_helper.php';
+require_once __DIR__ . '/../../core/RelatedPostIndex.php';
 sendApiHeaders('GET, OPTIONS');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -65,7 +66,9 @@ $capabilityLabels = [
   'security_logs' => 'Security log storage',
 ];
 
-foreach ($capabilityLabels as $capability => $label) {
+// The repair manifest owns the capabilities. Labels only customize the display.
+foreach (array_keys(voncms_schema_capability_manifest()) as $capability) {
+  $label = $capabilityLabels[$capability] ?? ucfirst(str_replace('_', ' ', $capability));
   try {
     if (!voncms_schema_has_capability($pdo, $capability)) {
       $needsRepair = true;
@@ -75,6 +78,17 @@ foreach ($capabilityLabels as $capability => $label) {
     $needsRepair = true;
     $missingItems[] = $label . ' could not be verified';
   }
+}
+
+// The archive index is rebuildable derived data and has its own readiness state.
+try {
+  if (!RelatedPostIndex::isReady($pdo)) {
+    $needsRepair = true;
+    $missingItems[] = 'Related Posts archive index requires Database Repair';
+  }
+} catch (Throwable $e) {
+  $needsRepair = true;
+  $missingItems[] = 'Related Posts archive index could not be verified';
 }
 
 try {

@@ -1,4 +1,4 @@
-import { hasPasswordSpecialCharacter } from '../utils/security';
+import { getPasswordProblem } from '../utils/passwordRequirements';
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { API } from '../config/site.config';
@@ -11,6 +11,8 @@ interface UseProfileEditorOptions {
   currentUser: User | null;
   isOwner: boolean;
   onUpdateUser?: (user: Partial<User>) => void;
+  // Keep the form and the current profile on screen until the server accepts the save.
+  keepOpenUntilSaved?: boolean;
 }
 
 export interface ProfileUpdatePayload {
@@ -27,6 +29,7 @@ export function useProfileEditor({
   currentUser,
   isOwner,
   onUpdateUser,
+  keepOpenUntilSaved = false,
 }: UseProfileEditorOptions) {
   const [isEditing, setIsEditing] = useState(false);
   const [editDisplayName, setEditDisplayName] = useState(targetUser.display_name || '');
@@ -40,6 +43,8 @@ export function useProfileEditor({
   const activeProfileId = useRef(targetUser.id);
   const profileSavePending = useRef(false);
   activeProfileId.current = targetUser.id;
+  const latestDraft = useRef({ display_name: '', bio: '', avatar: '' });
+  latestDraft.current = { display_name: editDisplayName, bio: editBio, avatar: editAvatar };
 
   useEffect(() => {
     setDisplayUser(targetUser);
@@ -59,13 +64,9 @@ export function useProfileEditor({
         toast.error('New passwords do not match');
         return;
       }
-      if (
-        newPassword.length < 8 ||
-        !/[A-Z]/.test(newPassword) ||
-        !/[0-9]/.test(newPassword) ||
-        !hasPasswordSpecialCharacter(newPassword)
-      ) {
-        toast.error('Password too weak (8+ chars, Upper, Number, Symbol)');
+      const passwordProblem = getPasswordProblem(newPassword);
+      if (passwordProblem) {
+        toast.error(passwordProblem);
         return;
       }
     }
@@ -86,8 +87,10 @@ export function useProfileEditor({
     }
 
     profileSavePending.current = true;
-    setDisplayUser((user) => ({ ...user, ...profileUpdates }));
-    setIsEditing(false);
+    if (!keepOpenUntilSaved) {
+      setDisplayUser((user) => ({ ...user, ...profileUpdates }));
+      setIsEditing(false);
+    }
 
     try {
       const response = await vonFetch(API.updateProfile, {
@@ -102,7 +105,7 @@ export function useProfileEditor({
 
       if (!response.ok || !data.success) {
         toast.error(data.error || 'Failed to save profile');
-        setDisplayUser(targetUser);
+        if (!keepOpenUntilSaved) setDisplayUser(targetUser);
         return;
       }
 
@@ -113,6 +116,14 @@ export function useProfileEditor({
       );
       setEditBio((current) => (current === editBio ? savedUpdates.bio : current));
       setEditAvatar((current) => (current === editAvatar ? savedUpdates.avatar : current));
+      // Leave newer unsaved edits open.
+      if (
+        keepOpenUntilSaved &&
+        latestDraft.current.display_name === editDisplayName &&
+        latestDraft.current.bio === editBio &&
+        latestDraft.current.avatar === editAvatar
+      )
+        setIsEditing(false);
       if (onUpdateUser && isOwner && currentUser) {
         onUpdateUser({ ...savedUpdates, id: currentUser.id });
       }
@@ -124,7 +135,7 @@ export function useProfileEditor({
     } catch {
       if (activeProfileId.current !== targetUser.id) return;
       toast.error('Failed to save profile');
-      setDisplayUser(targetUser);
+      if (!keepOpenUntilSaved) setDisplayUser(targetUser);
     } finally {
       profileSavePending.current = false;
     }

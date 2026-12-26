@@ -87,6 +87,9 @@ const EDITOR_DROP_TAGS = new Set([
 ]);
 
 const EDITOR_REMOVE_CHROME_TAGS = new Set(['header', 'footer', 'nav', 'aside']);
+const EDITOR_INLINE_TAGS = new Set(
+  'a abbr b cite code del em font i ins kbd mark q s small span strike strong sub sup u'.split(' ')
+);
 const EDITOR_UNWRAP_TAGS = new Set(['article', 'section', 'main']);
 const normalizeHost = (host: string): string => host.toLowerCase().replace(/^www\./, '');
 const matchesHost = (host: string, domain: string): boolean =>
@@ -183,6 +186,7 @@ const EDITOR_ALLOWED_PASTE_ATTRS = [
   'rowspan',
   'scrolling',
   'src',
+  'start',
   'style',
   'target',
   'title',
@@ -234,84 +238,65 @@ const shouldConvertDivToParagraph = (element: HTMLElement): boolean => {
   const text = element.textContent?.replace(/\u00A0/g, ' ').trim() || '';
   return text.length > 0;
 };
-const EDITOR_CHROME_TEXT_PATTERNS = [
-  /\badvertisement\b/i,
-  /\bsponsored\b/i,
-  /\bpromoted\b/i,
-  /related posts?/i,
-  /recommended/i,
-  /you may also like/i,
-  /share this/i,
-  /follow us/i,
-  /newsletter/i,
-  /subscribe/i,
-  /cookie policy/i,
-  /privacy policy/i,
-  /terms of use/i,
-];
+// A pasted block is page furniture only when a label is all it says. A sentence that mentions
+// one of these words, or a list of links, is the writer's content.
+const EDITOR_CHROME_LABEL =
+  /^(advertisement|sponsored|promoted|related posts?|recommended( for you)?|you may also like|share this( (article|post|story))?|follow us|newsletter|subscribe( now)?|cookie policy|privacy policy|terms of use)[\s:.!]*$/i;
 
-const getElementTextMetrics = (element: HTMLElement) => {
+const looksLikeNonContentBlock = (element: HTMLElement): boolean => {
+  const tag = element.tagName.toLowerCase();
+  if (!['div', 'p', 'ul', 'ol', 'table'].includes(tag)) return false;
+  if (element.closest('blockquote, pre, code, li, td, th')) return false;
+
   const text =
     element.textContent
       ?.replace(/\u00A0/g, ' ')
       .replace(/\s+/g, ' ')
       .trim() || '';
-  const anchors = Array.from(element.querySelectorAll('a'));
-  const anchorCount = anchors.length;
-  const anchorTextLength = anchors.reduce((sum, anchor) => {
-    const anchorText =
-      anchor.textContent
-        ?.replace(/\u00A0/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || '';
-    return sum + anchorText.length;
-  }, 0);
-
-  return {
-    text,
-    textLength: text.length,
-    anchorCount,
-    anchorTextLength,
-    linkDensity: text.length > 0 ? anchorTextLength / text.length : 0,
-  };
+  return text ? EDITOR_CHROME_LABEL.test(text) : !element.querySelector('img, iframe, table');
 };
 
-const looksLikeNonContentBlock = (element: HTMLElement): boolean => {
-  const tag = element.tagName.toLowerCase();
-  if (!['div', 'p', 'ul', 'ol', 'table'].includes(tag)) return false;
-  if (element.closest('blockquote, pre, code')) return false;
+/**
+ * TipTap drops a text node that is only a line break when it opens an article, even between two
+ * formatted words or inside highlighted code. Store those breaks in a form that it keeps.
+ */
+const keepInlineLineBreaks = (doc: Document) => {
+  doc.body.normalize();
+  const isInline = (node: Node | null | undefined) =>
+    node instanceof Text ||
+    (node instanceof Element && EDITOR_INLINE_TAGS.has(node.tagName.toLowerCase()));
+  // The nearest content beside a node, also when the node is at the edge of formatted text.
+  const beside = (node: Node, side: 'previousSibling' | 'nextSibling') => {
+    let current: Node | null = node;
+    while (current && !current[side] && isInline(current.parentNode)) current = current.parentNode;
+    return current?.[side];
+  };
 
-  const { text, textLength, anchorCount, linkDensity } = getElementTextMetrics(element);
+  const isBreak = (node: Node | null | undefined) =>
+    !node || /^(BR|HR|P|DIV|H[1-6]|[UO]L|LI|TABLE|BLOCKQUOTE|FIGURE|IMG)$/.test(node.nodeName);
 
-  if (!textLength && !element.querySelector('img, iframe, table')) {
-    return true;
-  }
-
-  if (
-    textLength > 0 &&
-    textLength <= 220 &&
-    EDITOR_CHROME_TEXT_PATTERNS.some((pattern) => pattern.test(text))
-  ) {
-    return true;
-  }
-
-  if (anchorCount >= 4 && textLength <= 260) {
-    return true;
-  }
-
-  if (anchorCount >= 3 && linkDensity >= 0.65) {
-    return true;
-  }
-
-  if ((tag === 'ul' || tag === 'ol') && anchorCount >= 3 && linkDensity >= 0.55) {
-    return true;
-  }
-
-  if (tag === 'table' && anchorCount >= 3 && textLength <= 320) {
-    return true;
-  }
-
-  return false;
+  const texts: Text[] = [];
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  let codeText: Text | null = null;
+  texts.forEach((text, index) => {
+    const pre = text.parentElement?.closest('pre');
+    if (!/^\s*\n\s*$/.test(text.data)) {
+      codeText = pre ? text : null;
+    } else if (pre) {
+      // Preformatted text keeps the break itself, joined to the text just before or after it.
+      const next = texts[index + 1];
+      if (codeText && pre.contains(codeText) && !isBreak(beside(text, 'previousSibling'))) {
+        codeText.data += text.data;
+        text.remove();
+      } else if (next && pre.contains(next) && !isBreak(beside(text, 'nextSibling'))) {
+        next.data = text.data + next.data;
+        text.remove();
+      }
+    } else if (isInline(beside(text, 'previousSibling')) && isInline(beside(text, 'nextSibling'))) {
+      text.data = ' ';
+    }
+  });
 };
 
 const normalizeEditorMarkup = (content: string, mode: 'paste' | 'save' = 'save'): string => {
@@ -420,11 +405,20 @@ const normalizeEditorMarkup = (content: string, mode: 'paste' | 'save' = 'save')
       const tag = element.tagName.toLowerCase();
       if (['img', 'iframe', 'br', 'hr', 'td', 'th'].includes(tag)) return;
       const text = element.textContent?.replace(/\u00A0/g, ' ').trim() || '';
-      if (!text && element.children.length === 0) {
+      if (text || element.children.length > 0) return;
+      // A space alone in bold or coloured text still separates two words.
+      if (element.textContent && EDITOR_INLINE_TAGS.has(tag)) {
+        // Word and browsers write a pasted single space as a non-breaking one.
+        const space = element.textContent;
+        element.replaceWith(
+          doc.createTextNode(mode === 'paste' && space === '\u00A0' ? ' ' : space)
+        );
+      } else {
         element.remove();
       }
     });
 
+  keepInlineLineBreaks(doc);
   return doc.body.innerHTML;
 };
 /**

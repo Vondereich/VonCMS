@@ -1,3 +1,4 @@
+import { CookiePreferencesButton } from '../../components/CookieBanner';
 import React from 'react';
 import { Rss } from 'lucide-react';
 import { SiteSettings } from '../../types';
@@ -102,7 +103,7 @@ const TechPressFooter: React.FC<TechPressFooterProps> = ({ settings, colors, onB
             {settings.footerCopyright ||
               `Powered by VonCMS @ ${new Date().getFullYear()}. All rights reserved.`}
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <a
               href={rssPath}
               className="opacity-80 hover:opacity-100 transition-opacity flex items-center gap-1.5"
@@ -112,6 +113,10 @@ const TechPressFooter: React.FC<TechPressFooterProps> = ({ settings, colors, onB
               <Rss size={14} />
               <span>RSS</span>
             </a>
+            <CookiePreferencesButton
+              className="opacity-80 hover:opacity-100 transition-opacity"
+              style={{ color: colors.textSecondary }}
+            />
             <p className="opacity-80">Designed for performance.</p>
           </div>
         </div>

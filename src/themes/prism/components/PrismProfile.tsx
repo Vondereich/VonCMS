@@ -1,12 +1,10 @@
-import { hasPasswordSpecialCharacter } from '../../../utils/security';
 import React from 'react';
 import Gravatar from '../../../components/Gravatar';
-import toast from 'react-hot-toast';
 import { User, Post, Comment, SiteSettings } from '../../../types';
-import type { ProfileUpdatePayload } from '../../../hooks/useProfileEditor';
+import { useProfileEditor } from '../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../utils/passwordRequirements';
 import { ArrowLeft, Terminal, Cpu, LayoutDashboard } from 'lucide-react';
-import { API } from '../../../config/site.config';
-import { vonFetch } from '../../../utils/api';
 import { LoadMoreButton } from '../../../components/LoadMoreButton';
 import { SafeImage } from '../../../components/SafeImage';
 import {
@@ -17,14 +15,10 @@ import {
   getResponsiveImageAttributes,
 } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
+import { decodeEntities } from '../../../utils/textUtils';
+import ThemeImage from '../../shared/ThemeImage';
 import { useProfileActivity } from '../../../hooks/useProfileActivity';
-import {
-  getProfileDisplayRole,
-  isOwnUserProfile,
-  isStaffUser,
-  getSavedProfileUpdates,
-  redirectAfterProfilePasswordChange,
-} from '../../../utils/profileUtils';
+import { getProfileDisplayRole, isOwnUserProfile, isStaffUser } from '../../../utils/profileUtils';
 
 interface PrismProfileProps {
   targetUser: User;
@@ -39,15 +33,20 @@ interface PrismProfileProps {
   settings: SiteSettings;
 }
 
+// The coloured copies are drawn by CSS, so crawlers and screen readers get the text once.
 const GlitchText: React.FC<{ text: string; className?: string }> = ({ text, className }) => (
   <span className={`relative inline-block group ${className} `}>
     <span className="relative z-10">{text}</span>
-    <span className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-secondary) opacity-0 group-hover:opacity-70 group-hover:translate-x-0.5 transition-all duration-100 select-none">
-      {text}
-    </span>
-    <span className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-primary) opacity-0 group-hover:opacity-70 group-hover:-translate-x-0.5 transition-all duration-100 select-none">
-      {text}
-    </span>
+    <span
+      aria-hidden="true"
+      data-text={text}
+      className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-secondary) opacity-0 before:content-[attr(data-text)] group-hover:opacity-70 group-hover:translate-x-0.5 transition-all duration-100 select-none"
+    />
+    <span
+      aria-hidden="true"
+      data-text={text}
+      className="absolute top-0 left-0 -z-10 w-full h-full text-(--color-primary) opacity-0 before:content-[attr(data-text)] group-hover:opacity-70 group-hover:-translate-x-0.5 transition-all duration-100 select-none"
+    />
   </span>
 );
 
@@ -63,125 +62,33 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
   postsPerPage = 6,
   settings,
 }) => {
-  // --- Edit Profile State ---
-  const [isEditing, setIsEditing] = React.useState(false);
-  const [editDisplayName, setEditDisplayName] = React.useState(targetUser.display_name || '');
-  const [editBio, setEditBio] = React.useState(targetUser.bio || '');
-  const [editAvatar, setEditAvatar] = React.useState(targetUser.avatar || '');
-  const [displayUser, setDisplayUser] = React.useState(targetUser);
-
-  // Password Change State
-  const [showPasswordFields, setShowPasswordFields] = React.useState(false);
-  const [currentPassword, setCurrentPassword] = React.useState('');
-  const [newPassword, setNewPassword] = React.useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = React.useState('');
-  const profileSavePending = React.useRef(false);
-  const latestProfileDraft = React.useRef({
-    display_name: editDisplayName,
-    bio: editBio,
-    avatar: editAvatar,
+  const isOwnProfile = isOwnUserProfile(currentUser, targetUser);
+  const {
+    isEditing,
+    setIsEditing,
+    editDisplayName,
+    setEditDisplayName,
+    editBio,
+    setEditBio,
+    editAvatar,
+    setEditAvatar,
+    showPasswordFields,
+    setShowPasswordFields,
+    currentPassword,
+    setCurrentPassword,
+    newPassword,
+    setNewPassword,
+    confirmNewPassword,
+    setConfirmNewPassword,
+    displayUser,
+    handleSaveProfile,
+  } = useProfileEditor({
+    targetUser,
+    currentUser,
+    isOwner: isOwnProfile,
+    onUpdateUser,
+    keepOpenUntilSaved: true,
   });
-  latestProfileDraft.current = { display_name: editDisplayName, bio: editBio, avatar: editAvatar };
-
-  React.useEffect(() => {
-    setDisplayUser(targetUser);
-    setEditDisplayName(targetUser.display_name || '');
-    setEditBio(targetUser.bio || '');
-    setEditAvatar(targetUser.avatar || '');
-  }, [targetUser]);
-
-  const handleSaveProfile = async () => {
-    if (profileSavePending.current) return;
-    profileSavePending.current = true;
-    try {
-      // Validate Password Change
-      if (showPasswordFields) {
-        if (!currentPassword) {
-          toast.error('Current password is required');
-          return;
-        }
-        if (
-          newPassword &&
-          (newPassword.length < 8 ||
-            !/[A-Z]/.test(newPassword) ||
-            !/[0-9]/.test(newPassword) ||
-            !hasPasswordSpecialCharacter(newPassword))
-        ) {
-          toast.error('Password too weak (8+ chars, Upper, Number, Symbol)');
-          return;
-        }
-        if (newPassword !== confirmNewPassword) {
-          toast.error('Passwords do not match');
-          return;
-        }
-      }
-
-      const updatedUser = {
-        ...displayUser,
-        display_name: editDisplayName,
-        bio: editBio,
-        avatar: editAvatar,
-      };
-      const payload: ProfileUpdatePayload = {
-        id: currentUser?.id,
-        display_name: editDisplayName,
-        bio: editBio,
-        avatar: editAvatar,
-      };
-
-      if (showPasswordFields && newPassword) {
-        payload.current_password = currentPassword;
-        payload.new_password = newPassword;
-      }
-
-      const response = await vonFetch(API.updateProfile, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        if (redirectAfterProfilePasswordChange(payload.new_password)) return;
-        const savedUpdates = getSavedProfileUpdates(data.user, {
-          display_name: editDisplayName,
-          bio: editBio,
-          avatar: editAvatar,
-        });
-        setDisplayUser({ ...updatedUser, ...savedUpdates });
-        setEditDisplayName((current) =>
-          current === editDisplayName ? savedUpdates.display_name : current
-        );
-        setEditBio((current) => (current === editBio ? savedUpdates.bio : current));
-        setEditAvatar((current) => (current === editAvatar ? savedUpdates.avatar : current));
-        if (
-          latestProfileDraft.current.display_name === editDisplayName &&
-          latestProfileDraft.current.bio === editBio &&
-          latestProfileDraft.current.avatar === editAvatar
-        )
-          setIsEditing(false);
-        if (onUpdateUser && isOwnProfile && currentUser) {
-          onUpdateUser({ ...savedUpdates, id: currentUser.id });
-        }
-        toast.success('SUCCESS: User data updated');
-
-        // Clear
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmNewPassword('');
-        setShowPasswordFields(false);
-      } else {
-        toast.error(data.error ? `ERROR: ${data.error}` : 'SYSTEM_FAILURE: Save failed');
-        setDisplayUser(targetUser);
-      }
-    } catch {
-      toast.error('CRITICAL_ERROR: Connection lost');
-      setDisplayUser(targetUser);
-    } finally {
-      profileSavePending.current = false;
-    }
-  };
 
   // Tabs and Load More
   const [activeTab, setActiveTab] = React.useState<'articles' | 'comments'>('articles');
@@ -202,7 +109,6 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
 
   const avatarSrc = displayUser.avatar || '';
 
-  const isOwnProfile = isOwnUserProfile(currentUser, targetUser);
   const canAccessAdmin = isOwnProfile && isStaffUser(currentUser);
   const displayRole = getProfileDisplayRole(currentUser, displayUser);
 
@@ -307,9 +213,10 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="8+ chars, Upper, Number, Symbol"
+                        placeholder={NEW_PASSWORD_PLACEHOLDER}
                         className="w-full px-3 py-2 rounded-sm bg-black border border-white/10 text-white font-mono focus:border-(--color-primary) focus:outline-hidden"
                       />
+                      <PasswordRequirements password={newPassword} tone="dark" />
                     </div>
                     <div>
                       <span className="block text-xs font-mono text-(--color-secondary) mb-1 uppercase tracking-wider">
@@ -348,7 +255,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <a
           href={getPublicHomeHref()}
           onClick={(event) => handleCrawlableLinkClick(event, onBack)}
@@ -357,7 +264,7 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
           <ArrowLeft size={16} /> SYSTEM.RETURN()
         </a>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {isOwnProfile && (
             <button
               onClick={() => setIsEditing(true)}
@@ -528,15 +435,15 @@ const PrismProfile: React.FC<PrismProfileProps> = ({
                             </span>
                           </div>
                           <h3 className="text-lg font-bold text-white mb-2 group-hover:text-(--color-primary) transition-colors">
-                            {post.title}
+                            {decodeEntities(post.title)}
                           </h3>
                           <p className="text-slate-400 text-sm line-clamp-2">{post.excerpt}</p>
                         </div>
                         {post.image && (
-                          <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-lg overflow-hidden shrink-0 border border-white/10">
-                            <img
+                          <div className="relative w-16 h-16 sm:w-24 sm:h-24 rounded-lg overflow-hidden shrink-0 border border-white/10">
+                            <ThemeImage
                               {...getResponsiveImageAttributes(post, 'thumbnail96')}
-                              alt={post.title}
+                              alt={decodeEntities(post.title)}
                               loading="lazy"
                               className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity"
                             />

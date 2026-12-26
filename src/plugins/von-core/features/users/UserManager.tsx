@@ -1,4 +1,8 @@
-import { hasPasswordSpecialCharacter } from '../../../../utils/security';
+import PasswordRequirements from '../../../../components/PasswordRequirements';
+import {
+  getPasswordProblem,
+  NEW_PASSWORD_PLACEHOLDER,
+} from '../../../../utils/passwordRequirements';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Gravatar from '../../../../components/Gravatar';
 import { SafeImage } from '../../../../components/SafeImage';
@@ -64,19 +68,6 @@ const UserManagerView: React.FC<
     avatar: '',
   });
   const [passwordError, setPasswordError] = useState<string | null>(null);
-
-  // Password validation function
-  const validatePassword = (password: string): string | null => {
-    if (
-      password.length < 8 ||
-      !/[A-Z]/.test(password) ||
-      !/[0-9]/.test(password) ||
-      !hasPasswordSpecialCharacter(password)
-    ) {
-      return 'Password must be at least 8 characters with uppercase, number, and special character';
-    }
-    return null;
-  };
 
   // Edit Modal State
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -236,7 +227,7 @@ const UserManagerView: React.FC<
     if (selfOnly) return;
 
     // Validate password
-    const pwdError = validatePassword(newUser.password);
+    const pwdError = getPasswordProblem(newUser.password);
     if (pwdError) {
       setPasswordError(pwdError);
       return;
@@ -296,7 +287,7 @@ const UserManagerView: React.FC<
     if (selfOnly) {
       if (!editingUser || String(editingUser.id) !== currentUserId || userMutationInFlight.current)
         return;
-      const invalidPassword = editForm.password ? validatePassword(editForm.password) : null;
+      const invalidPassword = editForm.password ? getPasswordProblem(editForm.password) : null;
       if (invalidPassword || (editForm.password && !currentPassword)) {
         setEditPasswordError(invalidPassword || 'Current password is required.');
         return;
@@ -353,7 +344,7 @@ const UserManagerView: React.FC<
 
     // Validate password if provided
     if (editForm.password) {
-      const pwdError = validatePassword(editForm.password);
+      const pwdError = getPasswordProblem(editForm.password);
       if (pwdError) {
         setEditPasswordError(pwdError);
         return;
@@ -629,20 +620,23 @@ const UserManagerView: React.FC<
               value={newUser.email}
               onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
             />
-            <input
-              id="password-8-chars-a-z-0-9"
-              name="password8CharsAZ09"
-              aria-label="Password (8+ chars, A-Z, 0-9, !@#)"
-              required
-              type="password"
-              placeholder="Password (8+ chars, A-Z, 0-9, !@#)"
-              className={`p-2.5 rounded-lg border ${passwordError ? 'border-red-500' : 'border-slate-300 dark:border-admin-border'} bg-white dark:bg-admin-panel dark:text-white`}
-              value={newUser.password}
-              onChange={(e) => {
-                setNewUser({ ...newUser, password: e.target.value });
-                setPasswordError(validatePassword(e.target.value));
-              }}
-            />
+            <div>
+              <input
+                id="password-8-chars-a-z-0-9"
+                name="password8CharsAZ09"
+                aria-label="Password"
+                required
+                type="password"
+                placeholder={`Password (${NEW_PASSWORD_PLACEHOLDER})`}
+                className={`w-full p-2.5 rounded-lg border ${passwordError ? 'border-red-500' : 'border-slate-300 dark:border-admin-border'} bg-white dark:bg-admin-panel dark:text-white`}
+                value={newUser.password}
+                onChange={(e) => {
+                  setNewUser({ ...newUser, password: e.target.value });
+                  setPasswordError(null);
+                }}
+              />
+              <PasswordRequirements password={newUser.password} />
+            </div>
             {passwordError && <p className="text-red-500 text-xs md:col-span-2">{passwordError}</p>}
             <input
               aria-label="Avatar URL (Optional)"
@@ -888,18 +882,17 @@ const UserManagerView: React.FC<
                       <input
                         id="8-chars-a-z-0-9"
                         name="8CharsAZ09"
-                        aria-label="8+ chars, A-Z, 0-9, !@#"
+                        aria-label="New Password"
                         type="password"
-                        placeholder="8+ chars, A-Z, 0-9, !@#"
+                        placeholder={NEW_PASSWORD_PLACEHOLDER}
                         className={`min-h-11 w-full min-w-0 rounded-xl border px-3 py-2.5 text-base text-slate-900 ${editPasswordError ? 'border-red-500' : 'border-slate-300 dark:border-admin-border-strong'} bg-white dark:bg-admin-inset dark:text-white sm:text-sm`}
                         value={editForm.password}
                         onChange={(e) => {
                           setEditForm({ ...editForm, password: e.target.value });
-                          if (e.target.value)
-                            setEditPasswordError(validatePassword(e.target.value));
-                          else setEditPasswordError(null);
+                          setEditPasswordError(null);
                         }}
                       />
+                      <PasswordRequirements password={editForm.password} />
                       <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
                         Leave blank to keep the current password.
                       </p>

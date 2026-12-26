@@ -72,6 +72,7 @@ function createCalendarFixture() {
       'api/calendar.php',
       'api/role_capability_helper.php',
       'api/publication_time_helper.php',
+      'api/schema_definitions_helper.php',
       'api/schema_repair_helper.php',
       'api/activity/schema.php',
       'core/Calendar.php',

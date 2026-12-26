@@ -1,6 +1,6 @@
 <?php
 /**
- * VonCMS - Database Schema Repair API
+ * VonCMS - Database Repair API
  * Checks for missing tables, columns, and indexes and fixes them automatically.
  */
 
@@ -421,9 +421,24 @@ try {
           : $repairResult['message']) . ' Publication capability restored.';
     }
     voncms_public_cache_clear();
+    try {
+      $archiveWasReady = RelatedPostIndex::isReady($pdo);
+    } catch (Throwable $archiveStatusError) {
+      $archiveWasReady = false;
+    }
     if (!RelatedPostIndex::repair($pdo)) {
       $repairResult['warnings'][] =
-        'The Related Posts archive index is pending. Run Repair Database again to continue indexing.';
+        'The Related Posts archive index is pending. Run Database Repair again to continue indexing.';
+      if ($repairResult['message'] === 'Database schema is healthy. No schema repairs needed.') {
+        $repairResult['message'] =
+          'Database structure is healthy. Related Posts archive indexing is pending.';
+      }
+    } elseif (!$archiveWasReady) {
+      $repairResult['repaired'] = true;
+      $repairResult['message'] =
+        ($repairResult['message'] === 'Database schema is healthy. No schema repairs needed.'
+          ? 'Database structure is healthy.'
+          : $repairResult['message']) . ' Related Posts archive index is ready.';
     }
     try {
       voncms_write_settings_json_mirror(

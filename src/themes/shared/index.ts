@@ -16,16 +16,26 @@ export { default as AuthorLink } from './components/AuthorLink';
 export { getContentAuthorUsername } from '../../utils/profileUtils';
 export { default as VonPopupAd } from './components/VonPopupAd';
 export { default as ThemeLogo } from './components/ThemeLogo';
-export { default as PublicDiscoverySkeleton } from './components/PublicDiscoverySkeleton';
+export {
+  default as ThemeSkeleton,
+  getArticleLeadPost,
+  skeletonPosts,
+} from './components/ThemeSkeleton';
 export { default as PublicDiscoveryRefreshStatus } from './components/PublicDiscoveryRefreshStatus';
 export { default as StickySidebar } from './components/StickySidebar';
+export { default as ArticleLead } from './components/ArticleLead';
+export { default as ArticleHero } from './components/ArticleHero';
+export { useArticlePresentation, type ArticlePresentation } from './articlePresentation';
 export {
   hasActiveSidebarContent,
   hasSidebarNewsletter,
   hasVisibleSidebarWidgets,
 } from './sidebarVisibility';
+export { default as AccountMenuItems } from './components/AccountMenuItems';
+export { getNavigationLayout, openNavigationTarget } from '../../utils/navigation';
 
 // 2. SEO & Security
+export { default as ThemeSeo } from './components/ThemeSeo';
 export { default as VonSEO } from '../../plugins/von-core/features/seo/VonSEO';
 export { hasEmbeddedVideoMarkup, sanitizeHtml } from '../../utils/security';
 export { decodeEntities } from '../../utils/textUtils';

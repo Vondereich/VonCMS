@@ -156,10 +156,10 @@ export const VonAnalyticsSettings: React.FC<VonAnalyticsSettingsProps> = ({
                 Strict keeps the existing 30-minute IP window. Balanced uses a separate 30-day
                 first-party browser ID and sessions ending after 30 minutes of inactivity. Shared
                 office IPs can contain multiple browsers, not necessarily verified people. Run
-                Database Schema Repair before enabling Balanced or Hybrid on an existing
-                installation. Hybrid collects both measurements independently; switching the
-                Dashboard report never changes collection. Enabling a mode does not create past
-                data, and the two reports must not be added together.
+                Database Repair before enabling Balanced or Hybrid on an existing installation.
+                Hybrid collects both measurements independently; switching the Dashboard report
+                never changes collection. Enabling a mode does not create past data, and the two
+                reports must not be added together.
               </span>
             </label>
             <label

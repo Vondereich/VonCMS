@@ -13,6 +13,8 @@ import { decodeEntities } from '../../../../utils/textUtils';
 import { LoadMoreButton } from '../../../../components/LoadMoreButton';
 import { useProfileActivity } from '../../../../hooks/useProfileActivity';
 import { useProfileEditor } from '../../../../hooks/useProfileEditor';
+import PasswordRequirements from '../../../../components/PasswordRequirements';
+import { NEW_PASSWORD_PLACEHOLDER } from '../../../../utils/passwordRequirements';
 import {
   formatDate,
   getPermalink,
@@ -20,6 +22,7 @@ import {
   getResponsiveImageAttributes,
 } from '../../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../../utils/linkEvents';
+import ThemeImage from '../../../../themes/shared/ThemeImage';
 import { SafeImage } from '../../../../components/SafeImage';
 import {
   getProfileDisplayRole,
@@ -234,9 +237,10 @@ const UserProfile: React.FC<ProfileProps> = ({
                       type="password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="8+ chars, Upper, Number, Symbol"
+                      placeholder={NEW_PASSWORD_PLACEHOLDER}
                       className="w-full px-4 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 focus:ring-2 focus:ring-primary-500 outline-hidden"
                     />
+                    <PasswordRequirements password={newPassword} />
                   </div>
                   <div>
                     <span className="block text-xs font-bold uppercase text-neutral-500 mb-1">
@@ -444,9 +448,9 @@ const UserProfile: React.FC<ProfileProps> = ({
                     onClick={(event) => handleCrawlableLinkClick(event, () => onViewPost(post.id))}
                     className="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-100 dark:border-neutral-800 cursor-pointer hover:shadow-lg hover:border-primary-200 dark:hover:border-primary-800 transition-all group flex gap-4"
                   >
-                    <div className="w-24 h-24 rounded-xl bg-neutral-200 dark:bg-neutral-800 overflow-hidden shrink-0">
+                    <div className="relative w-24 h-24 rounded-xl bg-neutral-200 dark:bg-neutral-800 overflow-hidden shrink-0">
                       {post.image && (
-                        <img
+                        <ThemeImage
                           {...getResponsiveImageAttributes(post, 'thumbnail96')}
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"

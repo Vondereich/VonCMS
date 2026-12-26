@@ -122,6 +122,34 @@ function voncms_resolve_upload_relative_path(?string $imagePath): ?string
   return voncms_is_safe_upload_relative_path($relativePath) ? $relativePath : null;
 }
 
+/**
+ * Uploads that stored text links to, in any file type, as written and as URL-decoded names.
+ * @return list<string>
+ */
+function voncms_collect_upload_references(string $text): array
+{
+  $text = html_entity_decode(str_replace('\/', '/', $text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+  $paths = [];
+  preg_match_all('/uploads\//i', $text, $starts, PREG_OFFSET_CAPTURE);
+  foreach ($starts[0] as [, $start]) {
+    $link = substr($text, $start, 1024);
+    $link = substr($link, 0, strcspn($link, " \t\r\n\v\f\"'<>\\"));
+    // Unquoted CSS runs on, and a later number can look like an extension:
+    // url(hero.jpg);opacity:0.55. Every possible ending counts, so no used file is missed.
+    preg_match_all('/\.[a-z0-9]{2,5}(?![a-z0-9])/i', $link, $endings, PREG_OFFSET_CAPTURE);
+    foreach ($endings[0] as [$ending, $offset]) {
+      $relativePath = voncms_resolve_upload_relative_path(
+        '/' . substr($link, 0, $offset + strlen($ending)),
+      );
+      if ($relativePath !== null) {
+        $paths[$relativePath] = true;
+        $paths[rawurldecode($relativePath)] = true;
+      }
+    }
+  }
+  return array_map('strval', array_keys($paths));
+}
+
 function voncms_is_safe_upload_relative_path(string $relativePath): bool
 {
   $decodedPath = str_replace('\\', '/', rawurldecode(trim($relativePath)));
@@ -778,4 +806,67 @@ function voncms_build_responsive_image_data(
     'srcSet' => implode(', ', $parts),
     'candidates' => $candidates,
   ];
+}
+
+/**
+ * Real sizes of local uploads used in an article, keyed by the saved address. The browser uses
+ * them to hold each image's space before it loads. The saved content itself is never changed.
+ *
+ * @return array<string, array{int, int}>
+ */
+function voncms_content_image_sizes(string $content, string $uploadsDir): array
+{
+  $maxImages = 60;
+  if (
+    !preg_match_all(
+      '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*+>/i',
+      $content,
+      $tags,
+      PREG_PATTERN_ORDER,
+    )
+  ) {
+    return [];
+  }
+
+  $uploadsDir = rtrim(str_replace('\\', '/', $uploadsDir), '/') . '/';
+  $sizes = [];
+  foreach (array_slice($tags[0], 0, $maxImages) as $tag) {
+    if (!preg_match('/\ssrc\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $tag, $source)) {
+      continue;
+    }
+    $address = html_entity_decode($source[2] ?? $source[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $relativePath = voncms_resolve_upload_relative_path($address);
+    if ($relativePath === null || isset($sizes[$address])) {
+      continue;
+    }
+    $file = $uploadsDir . rawurldecode($relativePath);
+    $imageInfo = is_file($file) ? @getimagesize($file) : false;
+    if (!is_array($imageInfo) || $imageInfo[0] <= 0 || $imageInfo[1] <= 0) {
+      continue;
+    }
+    [$width, $height, $type] = $imageInfo;
+    // Browsers turn a photo by its camera orientation, so its sides can be swapped.
+    if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+      $exif = @exif_read_data($file, 'IFD0');
+      if (is_array($exif) && (int) ($exif['Orientation'] ?? 1) >= 5) {
+        [$width, $height] = [$height, $width];
+      }
+    }
+    $sizes[$address] = [$width, $height];
+  }
+
+  return $sizes;
+}
+
+/**
+ * Add the sizes to a public payload only when the content has local images.
+ *
+ * @param array<string, mixed> $payload
+ * @return array<string, mixed>
+ */
+function voncms_with_content_image_sizes(array $payload, string $uploadsDir): array
+{
+  $content = $payload['content'] ?? '';
+  $sizes = is_string($content) ? voncms_content_image_sizes($content, $uploadsDir) : [];
+  return $sizes === [] ? $payload : ['contentImageSizes' => $sizes] + $payload;
 }

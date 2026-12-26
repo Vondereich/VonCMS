@@ -9,6 +9,8 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const useEditorSpacing = process.argv.includes('--editor-spacing');
 const useRealEditor = process.argv.includes('--real-editor') || useEditorSpacing;
+// WordPress gallery markup: linked pictures, a linked caption, an unsafe link and a table figure.
+const galleryFixture = `if(params.has('gallery'))Object.assign(oldPost,{content:'<figure class="wp-block-gallery"><figure><a href="https://example.test/one.jpg" target="_blank" rel="noopener"><img src="'+avatar+'#one" alt="One"></a><figcaption>Photo by <a href="https://example.test/by">Ali</a></figcaption></figure><figure><img src="'+avatar+'#two" alt="Two"></figure><figcaption>Gallery title</figcaption></figure><figure><a href="javascript:alert(1)"><img src="'+avatar+'#three" alt="Three"></a></figure><figure><img src="'+avatar+'#four" alt="Four"><table><tbody><tr><td>Cell</td></tr></tbody></table></figure><p>Stored text</p>',contentRevision:'stored-revision'});`;
 const usePluginSelection = process.argv.includes('--plugin-selection');
 const useExtensionLifecycle = process.argv.includes('--extensions-lifecycle') || usePluginSelection;
 const useAdsWorkspace = process.argv.includes('--ads-workspace');
@@ -17,7 +19,8 @@ const useCalendarSurfaces = process.argv.includes('--calendar-surfaces');
 const useCalendar =
   process.argv.includes('--calendar') || useCalendarInitialDate || useCalendarSurfaces;
 const useDashboardReports = process.argv.includes('--dashboard-reports');
-const useDashboard = process.argv.includes('--dashboard') || useDashboardReports;
+const useDbAlert = process.argv.includes('--db-alert');
+const useDashboard = process.argv.includes('--dashboard') || useDashboardReports || useDbAlert;
 const useSecurity = process.argv.includes('--security');
 const useToastLong = process.argv.includes('--toast-long');
 const useActivity = process.argv.includes('--activity');
@@ -47,11 +50,16 @@ const useNativeTracking = process.argv.includes('--native-tracking');
 const usePrismBoot = process.argv.includes('--prism-boot');
 const legacyPrismBoot = usePrismBoot && process.argv.includes('--legacy-prism-boot');
 const useDiscoveryStress = process.argv.includes('--discovery-stress');
-const usePublicRouteLoading = process.argv.includes('--public-route-loading');
+// Slow connections: articles and the sidebar story list, in the --wide-article fixture.
+const useSlowLoading = process.argv.includes('--slow-loading');
+const useWideArticle = process.argv.includes('--wide-article') || useSlowLoading;
+const usePublicRouteLoading = process.argv.includes('--public-route-loading') || useWideArticle;
 const useReloadScroll = process.argv.includes('--reload-scroll');
 const legacyTickerOrder = usePublicRouteLoading && process.argv.includes('--legacy-ticker-order');
+const useDiscoverySkeleton = process.argv.includes('--discovery-skeleton');
 const useDiscoveryLayout =
   process.argv.includes('--discovery-layout') ||
+  useDiscoverySkeleton ||
   usePrismBoot ||
   useDiscoveryStress ||
   useReloadScroll ||
@@ -81,6 +89,8 @@ if (!fs.existsSync(chromePath)) {
   process.exit(2);
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Hero responses kept back by the checks in --slow-loading.
+let heldArticleImages = null;
 
 async function main() {
   const { createServer } = await import('vite');
@@ -93,7 +103,9 @@ async function main() {
   let publicSettingsFixture = null;
   let prismBootShells = null;
   const avatarRequests = [];
-  const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const app = ['App', 'routes/ContentManagerWrapper', 'routes/PostEditorWrapper']
+    .map((file) => fs.readFileSync(path.join(root, `src/${file}.tsx`), 'utf8'))
+    .join('\n');
   const authModalWrapperClass = useAuth
     ? fs
         .readFileSync(path.join(root, 'src/components/AuthModal.tsx'), 'utf8')
@@ -108,7 +120,7 @@ async function main() {
       'The App must delegate to the real auth modal without delaying its login callback.'
     );
   const start = app.indexOf('const PostEditorWrapper:');
-  const end = app.indexOf('export default App;');
+  const end = app.indexOf('export default PostEditorWrapper;');
   assert.ok(start > 0 && end > start, 'Actual editor wrapper must be available.');
   let wrapper = `
     import React, {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -172,10 +184,13 @@ async function main() {
         ? `settings.ads={adsEnabled:false,popupEnabled:false,inFeedFrequency:6,
       headerAd:'<!-- Header sample -->',inFeedAd:'<!-- In-feed sample -->',popupAd:'<!-- Popup sample -->'};
     settings.navigation=[];settings.api={};settings._canManageSecrets=params.get('appointed')!=='1';
+    if(params.get('alert')==='1')settings._serverInfo={integrityNeeded:true};
     window.__adsFixtureSettings=settings;`
         : ''
     }
     const oldPost={id:'42',title:'Existing article',content:'Original',status:'draft',category:'News'};
+    ${useRealEditor ? "if(params.has('stored'))Object.assign(oldPost,{content:'<figure style=\"margin:1rem 0px;text-align:center\"><img src=\"'+avatar+'\" alt=\"\"></figure><p>Stored&nbsp;text</p>',contentRevision:'stored-revision'});" : ''}
+    ${useRealEditor ? galleryFixture : ''}
     const noWrite=()=>{${useDashboard ? 'window.__qaDashboardWrites += 1;' : ''}throw new Error('No fixture writes allowed')};
     ${
       useDashboard
@@ -183,6 +198,9 @@ async function main() {
     window.__qaAnalyticsRequests=[];
     window.__qaDashboardWrites=0;
     window.__qaDashboardRequests=[];
+    window.__qaDbStatusReads=0;
+    window.__qaDbNeedsRepair=params.get('dbAlert')==='1';
+    if(params.has('dbAlert'))sessionStorage.setItem('voncms:admin-db-status:${require('../package.json').version}',JSON.stringify({version:'${require('../package.json').version}',checkedAt:Date.now(),needsRepair:false}));
     settings.timeZone=params.get('zone')||'UTC';
     const dashboardPosts=Array.from({length:params.has('total')?0:6},(_,index)=>({id:String(50+index),title:'Dashboard fixture article '+(index+1),content:'Fixture',status:'published',category:'News',createdAt:'2026-11-08T00:00:00Z'}));
     if(params.has('clock')){
@@ -205,6 +223,7 @@ async function main() {
       const url=new URL(input,location.href);
       window.__qaDashboardRequests.push(url.pathname+url.search);
       const result={success:true,posts:[],pages:[],logs:[],users:[],comments:[],meta:{total:window.__qaDashboardTotal??Number(params.get('total')||0)},storage:{used:'1 MB'},details:[]};
+      if(params.has('dbAlert')&&url.pathname.endsWith('/check_db_status.php')){window.__qaDbStatusReads++;result.needs_repair=window.__qaDbNeedsRepair;result.details=result.needs_repair?['Related Posts archive index requires Database Repair']:[];}
       if(window.__qaFailUserStats&&url.pathname.endsWith('/get_user_stats.php'))return new Response('{}',{status:503});
       if(url.pathname.endsWith('/get_comments.php')&&window.__qaHoldComments){
         await new Promise(resolve=>window.__qaPendingComments.push(resolve));
@@ -296,7 +315,7 @@ async function main() {
       if(!['/login.php','/register.php','/reset_password.php'].some(path=>url.pathname.endsWith(path)))throw new Error('Unexpected auth fixture endpoint');
       window.__authRequestPaths.push(url.pathname);
       window.__authRequests.push(JSON.parse(options.body));
-      return new Promise(resolve=>window.__authPending.push((body,status)=>resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}))));
+      return new Promise(resolve=>window.__authPending.push((body,status,headers={})=>resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json',...headers}}))));
     };`
         : ''
     }
@@ -346,7 +365,7 @@ async function main() {
       window.__bridgeCalls.push(JSON.parse(options.body));
       const index=Number(sessionStorage.getItem('qa-bridge-call')||'0');sessionStorage.setItem('qa-bridge-call',String(index+1));
       const common={success:true,has_more:true,processed_total:1,imported_total:1,skipped_total:0,next_batch_index:0,errors:[],warnings:[],warning_count:0};
-      const replies=[{processed_in_batch:1,phase:'import'},{processed_in_batch:0,phase:'import',paused:true,errors:['Fixture database failure.']},{processed_in_batch:1,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links',has_more:false,warning_count:1,warnings:['Protected fixture imported as Draft.']}];
+      const replies=[{processed_in_batch:1,phase:'import',warning_count:1200,warnings:Array.from({length:1200},(_,i)=>'Missing image fixture '+(i+1)+'.')},{processed_in_batch:0,phase:'import',paused:true,warning_count:1200,errors:['Fixture database failure.']},{processed_in_batch:1,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links',has_more:false,warning_count:1201,warnings:['Protected fixture imported as Draft.']}];
       if(!replies[index])throw new Error('Bridge fixture requested beyond completion');
       return new Response(JSON.stringify({...common,...replies[index]}),{headers:{'Content-Type':'application/json'}});
     };`
@@ -496,10 +515,10 @@ async function main() {
     import '/src/index.css';
     const base=location.pathname.startsWith('/zangetsu/')?'/zangetsu':'';
     const params=new URLSearchParams(location.search);
-    const record=(id,fields={})=>({id,title:'Article '+id,slug:'qa-'+id.toLowerCase(),content:'QA',excerpt:'QA excerpt',status:'published',category:'Sports',keywords:'football',publishedAt:'2026-11-02T00:00:00Z',views:0,...fields});
+    const record=(id,fields={})=>({id,title:'Article '+id,slug:'qa-'+id.toLowerCase(),content:'QA',excerpt:'QA excerpt',status:'published',category:'Sports',keywords:'football',publishedAt:'2026-11-02T00:00:00Z',views:0,image:params.has('layout')?'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"></svg>'):'',...fields});
     const articles=['A','B','C','D',...Array.from({length:24},(_,i)=>'E'+i)].map((id,index)=>record(id,{views:index+1}));
     const local=Array.from({length:25},(_,i)=>record('local'+i,{category:'Business'}));
-    const settings={siteName:'Related fixture',domainUrl:location.origin+base,permalinkStructure:'slug',timeZone:'UTC',activePlugins:['vp_related_posts'],pluginConfig:{vp_related_posts:{enabled:true,count:Number(params.get('count')||6),orderBy:params.get('sort')||'relevance',layout:'grid',showImage:false,showExcerpt:true,showDate:true,titleText:'Related Posts'}}};
+    const settings={siteName:'Related fixture',domainUrl:location.origin+base,permalinkStructure:'slug',timeZone:'UTC',activePlugins:['vp_related_posts'],pluginConfig:{vp_related_posts:{enabled:true,count:Number(params.get('count')||6),orderBy:params.get('sort')||'relevance',layout:params.get('layout')||'grid',showImage:params.has('layout'),showExcerpt:true,showDate:true,titleText:'Related Posts'}}};
     window.__qaRelatedRequests=[];
     window.__qaArchiveRequests=[];
     window.fetch=async(input,options={})=>{
@@ -600,12 +619,23 @@ async function main() {
       import {BrowserRouter,useLocation,useNavigate} from 'react-router';
       import {ThemeProvider} from '/src/plugins/von-core/features/themes/ThemeContext.tsx';
       import PublicSite from '/src/plugins/von-core/features/public/PublicSite.tsx';
+      import {AnalyticsInjector} from '/src/components/AnalyticsInjector.tsx';
+      import {nativeAnalyticsCookieName} from '/src/utils/analyticsConsent.ts';
       import '/src/index.css';
       const params=new URLSearchParams(location.search),base=location.pathname.startsWith('/zangetsu/')?'/zangetsu':'';
       const article={id:'7',slug:'qa-article',title:'Public QA article',excerpt:'QA excerpt',content:'<p>Public QA content</p>',category:'News',status:'published',author:'qa',publishedAt:'2026-11-04T00:00:00Z'};
       const page={...article,id:'8',slug:'qa-page',title:'Public QA page'};
-      const settings={siteName:'Native tracking QA',domainUrl:location.origin+base,postsPerPage:10,activePlugins:['vp_analytics','vp_von_seo'],pluginConfig:{},analytics:{measurementMode:params.get('mode')||'strict',cookieConsent:false},theme:{},navigation:[],sidebarLayout:[],ads:{adsEnabled:false}};
+      const theme=params.get('theme')||'theme-default',consent=params.get('consent')==='1',dark=params.get('dark')==='1';
+      document.documentElement.classList.toggle('dark',dark);
+      const settings={siteName:'Native tracking QA',domainUrl:location.origin+base,postsPerPage:10,activePlugins:['vp_analytics','vp_von_seo'],pluginConfig:{},analytics:{measurementMode:params.get('mode')||'strict',cookieConsent:consent,googleAnalyticsId:consent?'G-QA':undefined},theme:{},navigation:[],sidebarLayout:[],ads:{adsEnabled:false}};
       window.__qaNativeCalls=[];
+      window.__qaNativeLoad=crypto.randomUUID();
+      window.__qaIdentityName=nativeAnalyticsCookieName();
+      window.addEventListener('pagehide',()=>{
+        if(document.getElementById('von-ga-script-G-QA')&&document.cookie.includes('von_consent=false')){
+          sessionStorage.setItem('qa-consent-withdrawn',String(window['ga-disable-G-QA']===true));
+        }
+      });
       window.fetch=async(input,options={})=>{
         const url=new URL(input,location.href);
         if(url.origin!==location.origin)throw new Error('Native tracking fixture forbids external requests');
@@ -621,10 +651,12 @@ async function main() {
         const route=useLocation(),navigate=useNavigate();
         window.__qaNativeNavigate=path=>navigate(path+route.search);
         const view=route.pathname.endsWith('/article')?'single-post':route.pathname.endsWith('/page')?'page':'home';
+        const [,refresh]=React.useState(0);
+        window.__qaRefreshSettings=()=>refresh(value=>value+1);
         React.useEffect(()=>{window.__qaNativeReady=true},[]);
-        return React.createElement(PublicSite,{posts:[article],pages:[page],settings,user:null,comments:[],allUsers:[],currentView:view,selectedPost:view==='single-post'?article:null,selectedPage:view==='page'?page:null,selectedProfile:null,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:false,toggleDarkMode:noop,onPostClick:noop,onViewProfile:noop,onBackToHome:noop});
+        return React.createElement(React.Fragment,null,React.createElement(AnalyticsInjector,{analytics:{...settings.analytics}}),React.createElement(PublicSite,{posts:[article],pages:[page],settings,user:null,comments:[],allUsers:[],currentView:view,selectedPost:view==='single-post'?article:null,selectedPage:view==='page'?page:null,selectedProfile:null,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:noop,onViewProfile:noop,onBackToHome:noop}));
       }
-      createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,{basename:base||undefined},React.createElement(ThemeProvider,{initialThemeId:'theme-default'},React.createElement(Fixture))));
+      createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,{basename:base||undefined},React.createElement(ThemeProvider,{initialThemeId:theme},React.createElement(Fixture))));
     `;
   }
   if (usePublicSettings) {
@@ -973,7 +1005,7 @@ async function main() {
       'Both actual App content route elements are required'
     );
     const contentStart = app.indexOf('const ContentManagerWrapper:');
-    const contentEnd = app.indexOf('interface PostEditorWrapperProps');
+    const contentEnd = app.indexOf('export default ContentManagerWrapper;');
     assert.ok(contentStart > 0 && contentEnd > contentStart);
     wrapper = `
       import React from 'react';
@@ -1068,15 +1100,43 @@ async function main() {
       const base=window.VON_BASE,params=new URLSearchParams(location.search),theme=params.get('theme');
       const image='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#64748b"/></svg>');
       const posts=Array.from({length:15},(_,index)=>({id:String(101+index),slug:'qa-story-'+index,title:'QA story '+index,category:'News',status:'published',author:'QA',author_data:{username:'QA'},createdAt:'2026-11-12T00:00:00Z',created_at:'2026-11-12T00:00:00Z',image,image_url:image,excerpt:'Fixture article excerpt.',content:'<p>Article fixture.</p>'.repeat(25)}));
+      ${
+        useWideArticle
+          ? `
+      Object.assign(posts[0],{title:'QA story 0 with a headline long enough to wrap on a phone and on a wide desktop screen as well',image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg',imageSrcSet:base+'qa-portrait.svg 400w'});
+      if(params.get('image-sizes')!=='0')posts[0].contentImageSizes={[base+'qa-inline.svg']:[400,800]};
+      posts[0].content='<p>Article fixture.</p><p><img src="'+base+'qa-inline.svg" alt="QA inline portrait"></p>'+posts[0].content;
+      Object.assign(posts[1],{image:base+'qa-landscape.svg',image_url:base+'qa-landscape.svg'});
+      posts[1].content='<figure style="margin: 1rem 0; text-align: center;"><img src="'+posts[1].image+'" alt="QA automatic featured"><figcaption>QA automatic caption</figcaption></figure>'+posts[1].content;
+      posts[2].image=posts[2].image_url='';
+      Object.assign(posts[3],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
+      posts[3].content='<p><img src="'+base+'qa-inline.svg" alt="QA earlier image"></p><p>Article fixture.</p><figure id="selected-figure" style="text-align: right;"><a href="'+base+'qa-page"><img src="'+posts[3].image+'" alt="QA manual featured"></a><figcaption>QA <em>manual caption</em></figcaption></figure>'+posts[3].content;
+      posts[4].content+='<video controls></video>';
+      posts[5].content+='<iframe src="https://www.youtube-nocookie.com/embed/QAExample01" title="QA video"></iframe>';
+      Object.assign(posts[6],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
+      posts[6].content+='<figure><img src="'+posts[6].image+'" alt="QA gallery first"><img src="'+base+'qa-inline.svg" alt="QA gallery second"><figcaption>QA gallery caption</figcaption></figure>';
+      Object.assign(posts[7],{image:base+'qa-portrait.svg',image_url:base+'qa-portrait.svg'});
+      posts[7].content+='<a href="'+base+'qa-page"><div><img src="'+posts[7].image+'" alt="QA nested link"></div></a>';
+      const heroUpload='uploads/2026/12/qa-hero.svg';
+      [[location.origin+base+heroUpload,'http://old-domain.example/'+heroUpload],[location.origin+base+'qa-portrait.svg','https://'+location.host+base+'qa-portrait.svg'],[location.origin+base+heroUpload,base+'uploads/2025/01/qa-hero.svg']].forEach(([image,inline],offset)=>{
+        Object.assign(posts[8+offset],{image,image_url:image});
+        posts[8+offset].content='<p>Article fixture.</p><p><img src="'+inline+'" alt="QA article copy"></p>'+posts[8+offset].content;
+      });
+      `
+          : ''
+      }
       const page={...posts[0],id:'901',slug:'qa-page',title:'QA page'};
       ${useDiscoveryStress ? "posts.forEach(post=>post.title='W'.repeat(60)+' Stress title');" : ''}
       const initialPosts=params.get('start')?.startsWith('warm')?posts:[];
       ${useReloadScroll ? `if(params.get('legacy-navigation')==='1')Object.defineProperty(window,'navigation',{value:undefined});` : ''}
       const settings={_settingsScope:'public',siteName:'Discovery layout QA',domainUrl:location.origin+base,siteDescription:'Isolated layout fixture',activeThemeId:theme,postsPerPage:15,permalinkStructure:'category',timeZone:'UTC',theme:{},activePlugins:[],pluginConfig:{},analytics:{cookieConsent:false},navigation:[{id:'home',label:'Home',url:'home',type:'internal'}],sidebarLayout:[],ads:{adsEnabled:false,popupEnabled:false},newsletter:{enabled:false},discussionEnabled:false};
+      ${useWideArticle ? "settings.media={performance:{lazyLoadImages:params.get('lazy')!=='off',lazyLoadIframes:params.get('lazy')!=='off'}};" : ''}
       if(params.get('ticker-off')==='1')settings.theme={techpress:{enableBreaking:false},digest:{showTrending:false}};
+      if(params.has('columns')){const columns=Number(params.get('columns'));settings.theme={digest:{gridColumns:columns,showHero:false},portfolio:{projectColumns:columns}};}
       if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
       ${useDiscoveryStress ? "settings.sidebarLayout=[{id:'stress-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3}];" : ''}
+      if (params.has('header-ad')) settings.ads={adsEnabled:true,popupEnabled:false,headerAd:'<div>QA header ad</div>'};
       if (params.has('persistent-widgets')) {
         settings.newsletter={enabled:true,position:'both',title:'QA Newsletter'};
         settings.publicCategories=['News'];
@@ -1088,7 +1148,7 @@ async function main() {
           {id:'qa-ad',type:'custom',title:'Advertisement',isVisible:true,content:'<style>body{min-height:40px}</style><div>QA advertisement</div>'}
         ];
       }
-      window.__discovery={calls:[],pending:[],hold:false,holdRoute:false,outcome:'ok'};
+      window.__discovery={calls:[],pending:[],hold:params.get('hold')==='1',holdRoute:false,outcome:'ok'};
       const qa=window.__discovery;
       window.fetch=async(input,options={})=>{
         const url=new URL(input,location.href),method=options.method||'GET';
@@ -1121,7 +1181,7 @@ async function main() {
         const profile=view==='profile'?{id:'9',username:'QA',display_name:'QA profile target',role:'Writer',avatar:image,createdAt:'2026-11-12T00:00:00Z'}:null;
         const user=params.get('auth')==='root'?{id:'1',username:'qa-owner',email:'qa@example.invalid',role:'Root',avatar:image}:null;
         const post = posts.find(post=>location.pathname === '/story-'+post.id+'/qa-article') || posts[0];
-        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,isPostRoutePending:routePending&&view==='single-post',comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?post:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:id=>qa.navigate(params.has('persistent-widgets')?'/story-'+id+'/qa-article':'/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
+        return React.createElement(PublicSite,{posts:initialPosts,pages:[page],settings,user,isAuthLoading:false,isRoutePending:routePending,isPostRoutePending:routePending&&view==='single-post',pendingPost:params.get('unknown-post')==='1'?null:post,comments:[],allUsers:profile?[profile]:[],currentView:view,selectedCategory,publicSearchQuery:params.get('qa-search')||'',selectedPost:!routePending&&view==='single-post'?post:null,selectedPage:!routePending&&view==='page'?page:null,selectedProfile:profile?.username??null,resolvedProfile:profile,onAddComment:noop,onLikeComment:noop,onReplyComment:noop,onNavigateAdmin:noop,onLogin:noop,onLogout:noop,isDarkMode:dark,toggleDarkMode:noop,onPostClick:id=>qa.navigate(params.has('persistent-widgets')?'/story-'+id+'/qa-article':'/qa-article'),onPageClick:()=>qa.navigate('/qa-page'),onViewProfile:()=>qa.navigate('/qa-profile'),onBackToHome:()=>qa.navigate('/'),onPublicSearchChange:noop});
       }
       function ThemeHarness(){
         const [themeId,setThemeId]=React.useState(theme);
@@ -1163,13 +1223,21 @@ async function main() {
       const marker = source.indexOf('<!-- Theme Guard:');
       const scriptStart = source.indexOf('<script>', marker) + '<script>'.length;
       const guard = source.slice(scriptStart, source.indexOf('</script>', scriptStart));
-      const css = source.match(
+      // The PHP shell prints its critical styles through the document shell helper.
+      const styles =
+        kind === 'php'
+          ? fs.readFileSync(path.join(root, 'public/document_shell_helper.php'), 'utf8')
+          : source;
+      const css = styles.match(
         kind === 'php'
           ? /<style>\s*\/\* Critical shell colours[\s\S]*?<\/style>/
           : /<style>[\s\S]*?<\/style>/
       )?.[0];
       assert.ok(
-        marker >= 0 && css && guard.includes('von_dark_mode'),
+        marker >= 0 &&
+          css &&
+          guard.includes('von_dark_mode') &&
+          (kind !== 'php' || source.includes('voncms_render_critical_shell_styles();')),
         'Actual startup owners required'
       );
       const guards = {};
@@ -1336,7 +1404,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             }
             if (
               legacyDigestFooter &&
-              id.replaceAll('\\', '/').endsWith('/src/themes/digest/Layout.tsx')
+              id.replaceAll('\\', '/').endsWith('/src/themes/digest/components/DigestFooter.tsx')
             ) {
               const start = code.indexOf('const DigestFooter:');
               assert.ok(start > 0, 'Actual Digest footer is required for the control');
@@ -1464,6 +1532,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             }
             if (!id.replaceAll('\\', '/').endsWith('/src/components/layouts/AdminLayout.tsx'))
               return;
+            if (useDbAlert) return;
             const importLine = "import { vonFetch } from '../../utils/api';";
             assert.ok(code.includes(importLine), 'Layout transport isolation must be applied.');
             return code.replace(
@@ -1473,6 +1542,24 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           },
           configureServer(vite) {
             vite.middlewares.use(async (req, res, next) => {
+              if (
+                useWideArticle &&
+                /^\/(?:zangetsu\/)?(?:qa-(?:portrait|inline|landscape)|uploads\/\d{4}\/\d{2}\/qa-hero)\.svg$/.test(
+                  req.url || ''
+                )
+              ) {
+                res.setHeader('Content-Type', 'image/svg+xml');
+                const [width, height] = req.url.includes('landscape') ? [800, 450] : [400, 800];
+                const finish = () =>
+                  res.end(
+                    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#64748b"/></svg>`
+                  );
+                if (heldArticleImages) {
+                  res.setHeader('Cache-Control', 'no-store');
+                  heldArticleImages.push(finish);
+                } else finish();
+                return;
+              }
               if (activityLiveFixture && (await activityLiveFixture.handle(req, res))) return;
               if (
                 usePrismBoot &&
@@ -1606,7 +1693,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 '<!doctype html><html><head>' +
                   (useDiscoveryLayout
                     ? '<meta name="voncms-tracking" content="excluded"><link rel="stylesheet" href="/skeleton.css">'
-                    : '') +
+                    : useRelatedPosts
+                      ? '<link rel="stylesheet" href="/skeleton.css">'
+                      : '') +
                   (useNativeTracking &&
                   new URL(req.url, 'http://fixture').searchParams.get('crawler') === '1'
                     ? nativeCrawlerMeta
@@ -1700,6 +1789,22 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       if (message.method === 'Fetch.requestPaused') {
         const requestUrl = message.params.request.url;
+        if (
+          useNativeTracking &&
+          requestUrl === 'https://www.googletagmanager.com/gtag/js?id=G-QA'
+        ) {
+          void send(
+            'Fetch.fulfillRequest',
+            {
+              requestId: message.params.requestId,
+              responseCode: 200,
+              responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }],
+              body: Buffer.from('/* Isolated Google tag fixture */').toString('base64'),
+            },
+            message.sessionId
+          );
+          return;
+        }
         if (useAvatars || commentBrowser || useAuthors) {
           if (/\/api(?:\/|$)/.test(new URL(requestUrl).pathname)) {
             errors.push('Isolated fixture attempted an API request');
@@ -1786,7 +1891,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     const wait = async (expression) => {
       const endTime = Date.now() + 20000;
       while (Date.now() < endTime) {
-        if (await evaluate(expression)) return;
+        // A page that has just started loading has no body yet.
+        if ((await evaluate('!!document.body')) && (await evaluate(expression))) return;
         await pause(100);
       }
       throw new Error(`Browser wait failed: ${expression}`);
@@ -4164,6 +4270,54 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     }
     if (usePublicRouteLoading) {
       const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
+      if (useWideArticle) {
+        await send('Network.enable');
+        await send('Network.setBlockedURLs', {
+          urls: ['*youtube-nocookie.com/*', '*youtube.com/*'],
+        });
+      }
+      const unnamedButtons = `[...document.querySelectorAll('button:not([type="submit"])')].filter(node=>node.getClientRects().length&&!node.textContent.trim()&&!node.getAttribute('aria-label')?.trim()&&!node.title.trim()&&!node.querySelector('img[alt]:not([alt=""])')).map(node=>node.outerHTML.slice(0,240))`;
+      const verifyHero = async (label, hasSidebar, width, portrait = false) => {
+        await wait('!!document.querySelector("[data-voncms-article-hero]")');
+        const geometry = await evaluate(`(() => {
+          const hero=document.querySelector('[data-voncms-article-hero]');
+          const inline=document.querySelector('img[alt="QA inline portrait"]');
+          const sidebar=document.querySelector('[data-voncms-sidebar]');
+          const body=[...document.querySelectorAll('p')].find(p=>p.textContent==='Article fixture.')?.closest('.prose');
+          const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+          return {hero:box(hero),body:box(body),sidebar:box(sidebar),title:box([...document.querySelectorAll('h1')].find(h=>h.textContent.includes('QA story'))),inline:box(inline),cover:getComputedStyle(hero).objectFit,sizes:hero.getAttribute('sizes'),viewport:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth};
+        })()`);
+        const { hero, body, sidebar, title, inline } = geometry;
+        assert.ok(hero && body && title, label + ': actual article geometry');
+        assert.ok(Math.abs(hero.width / hero.height - 16 / 9) < 0.025, label + ': aspect ratio');
+        assert.equal(geometry.cover, 'cover', label + ': crop without distortion');
+        assert.ok(title.bottom <= hero.top + 1, label + ': title above hero');
+        assert.ok(body.top >= hero.bottom - 1, label + ': body below hero');
+        assert.ok(geometry.scrollWidth <= geometry.viewport + 1, label + ': no page overflow');
+        if (portrait) {
+          assert.ok(geometry.sizes?.includes('1240px'), label + ': wide srcset sizing');
+          await wait(
+            'document.querySelector(\'img[alt="QA inline portrait"]\')?.naturalHeight === 800'
+          );
+          assert.ok(
+            inline && Math.abs(inline.width / inline.height - 0.5) < 0.03,
+            label + ': inline portrait retains ratio'
+          );
+        }
+        if (hasSidebar && width >= 1024) {
+          assert.ok(Math.abs(hero.left - body.left) <= 3, label + ': hero starts at article edge');
+          assert.ok(
+            Math.abs(hero.right - sidebar.right) <= 3,
+            label + ': hero spans article and sidebar'
+          );
+          assert.ok(sidebar.top >= hero.bottom - 1, label + ': sidebar below hero');
+        } else if (width >= 1024) {
+          assert.ok(
+            !sidebar && hero.width > body.width,
+            label + ': wide hero with centered reading column'
+          );
+        }
+      };
       const verifyPersistentWidgets = async (theme, base, width) => {
         const label = theme + ' ' + (base || '/') + ' ' + width + 'px';
         const hasSidebar = ['default', 'techpress', 'digest'].includes(theme);
@@ -4180,7 +4334,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             base +
             '/qa-article?theme=theme-' +
             theme +
-            '&start=warm&persistent-widgets=1',
+            '&start=warm&persistent-widgets=1&header-ad=1',
         });
         try {
           await wait(
@@ -4196,6 +4350,45 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             'document.querySelector("[data-voncms-sidebar]")?.children.length===5 && !!document.querySelector("[data-voncms-sidebar] iframe")'
           );
         }
+        if (useWideArticle) {
+          await wait(
+            'document.querySelector("[data-voncms-article-hero]")?.naturalHeight > document.querySelector("[data-voncms-article-hero]")?.naturalWidth && document.querySelector(\'img[alt="QA inline portrait"]\')?.naturalHeight === 800'
+          );
+          await verifyHero(label, hasSidebar, width, true);
+          assert.equal(
+            await evaluate('document.querySelector("[data-voncms-article-hero]").loading'),
+            'eager'
+          );
+          assert.equal(
+            await evaluate('document.querySelector(\'img[alt="QA inline portrait"]\').loading'),
+            'lazy'
+          );
+          await evaluate(
+            'document.querySelector("[data-voncms-hero-trigger]").focus({preventScroll:true});document.querySelector("[data-voncms-hero-trigger]").click()'
+          );
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-portrait.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Next image"]\').click()');
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-inline.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Close image lightbox"]\').click()');
+          await wait('!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"]\')');
+          await evaluate('document.querySelector(\'img[alt="QA inline portrait"]\').click()');
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-inline.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Previous image"]\').click()');
+          await wait(
+            '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-portrait.svg"]\')'
+          );
+          await evaluate('document.querySelector(\'[aria-label="Close image lightbox"]\').click()');
+          await wait(
+            '!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"]\') && document.body.style.overflow!=="hidden"'
+          );
+          await evaluate('window.scrollTo({top:0,behavior:"instant"})');
+        }
         await evaluate(`
           (() => {
             const qa=window.__discovery;
@@ -4205,11 +4398,18 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(email,'qa@example.invalid');
               email.dispatchEvent(new Event('input',{bubbles:true}));
             }
+            qa.headerAd=[...document.querySelectorAll('.ad-slot-wrapper')].find(node=>node.textContent.includes('QA header ad'));
             qa.refs={sidebar,footer:document.querySelector('footer'),emails,widgets:[...(sidebar?.children||[])],ad:sidebar?.querySelector('iframe')};
             qa.trendingCalls=()=>qa.calls.filter(call=>new URL(call, location.href).searchParams.get('limit')==='3').length;
             qa.rerender();
           })()
         `);
+        await pause(100);
+        assert.equal(
+          await evaluate('window.__discovery.headerAd?.isConnected'),
+          true,
+          label + ': a rerender must keep the same header ad'
+        );
         const assertWidgets = async () => {
           assert.deepEqual(
             await evaluate(`(() => {
@@ -4241,15 +4441,77 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             index,
             hasSidebar
           );
-          await wait('!!document.querySelector(".voncms-public-route-loader[aria-busy=true]")');
+          await wait('!!document.querySelector("[data-voncms-skeleton=article]")');
           await assertWidgets();
+          const sidebarTop = () =>
+            evaluate(
+              'document.querySelector("[data-voncms-sidebar]").getBoundingClientRect().top+scrollY'
+            );
+          const pendingSidebarTop =
+            useWideArticle && hasSidebar && width >= 1024 ? await sidebarTop() : null;
           await evaluate('window.__discovery.finishRoute()');
           await wait(
             '[...document.querySelectorAll("h1")].some(node=>node.textContent.includes("QA story ' +
               index +
-              '")) && !document.querySelector(".voncms-public-route-loader")'
+              '")) && !document.querySelector("[data-voncms-skeleton=article]")'
           );
           await assertWidgets();
+          if (pendingSidebarTop !== null) {
+            const top = await sidebarTop();
+            assert.ok(
+              // Card data has no caption, so the first story may add that one line.
+              Math.abs(top - pendingSidebarTop) <= (index === 1 ? 30 : 2),
+              label +
+                ': the sidebar waits where the real article puts it: ' +
+                [pendingSidebarTop, top]
+            );
+          }
+          if (useWideArticle) {
+            if (index === 1) {
+              await verifyHero(label, hasSidebar, width);
+              assert.equal(
+                await evaluate(
+                  'document.querySelectorAll(\'img[alt="QA automatic featured"]\').length'
+                ),
+                1,
+                label + ': auto-detected image moved once'
+              );
+              assert.equal(
+                await evaluate(
+                  'document.querySelector("[data-voncms-article-hero]")?.closest("figure")?.querySelector("figcaption")?.textContent'
+                ),
+                'QA automatic caption'
+              );
+              assert.equal(
+                await evaluate(
+                  'getComputedStyle(document.querySelector("[data-voncms-article-hero]").closest("figure").querySelector("figcaption")).textAlign'
+                ),
+                'center',
+                label + ': image source keeps the centered alignment set by the editor'
+              );
+              await evaluate('document.querySelector("[data-voncms-hero-trigger]").click()');
+              await wait(
+                '!!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"] img[src$="qa-landscape.svg"]\')'
+              );
+              assert.equal(
+                await evaluate('!!document.querySelector(\'[aria-label="Next image"]\')'),
+                false,
+                label + ': promoted image is not duplicated in lightbox'
+              );
+              await evaluate(
+                'document.querySelector(\'[aria-label="Close image lightbox"]\').click()'
+              );
+              await wait(
+                '!document.querySelector(\'[role="dialog"][aria-label="Image lightbox"]\') && document.body.style.overflow!=="hidden"'
+              );
+              await evaluate('window.scrollTo({top:0,behavior:"instant"})');
+            } else
+              assert.equal(
+                await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
+                false,
+                label + ': missing image leaves no empty hero'
+              );
+          }
           if (hasSidebar) {
             assert.equal(
               await evaluate(
@@ -4272,12 +4534,413 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             label + ': refresh the iframe inside the original widget'
           );
         }
+        if (useWideArticle) {
+          for (const index of [3, 4, 5, 6, 7]) {
+            await evaluate(
+              `window.__discovery.holdRoute=false;window.__discovery.navigate('/story-${101 + index}/qa-article')`
+            );
+            await wait(
+              `[...document.querySelectorAll('h1')].some(node=>node.textContent.includes('QA story ${index}'))`
+            );
+            if (index === 3) {
+              await verifyHero(label, hasSidebar, width);
+              const result = await evaluate(
+                `(() => {const hero=document.querySelector('[data-voncms-article-hero]');return {count:document.querySelectorAll('img[alt="QA manual featured"]').length,alt:hero.alt,figure:hero.closest('figure')?.id,caption:hero.closest('figure')?.querySelector('figcaption em')?.textContent,align:getComputedStyle(hero.closest('figure').querySelector('figcaption')).textAlign,link:hero.closest('a')?.getAttribute('href'),earlier:!!document.querySelector('.voncms-content img[alt="QA earlier image"]')};})()`
+              );
+              assert.deepEqual(
+                result,
+                {
+                  count: 1,
+                  alt: 'QA manual featured',
+                  figure: 'selected-figure',
+                  caption: 'manual caption',
+                  align: 'right',
+                  link: base + '/qa-page',
+                  earlier: true,
+                },
+                label + ': selected later image promoted once with its link and caption'
+              );
+            } else {
+              assert.equal(
+                await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
+                false,
+                label + ': video or gallery retains its original presentation'
+              );
+              if (index === 4)
+                assert.ok(await evaluate('!!document.querySelector(".voncms-content video")'));
+              if (index === 5)
+                assert.equal(
+                  await evaluate(
+                    'document.querySelector(\'.voncms-content iframe[src*="youtube-nocookie.com"]\')?.loading'
+                  ),
+                  'lazy'
+                );
+              if (index === 6)
+                assert.equal(
+                  await evaluate(
+                    'document.querySelectorAll(\'.voncms-content img[alt^="QA gallery"]\').length'
+                  ),
+                  2
+                );
+              if (index === 7) {
+                assert.equal(
+                  await evaluate(
+                    'document.querySelector(\'.voncms-content img[alt="QA nested link"]\')?.closest("a")?.getAttribute("href")'
+                  ),
+                  base + '/qa-page'
+                );
+              }
+            }
+          }
+          for (const [index, images, reason] of [
+            [8, 1, 'one upload saved under an older http domain'],
+            [9, 1, 'one file saved with a different scheme'],
+            [10, 2, 'two uploads that only share a file name'],
+          ]) {
+            await evaluate(`window.__discovery.navigate('/story-${101 + index}/qa-article')`);
+            await wait(
+              `[...document.querySelectorAll('h1')].some(node=>node.textContent.includes('QA story ${index}'))`
+            );
+            assert.equal(
+              await evaluate(
+                'document.querySelectorAll("[data-voncms-article-hero],.voncms-content img").length'
+              ),
+              images,
+              label + ': ' + reason
+            );
+            assert.ok(
+              await evaluate('!!document.querySelector("[data-voncms-article-hero]")'),
+              label + ': the wide hero stays'
+            );
+          }
+          assert.deepEqual(
+            await evaluate(unnamedButtons),
+            [],
+            label + ': every visible action button has an accessible name'
+          );
+        }
       };
-      for (const theme of themes) {
-        await verifyPersistentWidgets(theme, '', 1440);
-        await verifyPersistentWidgets(theme, '/zangetsu', 390);
+      if (!useSlowLoading) {
+        for (const theme of themes) {
+          await verifyPersistentWidgets(theme, '', 1440);
+          await verifyPersistentWidgets(theme, '/zangetsu', 390);
+        }
+        console.log(
+          'PASS Sidebar and footer persistence across two article hops in all six themes.'
+        );
       }
-      console.log('PASS Sidebar and footer persistence across two article hops in all six themes.');
+      if (useSlowLoading) {
+        // Home to an article on a slow connection: first the route, then the hero image.
+        const verifySlowArticle = async (theme, width, dark) => {
+          const label = theme + ' ' + width + 'px slow article';
+          const hasSidebar = ['default', 'techpress', 'digest'].includes(theme);
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          // Home cards show the same file, so hold it from the start.
+          await send('Network.setCacheDisabled', { cacheDisabled: true });
+          heldArticleImages = [];
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}/?theme=theme-${theme}&start=warm&persistent-widgets=1&dark=${dark ? 1 : 0}`,
+          });
+          await wait(
+            '!!window.__discovery?.navigate && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+          );
+          try {
+            await evaluate(
+              'window.__discovery.holdRoute=true;window.__discovery.navigate("/story-101/qa-article")'
+            );
+            await wait('!!document.querySelector("[data-voncms-skeleton=article]")');
+            const readLayout = (pending) => `(() => {
+              const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,top:r.top+scrollY,width:r.width,height:r.height}};
+              const hero=document.querySelector('[data-voncms-article-hero]');
+              const body=document.querySelector('[data-voncms-article-body]');
+              const visible=node=>{let value=1;for(;node;node=node.parentElement)value*=Number(getComputedStyle(node).opacity);return value};
+              return ${
+                pending
+                  ? '{hero:box(document.querySelector("[data-voncms-skeleton-hero]")),title:box(document.querySelector("[data-voncms-skeleton=article] h1"))'
+                  : '{hero:box(hero?.closest("figure").querySelector(".voncms-theme-image-placeholder")),title:box([...document.querySelectorAll("h1")].find(node=>node.textContent.includes("QA story")))'
+              },body:box(body?.querySelector('p')),bodyLines:body?.querySelectorAll('p').length??0,bodyOpacity:body?visible(body):0,sidebar:box(document.querySelector('[data-voncms-sidebar]')),spinners:document.querySelectorAll('.voncms-loader-spinner').length};
+            })()`;
+            const shown =
+              'getComputedStyle(document.querySelector("[data-voncms-skeleton=article]")).opacity';
+            assert.equal(await evaluate(shown), '0', label + ': a fast article draws no skeleton');
+            // The first paint of a theme can take longer than the skeleton delay.
+            await wait(shown + "==='1'");
+            await screenshot(`article-${theme}-${width}`);
+            const near = (left, right, sides = ['left', 'top', 'width', 'height']) =>
+              sides.every((side) => Math.abs(left[side] - right[side]) <= 2);
+            // Widgets load their own lists, so only the sidebar's place is compared.
+            const samePlace = (left, right) => near(left, right, ['left', 'top', 'width']);
+            const pending = await evaluate(readLayout(true));
+            assert.equal(pending.spinners, 0, label + ': the skeleton needs no spinner');
+            await evaluate('window.__discovery.finishRoute()');
+            await wait(
+              '!!document.querySelector("[data-voncms-article-hero]") && !document.querySelector("[data-voncms-skeleton=article]")'
+            );
+            const ready = await evaluate(readLayout(false));
+            for (const part of ['title', 'hero']) {
+              assert.ok(
+                pending[part] && near(pending[part], ready[part]),
+                label +
+                  ': the ' +
+                  part +
+                  ' arrives where its skeleton was: ' +
+                  JSON.stringify([pending[part], ready[part]])
+              );
+            }
+            assert.ok(
+              pending.bodyLines >= 4 && samePlace(pending.body, ready.body),
+              label +
+                ': the text arrives where its grey lines were: ' +
+                JSON.stringify([pending.bodyLines, pending.body, ready.body])
+            );
+            assert.equal(ready.bodyOpacity, 1, label + ': the text does not blink on arrival');
+            if (hasSidebar && width >= 1024) {
+              assert.ok(
+                samePlace(pending.sidebar, ready.sidebar),
+                label +
+                  ': the sidebar does not move: ' +
+                  JSON.stringify([pending.sidebar, ready.sidebar])
+              );
+            }
+            // The server sends the real size of article images, so their space is ready too.
+            const readInline = `(() => {const node=document.querySelector('img[alt="QA inline portrait"]'),r=node.getBoundingClientRect(),next=document.querySelector('.voncms-content p:last-of-type').getBoundingClientRect();return {complete:node.complete&&node.naturalWidth>0,width:r.width,height:r.height,after:next.top+scrollY,shown:getComputedStyle(node).backgroundColor!=='rgba(0, 0, 0, 0)'}})()`;
+            // The article body still fades in; measure it at rest.
+            await wait(
+              'document.getAnimations().every(item=>item.playState==="finished"||item.effect.getTiming().iterations===Infinity)'
+            );
+            const inlineLoading = await evaluate(readInline);
+            assert.ok(
+              !inlineLoading.complete &&
+                inlineLoading.shown &&
+                Math.abs(inlineLoading.width / inlineLoading.height - 0.5) < 0.01,
+              label + ': an article image holds its real shape: ' + JSON.stringify(inlineLoading)
+            );
+            await pause(250);
+            const readHero = `(() => {
+              const hero=document.querySelector('[data-voncms-article-hero]'),mark=hero.closest('figure').querySelector('.voncms-theme-image-placeholder');
+              if(!mark)return null;
+              const a=hero.getBoundingClientRect(),b=mark.getBoundingClientRect(),style=getComputedStyle(mark);
+              return {complete:hero.complete&&hero.naturalWidth>0,covers:Math.abs(a.left-b.left)<=1&&Math.abs(a.top-b.top)<=1&&Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1,opacity:style.opacity,background:style.backgroundColor,events:style.pointerEvents};
+            })()`;
+            const dim = dark || theme === 'prism';
+            const loading = await evaluate(readHero);
+            assert.deepEqual(
+              loading,
+              {
+                complete: false,
+                covers: true,
+                opacity: '1',
+                background: dim ? 'rgb(39, 39, 42)' : 'rgb(229, 231, 235)',
+                events: 'none',
+              },
+              label +
+                ': the hero frame shows its image is still loading: ' +
+                JSON.stringify(loading)
+            );
+            const held = heldArticleImages;
+            heldArticleImages = null;
+            held.forEach((finish) => finish());
+            await wait('document.querySelector("[data-voncms-article-hero]").naturalWidth > 0');
+            await pause(300);
+            const settled = await evaluate(readHero);
+            assert.ok(
+              settled.complete && settled.opacity === '0',
+              label + ': the loaded hero is uncovered'
+            );
+            await evaluate(
+              'document.querySelector(\'img[alt="QA inline portrait"]\').scrollIntoView({block:"center",behavior:"instant"})'
+            );
+            await wait(
+              'document.querySelector(\'img[alt="QA inline portrait"]\').naturalWidth > 0'
+            );
+            await pause(100);
+            const inlineReady = await evaluate(readInline);
+            assert.ok(
+              !inlineReady.shown &&
+                Math.abs(inlineReady.width - inlineLoading.width) <= 1 &&
+                Math.abs(inlineReady.height - inlineLoading.height) <= 1 &&
+                Math.abs(inlineReady.after - inlineLoading.after) <= 1,
+              label +
+                ': the text below an article image does not jump: ' +
+                JSON.stringify([inlineLoading, inlineReady])
+            );
+            // An article without a featured image must not promise one.
+            await evaluate('window.__discovery.navigate("/story-103/qa-article")');
+            await wait('!!document.querySelector("[data-voncms-skeleton=article]")');
+            const short = await evaluate(readLayout(true));
+            assert.equal(short.hero, null, label + ': no image box without a featured image');
+            await evaluate('window.__discovery.finishRoute()');
+            await wait('!document.querySelector("[data-voncms-skeleton=article]")');
+            const shortReady = await evaluate(readLayout(false));
+            assert.ok(near(short.title, shortReady.title), label + ': short header title');
+            if (hasSidebar && width >= 1024) {
+              assert.ok(
+                samePlace(short.sidebar, shortReady.sidebar),
+                label +
+                  ': the sidebar stays under a short header: ' +
+                  JSON.stringify([short.sidebar, shortReady.sidebar])
+              );
+            }
+            // Opened from outside the site: nothing is known about the article yet.
+            await send('Page.navigate', {
+              url: `http://127.0.0.1:${port}/?theme=theme-${theme}&start=warm&persistent-widgets=1&unknown-post=1&dark=${dark ? 1 : 0}`,
+            });
+            await wait(
+              '!!window.__discovery?.navigate && document.body.textContent.includes("QA story") && !document.querySelector("[aria-busy=true]")'
+            );
+            await evaluate(
+              'window.__discovery.holdRoute=true;window.__discovery.navigate("/story-102/qa-article")'
+            );
+            await wait('!!document.querySelector("[data-voncms-skeleton-hero]")');
+            const unknown = await evaluate(readLayout(true));
+            await evaluate('window.__discovery.finishRoute()');
+            await wait('!document.querySelector("[data-voncms-skeleton=article]")');
+            const unknownReady = await evaluate(readLayout(false));
+            assert.ok(
+              ['left', 'width', 'height'].every(
+                (side) => Math.abs(unknown.hero[side] - unknownReady.hero[side]) <= 2
+              ) && Math.abs(unknown.hero.top - unknownReady.hero.top) <= 64,
+              label +
+                ': an unknown article still gets the real image frame: ' +
+                JSON.stringify([unknown.hero, unknownReady.hero])
+            );
+          } finally {
+            const held = heldArticleImages || [];
+            heldArticleImages = null;
+            held.forEach((finish) => finish());
+          }
+        };
+        // A visitor who opens an article directly has no stories yet, so the widget must wait.
+        const verifySlowWidget = async (theme, width, dark, outcome) => {
+          const label = theme + ' ' + width + 'px slow widget, ' + outcome;
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}/qa-article?theme=theme-${theme}&start=cold&persistent-widgets=1&hold=1&dark=${dark ? 1 : 0}`,
+          });
+          await wait(
+            'window.__discovery?.pending.length>0 && !!document.querySelector("[data-voncms-sidebar]")'
+          );
+          await pause(600);
+          const readWidget = `(() => {
+            const sidebar=document.querySelector('[data-voncms-sidebar]'),titles=[...sidebar.querySelectorAll('h4')];
+            const title=titles.find(node=>node.textContent.includes('Trending')),next=titles.find(node=>node.textContent.trim()==='Categories');
+            const card=title?.parentElement,list=card?.querySelector('ul');
+            return {title:!!title,rows:card?.querySelectorAll('li').length??0,busy:!!card?.querySelector('[data-voncms-skeleton]'),
+              shown:list?getComputedStyle(list.closest('[data-voncms-skeleton]')||list).opacity:'0',
+              links:card?[...card.querySelectorAll('a')].filter(node=>!node.closest('[inert]')).length:0,
+              next:next.getBoundingClientRect().top+scrollY};
+          })()`;
+          const waiting = await evaluate(readWidget);
+          assert.deepEqual(
+            { ...waiting, next: 0 },
+            { title: true, rows: 3, busy: true, shown: '1', links: 0, next: 0 },
+            label + ': the widget keeps its card, title and rows while its stories load'
+          );
+          await evaluate(
+            'document.querySelector("[data-voncms-sidebar] [data-voncms-skeleton]").scrollIntoView({block:"center",behavior:"instant"})'
+          );
+          await screenshot(`widget-${theme}-${width}`);
+          await evaluate(
+            `window.__discovery.outcome='${outcome}';window.__discovery.hold=false;window.__discovery.pending.splice(0).forEach(resolve=>resolve())`
+          );
+          await wait('!document.querySelector("[data-voncms-sidebar] [data-voncms-skeleton]")');
+          const loaded = await evaluate(readWidget);
+          if (outcome === 'ok') {
+            assert.ok(
+              loaded.title && loaded.rows === 3 && loaded.links === 3,
+              label + ': real stories replace the grey rows: ' + JSON.stringify(loaded)
+            );
+            // A story title takes one or two lines, which is not known before it loads.
+            assert.ok(
+              Math.abs(loaded.next - waiting.next) <= 3 * 24,
+              label + ': the next widget keeps its place: ' + JSON.stringify([waiting, loaded])
+            );
+          } else {
+            assert.equal(
+              loaded.title,
+              false,
+              label + ': a widget without stories is not left empty'
+            );
+          }
+        };
+        const widgetFailures = [];
+        for (const theme of ['default', 'techpress', 'digest']) {
+          for (const [width, dark, outcome] of [
+            [1440, false, 'ok'],
+            [390, true, 'ok'],
+            [1440, false, 'error'],
+            [1440, false, 'empty'],
+          ]) {
+            try {
+              await verifySlowWidget(theme, width, dark, outcome);
+            } catch (error) {
+              widgetFailures.push(error.message.split('\n')[0]);
+            }
+          }
+        }
+        assert.deepEqual(widgetFailures, [], 'Slow sidebar widget in every theme with a sidebar');
+        console.log(
+          'PASS Slow sidebar widget: the story list keeps its card and rows while loading, in all three sidebar themes.'
+        );
+        const slowFailures = [];
+        for (const theme of themes) {
+          for (const [width, dark] of [
+            [1440, false],
+            [390, true],
+          ]) {
+            try {
+              await verifySlowArticle(theme, width, dark);
+            } catch (error) {
+              slowFailures.push(error.message.split('\n')[0]);
+            }
+          }
+        }
+        assert.deepEqual(slowFailures, [], 'Slow article loading in every theme');
+        console.log(
+          'PASS Slow article loading: title, hero, text, sidebar and article images arrive exactly where their skeleton was, without a spinner, in all six themes.'
+        );
+        assert.deepEqual(errors, []);
+        return;
+      }
+      if (useWideArticle) {
+        for (const theme of themes) {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width: 1440,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}/qa-article?theme=theme-${theme}&start=warm&lazy=off`,
+          });
+          await wait(
+            'document.querySelector("[data-voncms-article-hero]")?.naturalHeight > document.querySelector("[data-voncms-article-hero]")?.naturalWidth && document.querySelector(\'img[alt="QA inline portrait"]\')?.naturalHeight === 800'
+          );
+          await verifyHero(theme + '/sidebar-off', false, 1440, true);
+          assert.equal(
+            await evaluate(
+              'document.querySelector(\'img[alt="QA inline portrait"]\').getAttribute("loading")'
+            ),
+            null,
+            theme + ': image lazy-load disabled'
+          );
+        }
+        assert.deepEqual(errors, []);
+        console.log(
+          'PASS Wide single-post hero: all six themes desktop/mobile, portrait/landscape, centered body, sidebar-on/off, automatic/manual selected image promotion with captions/links, missing images, video and gallery guards.'
+        );
+        return;
+      }
       let cases = 0;
       let homeChecks = 0;
       let visibilityChecks = 0;
@@ -4389,14 +5052,14 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                     qa.captureToken = token;
                     const sample = () => {
                       if (qa.captureToken !== token) return;
-                      const loader = document.querySelector('.voncms-public-route-loader');
+                      const loader = document.querySelector('.voncms-public-route-loader,[data-voncms-skeleton=article]');
                       if (loader) {
                         const header = qa.routeHeader.getBoundingClientRect();
                         qa.routeFrames.push({
                           viewport: document.documentElement.clientHeight,
                           scrollTop: document.scrollingElement?.scrollTop || 0,
                           scrollBehavior: getComputedStyle(document.scrollingElement).scrollBehavior,
-                          loader: loader.getBoundingClientRect().height,
+                          loader: (loader.closest('main') || loader).getBoundingClientRect().height,
                           headerConnected: qa.routeHeader.isConnected,
                           headerTop: header.top,
                           headerHeight: header.height,
@@ -4414,7 +5077,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   }`,
                   { base, route }
                 );
-                await wait('!!document.querySelector(".voncms-public-route-loader")');
+                await wait(
+                  '!!document.querySelector(".voncms-public-route-loader,[data-voncms-skeleton=article]")'
+                );
                 await wait('window.__discovery.routeFrames.length >= 2');
                 await pause(380);
                 const frames = await evaluate(
@@ -4439,7 +5104,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                 await evaluate('window.__discovery.finishRoute()');
                 try {
                   await wait(
-                    '!document.querySelector(".voncms-public-route-loader") && [...document.querySelectorAll("h1,h2,h3")].some(node => node.textContent.includes(' +
+                    '!document.querySelector(".voncms-public-route-loader,[data-voncms-skeleton=article]") && [...document.querySelectorAll("h1,h2,h3")].some(node => node.textContent.includes(' +
                       JSON.stringify(expected) +
                       '))'
                   );
@@ -4727,6 +5392,108 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     }
     if (useDiscoveryLayout) {
       const themes = ['default', 'prism', 'techpress', 'portfolio', 'digest', 'corporate-pro'];
+      if (useDiscoverySkeleton) {
+        // The list skeleton is each theme's own layout, not a generic set of boxes.
+        const skeletonFailures = [];
+        let skeletonCases = 0;
+        for (const theme of themes) {
+          for (const [width, dark, extra] of [
+            [1440, false, ''],
+            [768, false, ''],
+            [390, true, ''],
+            [1440, true, '&category=News'],
+            ...(['digest', 'portfolio'].includes(theme)
+              ? [2, 3, 4].map((columns) => [1440, false, '&columns=' + columns])
+              : []),
+          ]) {
+            const label = `${theme} ${width}px${extra}`;
+            await send('Emulation.setDeviceMetricsOverride', {
+              width,
+              height: 1000,
+              deviceScaleFactor: 1,
+              mobile: width === 390,
+            });
+            await send('Page.navigate', {
+              url: `http://127.0.0.1:${port}/qa-page?theme=theme-${theme}&dark=${dark ? 1 : 0}${extra}`,
+            });
+            await wait('!!window.__discovery && !!document.querySelector("footer")');
+            await evaluate('window.__discovery.hold=true;window.__discovery.navigate("/")');
+            try {
+              await wait('!!document.querySelector("[data-voncms-skeleton=list]")');
+              await wait(
+                '[...document.querySelectorAll("[data-voncms-skeleton=list]")].every(node=>getComputedStyle(node).opacity==="1")'
+              );
+              const read = (selector) => `(() => {
+              const main=document.querySelector('[data-voncms-skeleton=list],main article,main a img')?.closest('main,section');
+              return {boxes:[...document.querySelectorAll('${selector}')].filter(node=>!node.closest('aside,[data-voncms-sidebar]')&&node.getBoundingClientRect().width>120).map(node=>{const r=node.getBoundingClientRect();return [r.left,r.top+scrollY,r.width,r.height].map(Math.round)}),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+            })()`;
+              const pending = await evaluate(read('[data-voncms-skeleton-image]'));
+              assert.equal(
+                await evaluate(
+                  'getComputedStyle(document.querySelector("[data-voncms-skeleton=list]")).opacity'
+                ),
+                '1',
+                label + ': visible skeleton'
+              );
+              assert.ok(pending.overflow <= 1, label + ': no sideways scrolling');
+              assert.equal(
+                await evaluate(
+                  '[...document.querySelectorAll("[data-voncms-skeleton] *")].filter(node=>getComputedStyle(node).webkitTextFillColor!=="rgba(0, 0, 0, 0)").length'
+                ),
+                0,
+                label + ': placeholder words stay invisible'
+              );
+              if (
+                process.env.ADMIN_NAV_SCREENSHOT_DIR &&
+                ['portfolio', 'corporate-pro'].includes(theme)
+              )
+                await evaluate(
+                  'document.querySelector("[data-voncms-skeleton=list]").scrollIntoView({behavior:"instant"})'
+                );
+              await screenshot(
+                `list-${theme}-${width}${dark ? '-dark' : ''}${extra.replace(/\W/g, '-')}`
+              );
+              await evaluate(
+                'window.__discovery.hold=false;window.__discovery.pending.splice(0).forEach(resolve=>resolve())'
+              );
+              await wait(
+                '!document.querySelector("[aria-busy=true]") && document.body.textContent.includes("QA story")'
+              );
+              assert.ok(
+                await evaluate(
+                  '[...document.querySelectorAll("h1")].some(node=>node.textContent.trim())'
+                ),
+                label + ': the loaded list keeps a page heading (H1)'
+              );
+              const skeletonTop = pending.boxes[0]?.[1];
+              const ready = (await evaluate(read('.voncms-theme-image-placeholder'))).boxes.filter(
+                (box) => box[1] >= skeletonTop - 2
+              );
+              assert.ok(pending.boxes.length >= 2, label + ': image areas ' + pending.boxes.length);
+              pending.boxes.forEach((box, index) => {
+                const real = ready[index];
+                // Later rows move only by the length of the real titles and excerpts above them.
+                const sameRow = box[1] === skeletonTop;
+                assert.ok(
+                  real &&
+                    [0, 2, 3].every((side) => Math.abs(box[side] - real[side]) <= 2) &&
+                    Math.abs(box[1] - real[1]) <= (sameRow ? 2 : width >= 1024 ? 100 : Infinity),
+                  `${label}: image ${index} arrives where its skeleton was: ${JSON.stringify([box, real])}`
+                );
+              });
+            } catch (error) {
+              skeletonFailures.push(label + ': ' + error.message.split('\n')[0]);
+            }
+            skeletonCases++;
+          }
+        }
+        assert.deepEqual(skeletonFailures, [], 'List skeleton in every theme');
+        console.log(
+          `PASS List skeleton: ${skeletonCases} theme, width, category and column cases match the real cards.`
+        );
+        assert.deepEqual(errors, []);
+        return;
+      }
       const patched = new Set(['default', 'prism', 'techpress', 'digest']);
       let cases = 0;
       for (const base of ['', '/zangetsu']) {
@@ -4787,6 +5554,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               );
             }
             await pause(slowCpu ? 900 : 280);
+            // The first Home paint in a new browser can take longer than the pause.
+            await wait('window.__discovery.frames.length>0');
             const frames = await evaluate(
               '(window.__discovery.capture=false,window.__discovery.frames)'
             );
@@ -4800,10 +5569,8 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               );
             }
             if (patched.has(theme) && !start.startsWith('warm')) {
-              assert.ok(
-                await evaluate('window.__discovery.pending.length>0'),
-                'Cold discovery must wait for its real list request'
-              );
+              // Cold discovery must wait for its real list request.
+              await wait('window.__discovery.pending.length>0');
             }
             await evaluate(
               'window.__discovery.hold=false;window.__discovery.pending.splice(0).forEach(resolve=>resolve())'
@@ -5048,6 +5815,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       return;
     }
     if (useNativeTracking) {
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
       let cases = 0;
       for (const base of ['', '/zangetsu']) {
         for (const mode of ['strict', 'balanced', 'hybrid']) {
@@ -5066,6 +5834,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               crawler ? 'excluded' : ''
             );
             assert.equal(await evaluate('window.__qaNativeCalls.length'), crawler ? 0 : 1);
+            assert.equal(
+              await evaluate(
+                'Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Cookie preferences")'
+              ),
+              false
+            );
             for (const [route, key, id] of [
               ['article', 'postId', '7'],
               ['page', 'pageId', '8'],
@@ -5090,9 +5864,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   id
                 );
             }
+            // The old document still looks ready until the reload commits.
+            await evaluate('window.__qaBeforeReload=true');
             await send('Page.reload', {});
             await wait(
-              'window.__qaNativeReady===true && document.querySelector("#root").textContent.length>0'
+              '!window.__qaBeforeReload && window.__qaNativeReady===true && document.querySelector("#root").textContent.length>0'
             );
             await pause(250);
             assert.equal(await evaluate('window.__qaNativeCalls.length'), crawler ? 0 : 1);
@@ -5100,9 +5876,206 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           }
         }
       }
+      const findButton = (label) =>
+        `Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()===${JSON.stringify(label)})`;
+      const clickLabel = async (label) => {
+        await wait(`!!${findButton(label)}`);
+        await evaluate(`${findButton(label)}.click();true`);
+      };
+      for (const base of ['', '/zangetsu']) {
+        await send('Network.clearBrowserCookies');
+        await metrics(base ? 390 : 1440, 900);
+        const url = `http://127.0.0.1:${port}${base}/admin/native-tracking?mode=balanced&consent=1`;
+        await send('Page.navigate', { url });
+        await wait(
+          'window.__qaNativeReady===true && !!document.getElementById("von-cookie-preferences")'
+        );
+        await wait('window.__qaNativeCalls.length===1');
+        assert.equal(await evaluate('window.__qaNativeCalls[0].payload.url===undefined'), true);
+        assert.equal(await evaluate('!!document.getElementById("von-ga-script-G-QA")'), false);
+        await evaluate('sessionStorage.removeItem("qa-consent-withdrawn");true');
+        const initialLoad = await evaluate('window.__qaNativeLoad');
+        await clickLabel('Accept');
+        await wait(
+          `window.__qaNativeReady===true && window.__qaNativeLoad!==${JSON.stringify(initialLoad)} && !!document.getElementById("von-ga-script-G-QA")`
+        );
+        await wait('window.__qaNativeCalls.length===1');
+        assert.equal(
+          await evaluate('typeof window.__qaNativeCalls[0].payload.url==="string"'),
+          true
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        const googleViews = () =>
+          evaluate(
+            'window.dataLayer.map(a=>Array.from(a)).filter(a=>a[1]==="page_view").map(a=>a[2].page_path.split("/").pop()+"|"+a[2].page_title).join()'
+          );
+        await evaluate('window.__qaRefreshSettings();true');
+        await pause(100);
+        assert.equal((await googleViews()).split(',').length, 1, 'GA4 counts the first page once');
+        await evaluate('window.__qaNativeNavigate("/admin/article");true');
+        await wait('window.dataLayer.filter(a=>a[1]==="page_view").length===2');
+        assert.match(await googleViews(), /,article\|Public QA article[^,]*$/);
+        await evaluate('window.__qaNativeNavigate("/admin/native-tracking");true');
+        await wait('window.dataLayer.filter(a=>a[1]==="page_view").length===3');
+        await wait('window.__qaNativeCalls.length>=1');
+        // A second same-origin document publishes the scoped storage signal.
+        await evaluateFunction(
+          `function(cookiePath) {
+            document.cookie="von_consent=false;path="+cookiePath;
+            const frame=document.createElement("iframe");frame.hidden=true;document.body.appendChild(frame);
+            const key="voncms-analytics-consent-change:"+cookiePath;
+            frame.contentWindow.localStorage.setItem(key,"changed");
+            frame.contentWindow.localStorage.removeItem(key);
+            frame.remove();
+          }`,
+          `${base}/`
+        );
+        await wait('window["ga-disable-G-QA"]===true');
+        await evaluateFunction(
+          'function(cookiePath){document.cookie="von_consent=true;path="+cookiePath;window.dispatchEvent(new PageTransitionEvent("pageshow"))}',
+          `${base}/`
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        await evaluateFunction(
+          'function(cookiePath){document.cookie="von_consent=false;path="+cookiePath;document.dispatchEvent(new Event("visibilitychange"))}',
+          `${base}/`
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), true);
+        await evaluateFunction(
+          'function(cookiePath){document.cookie="von_consent=true;path="+cookiePath;document.dispatchEvent(new Event("visibilitychange"))}',
+          `${base}/`
+        );
+        assert.equal(await evaluate('window["ga-disable-G-QA"]'), false);
+        await evaluate(
+          `document.cookie=window.__qaIdentityName+"=fixture;path=${base || ''}/";true`
+        );
+        assert.equal(
+          await evaluate('document.cookie.includes(window.__qaIdentityName+"=fixture")'),
+          true
+        );
+        await clickLabel('Cookie preferences');
+        await wait('!!document.getElementById("von-cookie-preferences")');
+        assert.equal(await evaluate('document.activeElement.textContent.trim()'), 'Decline');
+        await evaluate(
+          '(()=>{const getter=Object.getOwnPropertyDescriptor(Document.prototype,"cookie").get;Object.defineProperty(document,"cookie",{configurable:true,get(){return getter.call(document)},set(){}});return true})()'
+        );
+        await clickLabel('Decline');
+        await wait('!!document.querySelector("#von-cookie-preferences [role=alert]")');
+        assert.equal(await evaluate('document.cookie.includes("von_consent=true")'), true);
+        await evaluate('delete document.cookie');
+        await clickLabel('Cancel');
+        await wait('!document.getElementById("von-cookie-preferences")');
+        assert.equal(await evaluate('document.cookie.includes("von_consent=true")'), true);
+        await clickLabel('Cookie preferences');
+        const acceptedLoad = await evaluate('window.__qaNativeLoad');
+        await clickLabel('Decline');
+        await wait(
+          `window.__qaNativeReady===true && window.__qaNativeLoad!==${JSON.stringify(acceptedLoad)} && document.cookie.includes("von_consent=false")`
+        );
+        assert.equal(await evaluate('sessionStorage.getItem("qa-consent-withdrawn")'), 'true');
+        assert.equal(await evaluate('!!document.getElementById("von-ga-script-G-QA")'), false);
+        assert.equal(
+          await evaluate('document.cookie.includes(window.__qaIdentityName+"=")'),
+          false
+        );
+        await evaluateFunction('function(){window.__qaNativeNavigate("/admin/article")}');
+        await wait('window.__qaNativeCalls.some(call=>call.payload.postId==="7")');
+        assert.equal(
+          await evaluate(
+            'window.__qaNativeCalls.every(call=>call.payload.url===undefined&&call.payload.referrer===undefined)'
+          ),
+          true
+        );
+        const declinedLoad = await evaluate('window.__qaNativeLoad');
+        await clickLabel('Cookie preferences');
+        await clickLabel('Accept');
+        await wait(
+          `window.__qaNativeReady===true && window.__qaNativeLoad!==${JSON.stringify(declinedLoad)} && !!document.getElementById("von-ga-script-G-QA")`
+        );
+        assert.equal(
+          await evaluate(
+            'document.cookie.includes("von_consent=true") && window["ga-disable-G-QA"]===false'
+          ),
+          true
+        );
+      }
+      for (const theme of [
+        'theme-default',
+        'theme-techpress',
+        'theme-digest',
+        'theme-prism',
+        'theme-portfolio',
+        'theme-corporate-pro',
+      ]) {
+        for (const dark of [false, true]) {
+          const base = dark ? '/zangetsu' : '';
+          await send('Network.clearBrowserCookies');
+          await metrics(dark ? 390 : 1440, 900);
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}${base}/admin/native-tracking?mode=strict&consent=1&theme=${theme}&dark=${dark ? '1' : '0'}`,
+          });
+          await wait(
+            'window.__qaNativeReady===true && !!document.getElementById("von-cookie-preferences")'
+          );
+          assert.equal(
+            await evaluate(
+              'Array.from(document.querySelectorAll("button")).filter(b=>b.textContent.trim()==="Cookie preferences").length'
+            ),
+            1,
+            theme
+          );
+          assert.equal(
+            await evaluate(`!!${findButton('Cookie preferences')}.closest("footer")`),
+            true,
+            theme
+          );
+          await evaluate(
+            'Promise.all(document.getElementById("von-cookie-preferences").getAnimations({subtree:true}).map(a=>a.finished)).then(()=>true)'
+          );
+          const bar = await evaluate(
+            '(()=>{const bar=document.getElementById("von-cookie-preferences");const box=bar.getBoundingClientRect();const buttons=Array.from(bar.querySelectorAll("button")).map(b=>{const r=b.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]});return {height:Math.round(box.height),fromBottom:Math.round(innerHeight-box.bottom),fullWidth:box.left===0&&box.width===document.documentElement.clientWidth,buttons}})()'
+          );
+          if (process.env.VONCMS_COOKIE_BAR_SHOTS) {
+            const shot = await send('Page.captureScreenshot', { format: 'png' });
+            fs.writeFileSync(
+              path.join(
+                process.env.VONCMS_COOKIE_BAR_SHOTS,
+                `${theme}-${dark ? 'dark' : 'light'}.png`
+              ),
+              Buffer.from(shot.data, 'base64')
+            );
+          }
+          const barDetails = `${theme} ${dark ? 'phone' : 'desktop'} ${JSON.stringify(bar)}`;
+          assert.ok(bar.fullWidth && bar.fromBottom === 0, 'Cookie bar position: ' + barDetails);
+          assert.ok(bar.height <= (dark ? 120 : 64), 'Cookie bar must stay slim: ' + barDetails);
+          // Declining must be as easy as accepting.
+          assert.equal(bar.buttons.length, 2, barDetails);
+          assert.deepEqual(bar.buttons[0], bar.buttons[1], barDetails);
+          assert.ok(bar.buttons[0][1] >= (dark ? 40 : 32), 'Cookie bar buttons: ' + barDetails);
+          await clickLabel('Decline');
+          await wait('!document.getElementById("von-cookie-preferences")');
+          await clickLabel('Cookie preferences');
+          await wait('!!document.getElementById("von-cookie-preferences")');
+          assert.equal(
+            await evaluate('document.documentElement.scrollWidth<=innerWidth'),
+            true,
+            theme
+          );
+          await clickLabel('Cancel');
+          await wait('!document.getElementById("von-cookie-preferences")');
+          assert.equal(
+            await evaluate('document.activeElement.textContent.trim()'),
+            'Cookie preferences'
+          );
+          assert.equal(await evaluate('document.cookie.includes("von_consent=false")'), true);
+        }
+      }
       assert.deepEqual(errors, []);
       console.log(
         `PASS Native tracking browser: ${cases} real Chrome root/subfolder and collection-mode cases preserve PHP crawler markers through homepage/article/Page SPA changes and reload; ordinary Chrome/Linux still sends tracking. Fixture transport, no live CMS or external requests.`
+      );
+      console.log(
+        'PASS Analytics consent preferences: root/subfolder accept, cancel, withdraw, aggregate-only article navigation, re-accept, Google opt-out before reload and footer-contained controls in all six bundled themes at desktop/light and mobile/dark. Google tag and tracking API are isolated fixtures.'
       );
       return;
     }
@@ -5155,6 +6128,19 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             assert.equal(await evaluate('window.__qaArchiveRequests.length'), 0);
           }
           assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'), false);
+        }
+        for (const layout of ['grid', 'list', 'cards']) {
+          await send('Page.navigate', {
+            url: `http://127.0.0.1:${port}${base}/qa-a?count=3&layout=${layout}`,
+          });
+          await wait('document.querySelectorAll(".related-posts a img").length===3');
+          assert.equal(
+            await evaluate(
+              '[...document.querySelectorAll(".related-posts a img")].every(img=>{const mark=img.parentElement.querySelector(".voncms-theme-image-placeholder");if(!mark)return false;const a=mark.getBoundingClientRect(),b=img.parentElement.getBoundingClientRect();return Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1&&Math.abs(a.top-b.top)<=1})'
+            ),
+            true,
+            layout + ': related images hold a grey box while loading'
+          );
         }
         for (const count of [3, 4, 6, 8]) {
           await send('Page.navigate', {
@@ -5408,7 +6394,10 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                     await wait(
                       'document.querySelector("header a img,nav a img")?.complete && document.querySelector("header a img,nav a img").naturalWidth > 0'
                     );
-                  await pause(200);
+                  // Theme, header and logo transitions run for up to 300ms; measure their end state.
+                  await evaluate(
+                    `(async()=>{const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const running=()=>document.querySelector('header,nav').getAnimations({subtree:true}).filter(item=>item.playState==='running'&&Number.isFinite(item.effect.getComputedTiming().endTime));await frames();for(let active=running();active.length;active=running()){await Promise.allSettled(active.map(item=>item.finished));await frames();}})()`
+                  );
                   const layout = await evaluate(`(() => {
                   const header=document.querySelector('header,nav');
                   const anchor=header.querySelector('a');
@@ -5420,6 +6409,26 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                   const label = `${theme} ${base || '/'} ${width}px ${dark ? 'dark' : 'light'} ${JSON.stringify(config)}`;
                   assert.equal(layout.overflow, false, `${label}: page overflow`);
                   assert.equal(layout.href, `${base}/`, `${label}: home link remains base-aware`);
+                  const burger = layout.controls.find((item) => /Mobile Menu$/.test(item.label));
+                  if (theme === 'corporate-pro' && burger && !dark && width === 390) {
+                    // Press and click the button itself; the pressed icon is replaced while the menu moves.
+                    const toggle = () =>
+                      evaluate(`(async()=>{
+                        const find=()=>[...document.querySelectorAll('button')].find(b=>/Mobile Menu$/.test(b.getAttribute('aria-label')||''));
+                        const settle=()=>new Promise(resolve=>setTimeout(resolve,50));
+                        find().dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));await settle();
+                        find().click();await settle();
+                        return find().getAttribute('aria-expanded');
+                      })()`);
+                    assert.equal(await toggle(), 'true', `${label}: menu opens`);
+                    assert.equal(await toggle(), 'false', `${label}: the X closes the menu`);
+                  }
+                  if (theme === 'prism' && burger)
+                    for (const control of layout.controls)
+                      assert(
+                        control === burger || control.right <= burger.left + 0.5,
+                        `${label}: the menu button must close the header, after ${control.label}`
+                      );
                   for (const control of layout.controls) {
                     assert(
                       control.left >= -0.5 && control.right <= width + 0.5,
@@ -5575,7 +6584,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           await evaluate(
             'document.querySelector("#qa-ad iframe").scrollIntoView({block:"center"})'
           );
-          await wait('window.__qaAdReports.length>0');
+          await wait(
+            `window.__qaAdReports.at(-1)?.pagePrefersDark===${prefersDark}||window.__qaAdReports.length>2`
+          );
           const layout = await evaluate('window.__qaAdReports.at(-1)');
           const frame = await evaluate(
             `(() => {const f=document.querySelector('#qa-ad iframe');return {width:f.getBoundingClientRect().width,title:f.title}})()`
@@ -5644,6 +6655,208 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         assert.equal(
           await evaluate('document.querySelector("#qa-ad img").hasAttribute("onerror")'),
           false
+        );
+        // Fixed-size banners shrink to fit a narrow slot and return to full size without a reload.
+        const fitReport = `<script>setInterval(()=>{const box=document.getElementById('fit').getBoundingClientRect();
+          parent.postMessage({type:'qaAdLayout',left:box.left,right:box.right,height:box.height,view:innerWidth},'*')},100)</script>`;
+        for (const [wide, height, tag] of [
+          [728, 90, 'img'],
+          [728, 90, 'iframe'],
+          [900, 90, 'img'],
+          [970, 250, 'img'],
+          [300, 250, 'iframe'],
+        ]) {
+          const banner =
+            tag === 'img'
+              ? `<img id="fit" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="display:block;width:${wide}px;height:${height}px">`
+              : `<iframe id="fit" src="about:blank" width="${wide}" height="${height}" style="display:block;border:0"></iframe>`;
+          await metrics(1440, 900);
+          await evaluate(`window.__qaSetAd(${JSON.stringify(banner + fitReport)})`);
+          for (const width of [390, 320, 1440]) {
+            await metrics(width, 900);
+            await evaluate('window.__qaAdReports=[]');
+            await wait('window.__qaAdReports.length>4');
+            const slot = await evaluate(
+              '(({width,height})=>({width,height}))(document.querySelector("#qa-ad iframe").getBoundingClientRect())'
+            );
+            const fit = await evaluate('window.__qaAdReports.at(-1)');
+            const scale = Math.min(1, slot.width / wide);
+            const label = `${wide}x${height} ${tag} on ${width}: ${JSON.stringify({ fit, slot })}`;
+            assert(fit.left >= 0 && fit.right <= fit.view + 1, `Banner is cut off at ${label}`);
+            assert(Math.abs(fit.right - fit.left - wide * scale) <= 2, `Banner width at ${label}`);
+            assert(
+              Math.abs(fit.height - height * scale) <= 1,
+              `Banner keeps its shape at ${label}`
+            );
+            assert(Math.abs(slot.height - height * scale) <= 2, `Slot height follows at ${label}`);
+          }
+        }
+        // A shrunk interactive ad still takes clicks and typing where they appear, and may expand.
+        const pageWidths = () =>
+          evaluate(
+            `JSON.stringify([innerWidth,document.documentElement.scrollWidth,...[...document.querySelectorAll('header,main,.ad-slot-wrapper')].map(item=>item.offsetWidth)])`
+          );
+        await metrics(390, 900);
+        await evaluate(`window.__qaSetAd('<style>i{display:block;height:20px}</style><i></i>')`);
+        await wait('document.querySelector("#qa-ad iframe")?.style.height==="20px"');
+        const widthsBefore = await pageWidths();
+        await evaluate(
+          `window.__qaAdReports=[];window.__qaSetAd(${JSON.stringify(
+            `<div id="box" style="position:relative;width:970px;height:250px;background:#ddd">
+              <input id="field" style="position:absolute;left:20px;top:150px;width:300px;height:60px">
+              <button id="more" type="button" style="position:absolute;left:860px;top:20px;width:100px;height:60px">More</button></div>
+            <script>const updateHeight=1,fitWidth=1,lastWidth=1;let clicks=0;const more=document.getElementById('more'),field=document.getElementById('field'),box=document.getElementById('box');
+              more.addEventListener('click',()=>{clicks+=1;box.style.height=clicks%2?'500px':'250px'});
+              const spot=item=>{const at=item.getBoundingClientRect();return {x:at.left+at.width/2,y:at.top+at.height/2}};
+              setInterval(()=>parent.postMessage({type:'qaAdLayout',clicks,typed:field.value,more:spot(more),field:spot(field)},'*'),100)</script>`
+          )})`
+        );
+        await wait('window.__qaAdReports.length>8');
+        assert.equal(await pageWidths(), widthsBefore, 'A wide ad must not change the page layout');
+        const clickInAd = async (name) => {
+          await evaluate(
+            `document.querySelector('#qa-ad iframe').scrollIntoView({block:'center',behavior:'instant'})`
+          );
+          // Chrome routes a click by the last painted frame position, so let the scroll paint first.
+          await pause(300);
+          const point = await evaluate(
+            `(()=>{const frame=document.querySelector('#qa-ad iframe');const at=frame.getBoundingClientRect(),spot=window.__qaAdReports.at(-1).${name};return {x:at.left+spot.x,y:at.top+spot.y}})()`
+          );
+          assert.equal(
+            await evaluate(
+              `document.elementFromPoint(${point.x},${point.y})===document.querySelector('#qa-ad iframe')`
+            ),
+            true,
+            `${name} is visible at ${JSON.stringify(point)}`
+          );
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await send('Input.dispatchMouseEvent', {
+              type,
+              button: 'left',
+              clickCount: 1,
+              ...point,
+            });
+        };
+        const adHeight = `document.querySelector("#qa-ad iframe").getBoundingClientRect()`;
+        for (const [clicks, height] of [
+          [1, 500],
+          [2, 250],
+        ]) {
+          await clickInAd('more');
+          await wait(`window.__qaAdReports.at(-1).clicks===${clicks}`);
+          await wait(`(box=>Math.abs(box.height-${height}*box.width/970)<=2)(${adHeight})`);
+        }
+        await clickInAd('field');
+        await send('Input.insertText', { text: 'voncms' });
+        await wait('window.__qaAdReports.at(-1).typed==="voncms"');
+        // A creative that sizes itself keeps its full scale.
+        await evaluate(
+          `window.__qaAdReports=[];window.__qaSetAd(${JSON.stringify(
+            `<div id="own" style="height:80px"></div><script>const own=document.getElementById('own');const size=()=>{own.style.width=innerWidth+'px'};size();addEventListener('resize',()=>setTimeout(size,200));
+              setInterval(()=>parent.postMessage({type:'qaAdLayout',own:own.getBoundingClientRect().width,view:innerWidth,transform:document.body.style.transform},'*'),100)</script>`
+          )})`
+        );
+        for (const width of [390, 320, 1440]) {
+          await metrics(width, 900);
+          await pause(700);
+          await evaluate('window.__qaAdReports=[]');
+          await wait('window.__qaAdReports.length>4');
+          const own = await evaluate('window.__qaAdReports.at(-1)');
+          assert.equal(own.own, own.view, `Responsive ad keeps its own size at ${width}`);
+          assert.equal(own.transform, '');
+        }
+        // An ad click opens the advertiser in a normal tab, never inside the ad box.
+        const devtools = `http://127.0.0.1:${new URL(endpoint).port}/json`;
+        for (const [key, target] of [
+          ['plain', ''],
+          ['top', ' target="_top"'],
+          ['blank', ' target="_blank"'],
+        ]) {
+          const landing = `http://127.0.0.1:${port}/qa-landing-${key}`;
+          await evaluate(
+            `window.__qaOldFrame=document.querySelector('#qa-ad iframe');window.__qaSetAd(${JSON.stringify(`<style>a{display:block;height:60px}</style><a href="${landing}"${target}>QA ad</a>`)})`
+          );
+          await wait(
+            '(f=>!!f&&f!==window.__qaOldFrame&&f.style.height==="60px")(document.querySelector("#qa-ad iframe"))'
+          );
+          await click('#qa-ad iframe');
+          let tab;
+          for (let attempt = 0; attempt < 50 && !tab; attempt += 1) {
+            await pause(100);
+            tab = (await fetch(`${devtools}/list`).then((res) => res.json())).find(
+              (item) => item.type === 'page' && item.url === landing
+            );
+          }
+          assert.ok(tab, `${key}: an ad click must open a new tab`);
+          const page = new WebSocket(tab.webSocketDebuggerUrl);
+          await new Promise((resolve, reject) => {
+            page.onopen = resolve;
+            page.onerror = reject;
+          });
+          const readTab = (id, expression) =>
+            new Promise((resolve) => {
+              page.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                if (message.id === id) resolve(message.result?.result?.value);
+              };
+              page.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression } }));
+            });
+          // The tab list shows the address before the page itself has replaced the empty document.
+          let opened = false;
+          for (let attempt = 1; attempt <= 50 && !opened; attempt += 1) {
+            opened = (await readTab(attempt, 'location.href')) === landing;
+            if (!opened) await pause(100);
+          }
+          assert.ok(opened, `${key}: the advertiser page did not load`);
+          const storage = await readTab(
+            100,
+            '(()=>{try{localStorage.getItem("qa");return location.origin}catch(e){return e.name}})()'
+          );
+          page.close();
+          await fetch(`${devtools}/close/${tab.id}`);
+          assert.equal(
+            storage,
+            `http://127.0.0.1:${port}`,
+            `${key}: the advertiser page must keep its own cookies and storage`
+          );
+        }
+        // AdSense units run in the page: one Google loader, and one request for each unit.
+        const unit = (slot) =>
+          `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000" crossorigin="anonymous"></script><ins class="adsbygoogle" style="display:block; text-align:center;" data-ad-client="ca-pub-0000000000000000" data-ad-slot="${slot}" data-ad-layout="in-article" data-ad-format="fluid"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+        // The second unit uses the centering wrapper that Settings recommends.
+        for (const slot of [1234567890, 1234567891]) {
+          const snippet =
+            slot === 1234567891
+              ? `<div style="text-align: center;">${unit(slot)}</div>`
+              : unit(slot);
+          await evaluate(`window.__qaSetAd(${JSON.stringify(snippet)})`);
+          await wait(`!!document.querySelector('#qa-ad ins[data-ad-slot="${slot}"]')`);
+          await evaluate('window.__qaRerender()');
+        }
+        await pause(100);
+        assert.deepEqual(
+          await evaluate(`(()=>{const ins=document.querySelector('#qa-ad ins'),loader=document.querySelectorAll('script[src*="adsbygoogle.js"]');
+            return {frame:!!document.querySelector('#qa-ad iframe'),requests:window.adsbygoogle.length,wide:ins.offsetWidth===ins.closest('.ad-slot-wrapper').offsetWidth,
+              data:{...ins.dataset},loaders:[...loader].map(item=>[item.src,item.async,item.crossOrigin])}})()`),
+          {
+            frame: false,
+            requests: 2,
+            wide: true,
+            data: {
+              adClient: 'ca-pub-0000000000000000',
+              adSlot: '1234567891',
+              adLayout: 'in-article',
+              adFormat: 'fluid',
+            },
+            loaders: [
+              [
+                'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000',
+                true,
+                'anonymous',
+              ],
+            ],
+          }
         );
         await evaluate('window.__qaReplaceAd()');
         for (const width of [390, 820]) {
@@ -5737,13 +6950,53 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       await wait(
         '!!window.__qaReady && document.body.textContent.includes("Resume Previous Import")'
       );
+      // Discarding a stopped import keeps the warnings about what it already imported.
+      const stopped = await evaluate('localStorage.getItem("voncms_wp_import_checkpoint:/")');
+      await evaluate(
+        `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Discard').click()`
+      );
+      await send('Page.reload');
+      await wait('!!window.__qaReady && !!document.querySelector("input[type=file]")');
+      assert.deepEqual(
+        await evaluate(
+          `[localStorage.getItem('voncms_wp_import_checkpoint:/'),document.querySelectorAll('[aria-label="Import warnings"] li').length,document.body.textContent.includes('Warnings from the last import (1200)')]`
+        ),
+        [null, 1000, true],
+        'Discard must keep the warnings of a stopped import'
+      );
+      await evaluateFunction(
+        `function(value){localStorage.clear();localStorage.setItem('voncms_wp_import_checkpoint:/',value);}`,
+        stopped
+      );
+      await send('Page.reload');
+      await wait(
+        '!!window.__qaReady && document.body.textContent.includes("Resume Previous Import")'
+      );
       await evaluate(
         `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Resume').click()`
       );
       await evaluate(
         `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Start Import')).click()`
       );
-      await wait('document.body.textContent.includes("Import completed with 1 warning")');
+      await wait('document.body.textContent.includes("Import completed with 1201 warning")');
+      const listedWarnings = () =>
+        evaluate(
+          `[...document.querySelectorAll('[aria-label="Import warnings"] li')].map(li=>li.textContent)`
+        );
+      const everyWarning = [
+        ...Array.from({ length: 999 }, (_, i) => `Missing image fixture ${i + 202}.`),
+        'Protected fixture imported as Draft.',
+      ];
+      assert.deepEqual(
+        await listedWarnings(),
+        everyWarning,
+        'The newest 1,000 warnings must stay readable after pause, reload and completion'
+      );
+      assert.equal(
+        await evaluate('document.body.textContent.includes("201 earlier warnings are not listed")'),
+        true,
+        'Warnings beyond the limit must be counted'
+      );
       assert.equal(
         await evaluate('sessionStorage.getItem("qa-bridge-call")'),
         '5',
@@ -5762,9 +7015,22 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           'Bridge summary must fit viewport'
         );
       }
+      await send('Page.reload');
+      await wait('!!window.__qaReady && !!document.querySelector("input[type=file]")');
+      assert.deepEqual(
+        await listedWarnings(),
+        everyWarning,
+        'The owner can leave to fix an article and still find the warnings'
+      );
+      await evaluate(
+        `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Clear list').click()`
+      );
+      await send('Page.reload');
+      await wait('!!window.__qaReady && !!document.querySelector("input[type=file]")');
+      assert.deepEqual(await listedWarnings(), [], 'A cleared warning list must not return');
       assert.deepEqual(errors, []);
       console.log(
-        'PASS Browser WordPress Bridge: upload/scan, failed-item pause, reload/resume, zero-import finalization batches and warning completion.'
+        'PASS Browser WordPress Bridge: upload/scan, failed-item pause, reload/resume, zero-import finalization batches and a complete warning list.'
       );
       return;
     }
@@ -6114,11 +7380,17 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         evaluate(
           `!![...document.querySelectorAll('button')].find(b=>/Resend verification email|Sending verification email/.test(b.textContent))`
         );
-      const respond = async (body, status = 200) => {
+      const respond = async (body, status = 200, headers = {}) => {
         await wait('window.__authPending.length===1');
-        await evaluate(`window.__authPending.shift()(${JSON.stringify(body)},${status})`);
+        await evaluate(
+          `window.__authPending.shift()(${JSON.stringify(body)},${status},${JSON.stringify(headers)})`
+        );
         await wait('!document.querySelector("form button[type=submit]")?.disabled');
       };
+      const passwordRules = () =>
+        evaluate(
+          `[...document.querySelectorAll('[data-password-requirements] li')].map(li=>li.dataset.met+' '+li.querySelector('[data-rule]').textContent)`
+        );
       const open = async (base = '', modal = false) => {
         await send('Page.navigate', {
           url: `http://127.0.0.1:${port}${base}/admin/auth-fixture?modal=${modal ? '1' : '0'}`,
@@ -6174,6 +7446,21 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             body,
             status
           );
+        // The 180ms fade can end between two CDP calls, so sample it inside the page.
+        const replyWhileLeaving = (body, afterSample = '') =>
+          evaluate(`(async()=>{
+            const leaving=new Promise((resolve,reject)=>{
+              const observer=new MutationObserver(()=>{
+                if(!document.querySelector('[data-auth-modal-phase="leaving"]'))return;
+                observer.disconnect();clearTimeout(timer);
+                const state=${feedbackState};${afterSample};resolve(state);
+              });
+              const timer=setTimeout(()=>{observer.disconnect();reject(Error('The login modal never started leaving'));},5000);
+              observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-auth-modal-phase']});
+            });
+            window.__authPending.shift()(${JSON.stringify(body)},200);
+            return leaving;
+          })()`);
         const success = {
           success: true,
           user: { id: '42', role: 'Member', username: 'demo.reader', avatar: '' },
@@ -6184,6 +7471,17 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             for (const width of [390, 1440]) {
               await openFeedback(base, dark, width);
               await wait('document.activeElement?.id==="login-374"');
+              for (const [name, pressed, type] of [
+                ['Show password', 'false', 'text'],
+                ['Hide password', 'true', 'password'],
+              ])
+                assert.equal(
+                  await evaluate(
+                    `(async()=>{const button=document.querySelector('#login-403').parentElement.querySelector('button');if(button.getAttribute('aria-label')!=='${name}'||button.getAttribute('aria-pressed')!=='${pressed}')return button.outerHTML.slice(0,200);button.click();await new Promise(resolve=>requestAnimationFrame(resolve));return document.querySelector('#login-403').type})()`
+                  ),
+                  type,
+                  'The password visibility button names its action'
+                );
               await evaluate('document.querySelector("#remember-me").click()');
               await submitFeedback();
               assert.match(
@@ -6193,8 +7491,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               await evaluate('document.querySelector("form button[type=submit]").click()');
               assert.equal(await evaluate('window.__authRequests.length'), 1);
               assert.equal(await evaluate('window.__authRequests[0].remember_me'), true);
-              await reply(success);
-              const fading = await evaluate(feedbackState);
+              const fading = await replyWhileLeaving(success);
               assert.equal(
                 fading.logins,
                 1,
@@ -6371,9 +7668,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
 
           await openFeedback(base);
           await submitFeedback();
-          await reply(success);
-          assert.equal((await evaluate(feedbackState)).phase, 'leaving');
-          await evaluate('window.__qaAuthNavigate("/qa-auth-feedback?after-login=1")');
+          const interrupted = await replyWhileLeaving(
+            success,
+            'window.__qaAuthNavigate("/qa-auth-feedback?after-login=1")'
+          );
+          assert.equal(interrupted.phase, 'leaving');
           await wait('!document.querySelector("[role=dialog]")');
           await pause(250);
           assert.equal(
@@ -6468,6 +7767,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         await evaluate('document.querySelector("#login-483").placeholder'),
         'Choose a username',
         'Registration uses neutral guidance rather than a personal-style username example'
+      );
+      assert.equal(
+        await evaluate('document.querySelector("#login-514").placeholder'),
+        '8+ chars, A-Z, 0-9, !@#',
+        'Registration names every password rule, as the dashboard does'
       );
       await screenshot('auth-register-desktop');
       for (const modal of [false, true]) {
@@ -6598,7 +7902,29 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         );
         await fill('#login-483', 'fixture-user');
         await fill('#login-500', 'fixture@example.invalid');
+        assert.deepEqual(await passwordRules(), [], 'An empty password shows no checklist');
+        await fill('#login-514', 'abcdefgh');
+        assert.deepEqual(await passwordRules(), [
+          'true Minimum 8 characters',
+          'false At least 1 uppercase letter',
+          'false At least 1 number',
+          'false At least 1 special character',
+        ]);
+        await fill('#login-525', 'abcdefgh');
+        await click('form button[type=submit]');
+        assert.equal(
+          await evaluate(
+            'document.body.textContent.includes("Password still needs: at least 1 uppercase letter, at least 1 number, at least 1 special character.")'
+          ),
+          true,
+          'A rejected password says what to fix'
+        );
+        assert.equal(await evaluate('window.__authRequests.length'), 0);
         await fill('#login-514', 'Fixture_123!');
+        assert.equal(
+          (await passwordRules()).every((rule) => rule.startsWith('true ')),
+          true
+        );
         await fill('#login-525', 'Mismatch_123!');
         await click('form button[type=submit]');
         assert.equal(
@@ -6634,6 +7960,39 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           0,
           'Unverified registration never logs in'
         );
+        // The server owns the login lock: the form shows its wait and never blocks on its own.
+        await open(base);
+        await fill('#login-374', 'fixture-user');
+        await fill('#login-403', 'Fixture_123!');
+        for (let attempt = 1; attempt <= 6; attempt++) {
+          await click('form button[type=submit]');
+          await respond({ success: false, error: 'Invalid credentials' }, 401);
+        }
+        assert.equal(
+          await evaluate('window.__authRequests.length'),
+          6,
+          'The form must not add a lock the server did not set'
+        );
+        for (const [status, seconds, text] of [
+          [401, '900', 'Too many attempts. Try again in 15 minutes.'],
+          [429, '61', 'Too many attempts. Try again in 2 minutes.'],
+          [429, '30', 'Too many attempts. Try again in 1 minute.'],
+          [429, '3600', 'Too many attempts. Try again in 1 hour.'],
+          [429, '86400', 'Too many attempts. Try again in 24 hours.'],
+        ]) {
+          await click('form button[type=submit]');
+          await respond({ error: 'Too many requests. Please try again later.' }, status, {
+            'Retry-After': seconds,
+          });
+          assert.equal(
+            await evaluateFunction(
+              'function(text){return document.body.textContent.includes(text)}',
+              text
+            ),
+            true,
+            `Login shows the real wait: ${text}`
+          );
+        }
         await open(base);
         assert.equal(await resendVisible(), false, 'Guest must not see resend');
         await fill('#login-374', 'fixture-user');
@@ -6785,6 +8144,26 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             await evaluate('location.search.includes("reset_token")'),
             false,
             'Reset token leaves the address bar before passive work'
+          );
+          assert.equal(
+            await evaluate('document.querySelector("#login-640").placeholder'),
+            '8+ chars, A-Z, 0-9, !@#',
+            'The reset form names every password rule'
+          );
+          await fill('#login-640', 'Short1!');
+          assert.equal((await passwordRules())[0], 'false Minimum 8 characters');
+          await fill('#login-651', 'Short1!');
+          await click('form button[type=submit]');
+          assert.equal(
+            await evaluate(
+              'document.body.textContent.includes("Password still needs: minimum 8 characters.")'
+            ),
+            true
+          );
+          assert.equal(
+            await evaluate('window.__authRequests.length'),
+            0,
+            'A weak reset password is explained before it is sent'
           );
           for (const dark of [false, true]) {
             for (const width of [320, 390, 768, 1440]) {
@@ -7001,6 +8380,47 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       assert.deepEqual(errors, []);
       console.log(
         'PASS Security browser: plain-language explanations, qualified repeated-login pattern only, root/subfolder filter wiring, light/dark phone/tablet/desktop with no page overflow. Fixture data, no live writes.'
+      );
+      return;
+    }
+    if (useDbAlert) {
+      for (const base of ['', '/zangetsu']) {
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}${base}/admin/dashboard?owner=1&total=0&dbAlert=1`,
+        });
+        const bell = 'document.querySelector(\'button[aria-label="Open system alerts"]\')';
+        await wait(
+          `location.pathname===${JSON.stringify(`${base}/admin/dashboard`)} && location.search.includes('owner=1') && window.__qaReady===true && !!${bell}`
+        );
+        await wait(`!!${bell}?.querySelector('.bg-red-500')`);
+        assert.equal(await evaluate('window.__qaDbStatusReads'), 1);
+        await evaluate(`${bell}.click()`);
+        await wait('document.body.textContent.includes("Database schema update required")');
+        await evaluate(
+          'window.__qaDbNeedsRepair=false;window.dispatchEvent(new Event("voncms:database-status-invalidated"));true'
+        );
+        await wait('document.body.textContent.includes("No active system alerts")');
+        assert.equal(await evaluate(`!!${bell}.querySelector('.bg-red-500')`), false);
+        assert.equal(await evaluate('window.__qaDbStatusReads'), 2);
+        await evaluate(
+          'window.__qaDbNeedsRepair=true;window.dispatchEvent(new Event("voncms:database-status-invalidated"));true'
+        );
+        await wait(`!!${bell}?.querySelector('.bg-red-500')`);
+        await wait('document.body.textContent.includes("Database schema update required")');
+        assert.equal(await evaluate('window.__qaDbStatusReads'), 3);
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}${base}/admin/dashboard?role=Admin&total=0&dbAlert=1`,
+        });
+        await wait(
+          `location.search.includes('role=Admin') && window.__qaReady===true && !!${bell}`
+        );
+        await evaluate(`${bell}.click()`);
+        await wait('document.body.textContent.includes("Database status restricted")');
+        assert.equal(await evaluate('window.__qaDbStatusReads'), 0);
+      }
+      assert.deepEqual(errors, []);
+      console.log(
+        'PASS Database alert browser: old cache invalidated; owner red before repair, clear after completion, red for pending repair; root/subfolder and appointed admin boundary.'
       );
       return;
     }
@@ -7700,7 +9120,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         },
         {
           query: 'collection=hybrid&traffic=repair',
-          text: 'Run Database Schema Repair to enable storage for this report.',
+          text: 'Run Database Repair to enable storage for this report.',
           repair: true,
         },
       ]) {
@@ -8664,9 +10084,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           await chooseSection('profile', 'Profile');
           await wait('!!document.querySelector("#profilesettings-public-notice")');
           await checkVisibilityNotice('Public profile information', [
-            'even if no widget displays them',
-            'email address you are willing to publish',
-            'not your account',
+            'a label for the card',
+            'contact email stays in Settings',
+            'Contact Form delivery',
           ]);
           assert.equal(
             await evaluate(
@@ -8715,8 +10135,60 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       await chooseSection('profile', 'Profile');
       await wait('!!document.querySelector("#profilesettings-public-notice")');
       assert.equal(await evaluate('document.querySelector("#profilesettings-42").disabled'), true);
-      await checkVisibilityNotice('Public profile information', ['public site data']);
+      await checkVisibilityNotice('Public profile information', [
+        'contact email stays in Settings',
+      ]);
+      // A system alert names its Settings tab in the address.
+      const selectedTab = () => evaluate('document.querySelector("#settings-section")?.value');
+      for (const [query, expected] of [
+        ['?tab=tools', 'tools'],
+        ['?tab=api', 'api'],
+        ['?tab=menu', 'menu'],
+        ['?tab=unknown', 'general'],
+        ['?tab=', 'general'],
+        ['?appointed=1&tab=tools', 'general'],
+        ['?appointed=1&tab=api', 'general'],
+        ['?appointed=1&tab=profile', 'profile'],
+      ]) {
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}/zangetsu/admin/settings${query}`,
+        });
+        await wait('window.__qaReady && !!document.querySelector("#settings-section")');
+        await pause(200);
+        assert.equal(await selectedTab(), expected, `Settings opened with ${query}`);
+      }
+      const openAlert = async () => {
+        await click('button[aria-label="Open system alerts"]');
+        await wait('!!document.querySelector(\'a[href$="/admin/settings?tab=tools"]\')');
+        await click('a[href$="/admin/settings?tab=tools"]');
+        await pause(200);
+      };
+      for (const base of ['', '/zangetsu']) {
+        await metrics(1440, 1000);
+        await send('Page.navigate', {
+          url: `http://127.0.0.1:${port}${base}/admin/settings?alert=1`,
+        });
+        await wait('window.__qaReady && document.querySelectorAll("textarea").length===3');
+        await evaluate(`(() => {const field=document.querySelector('textarea');
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'<!-- Unsaved draft -->');
+          field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+        await openAlert();
+        assert.equal(await selectedTab(), 'tools', 'The bell opens Tools from Settings');
+        await chooseSection('ads', 'Ads');
+        await wait('document.querySelectorAll("textarea").length===3');
+        assert.equal(
+          await evaluate('document.querySelector("textarea").value'),
+          '<!-- Unsaved draft -->',
+          'Opening an alert keeps the unsaved Settings draft'
+        );
+        assert.equal(await selectedTab(), 'ads', 'A normal tab click still wins');
+        await openAlert();
+        assert.equal(await selectedTab(), 'tools', 'The same alert opens Tools again');
+      }
       assert.deepEqual(errors, []);
+      console.log(
+        'PASS Settings tab links: known, unknown and owner-only tabs; bell alerts from inside Settings, twice, with an unsaved draft kept at root/subfolder.'
+      );
       console.log(
         'PASS Browser Ads workspace: desktop/tablet height, phone stacking, native vertical resize, exact code input and independent controls; public/profile/ad/Google and protected-key guidance at root/subfolder in light/dark mode, with unchanged appointed-admin restrictions. Fixture transport only, no installed-site writes. ' +
           JSON.stringify(cases)
@@ -8837,6 +10309,168 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         );
       };
       for (const base of ['', '/zangetsu']) {
+        // A WordPress gallery keeps every picture, picture link and caption link.
+        await open(base, 'post&id=42&gallery=1');
+        await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored text")');
+        const gallery = await evaluate(`(()=>{
+          const editor=document.querySelector('.ProseMirror').editor;
+          const read=()=>{const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');return {alts:[...page.images].map(i=>i.alt),links:[...page.querySelectorAll('a')].map(a=>[a.getAttribute('href'),!!a.querySelector('img'),a.textContent]),text:page.body.textContent}};
+          const first=read();editor.commands.setContent(editor.getHTML());
+          const link=document.querySelector('.ProseMirror a img')?.closest('a');
+          const click=new MouseEvent('click',{bubbles:true,cancelable:true});link?.querySelector('img').dispatchEvent(click);
+          return {first,again:read(),stays:click.defaultPrevented};
+        })()`);
+        assert.deepEqual(gallery.first.alts, ['One', 'Two', 'Three', 'Four'], 'all gallery images');
+        assert.deepEqual(
+          gallery.first.links,
+          [
+            ['https://example.test/one.jpg', true, ''],
+            ['https://example.test/by', false, 'Ali'],
+          ],
+          'safe image and caption links only'
+        );
+        for (const text of ['Photo by Ali', 'Gallery title', 'Cell', 'Stored text'])
+          assert.ok(gallery.first.text.includes(text), 'gallery text: ' + text);
+        assert.deepEqual(gallery.again, gallery.first, 'a second open changes nothing');
+        assert.equal(gallery.stays, true, 'clicking a linked picture edits it');
+        // A space that sits alone in bold, coloured or Word markup still separates two words.
+        const spacing = await evaluate(`(async()=>{
+          const {sanitizeEditorHtml,sanitizePastedHtml}=await import('/src/utils/security.ts');
+          const words=html=>new DOMParser().parseFromString(html,'text/html').body.textContent;
+          const root=document.querySelector('.ProseMirror');
+          const editor=root.editor;
+          const paste=async html=>{
+            editor.commands.setContent('<p></p>');editor.commands.focus('end');
+            const data=new DataTransfer();data.setData('text/html',html);
+            root.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+            await new Promise(done=>setTimeout(done,50));
+            const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');
+            page.querySelectorAll('*').forEach(node=>[...node.attributes].forEach(a=>a.name!=='start'&&node.removeAttribute(a.name)));
+            page.querySelectorAll('li > p').forEach(node=>node.replaceWith(...node.childNodes));
+            return page.body.innerHTML.replace(/(<p><\\/p>)+$/,'');
+          };
+          const item=(level,marker,text,cls='CxSpMiddle')=>'<p class="MsoListParagraph'+cls+'" style="margin-left:.5in;color:black;mso-list:l0 level'+level+' lfo1"><!--[if !supportLists]--><span style="font-family:Symbol"><span style="mso-list:Ignore">'+marker+'<span style="font:7pt Times">&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->'+text+'<o:p></o:p></p>\\n';
+          return {
+            saved:words(sanitizeEditorHtml('<p>satu<strong> </strong>dua<u><em> </em></u>tiga</p>')),
+            pasted:words(sanitizePastedHtml('<p><span>satu</span><span> </span><span>dua</span><b>&nbsp;</b>tiga</p>')),
+            kept:words(sanitizePastedHtml('<p>It is recommended to rest.</p><p>The event was sponsored by a bank.</p><ul><li><a href="https://a.my/">A</a></li><li><a href="https://b.my/">B</a></li><li><a href="https://c.my/">C</a></li></ul><table><tbody><tr><td><a href="https://d.my/">D</a></td><td><a href="https://e.my/">E</a></td><td><a href="https://f.my/">F</a></td></tr></tbody></table>')),
+            labels:words(sanitizePastedHtml('<p>Advertisement</p><p>Teks</p><p>Share this article:</p><p>You may also like</p>')),
+            wide:words(sanitizeEditorHtml('<pre><code><span>a:</span><span>\\n    </span><span>b</span></code></pre><p>x<strong>&nbsp;&nbsp;</strong>y</p>')),
+            cells:words(sanitizePastedHtml('<ul><li><p>Newsletter</p></li><li>Blog</li></ul><table><tbody><tr><td><p>Sponsored</p></td><td>Yes</td></tr></tbody></table>')),
+            figures:['<figure><img src="/a.jpg" alt="A"><p>Bio text</p></figure>','<figure><img src="/a.jpg" alt="A"><blockquote>Quoted</blockquote><figcaption>Cap</figcaption></figure>','<figure><figure><img src="/a.jpg" alt="A"><figcaption>Inner</figcaption></figure><figcaption>Outer</figcaption></figure>','<figure><img src="/a.jpg" alt="A"><figcaption>Only caption</figcaption></figure>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');return [page.images.length,page.body.textContent.replace(/\\s+/g,' ').trim()]}),
+            lines:['<p><strong>Hello</strong>\\n<em>world</em></p>','<p><a href="/a">one</a>\\n  <a href="/b">two</a></p>','<pre><code><span>if a:</span>\\n<span>b</span>\\n  <span>c</span></code></pre>','<ul>\\n<li>A</li>\\n<li>B</li>\\n</ul>','<p><span style="color:#ff0000"><b>Hello</b>\\n</span><em>world</em></p>','<p>Hello<b>\\n<i>world</i></b></p>','<pre>if a:<br>\\n    <b>b</b></pre>','<pre>a<br>\\n  <b>b</b></pre>','<pre><tt>a</tt>\\n<tt>b</tt></pre>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));return words(editor.getHTML())}),
+            code:sanitizeEditorHtml('<pre>See <a href="https://example.com/doc">the manual</a> and <strong>stop</strong>\\n<em>now</em></pre>'),
+            blank:sanitizeEditorHtml('<p>satu</p><p> </p><p><strong></strong></p><p>dua</p>'),
+            bullets:await paste('<p>Senarai:</p>'+item(1,'·','satu','CxSpFirst')+item(2,'o','anak')+item(1,'·','<b>dua</b> akhir','CxSpLast')+'<p>Tamat</p>'),
+            numbers:await paste(item(1,'3.','tiga')+item(1,'4.','empat')),
+            outline:await paste(item(1,'2.','dua')+item(2,'2.1.','anak')+item(2,'2.2.','adik')),
+            separate:await paste(item(1,'1.','satu')+item(1,'1.','baru').replace('l0 level1 lfo1','l1 level1 lfo2')),
+            restarted:await paste(item(1,'1.','satu')+item(1,'1.','baru').replace('lfo1','lfo2')),
+            scripts:await paste(item(1,'一、','satu')+item(1,'二、','dua')),
+          };
+        })()`);
+        assert.equal(spacing.saved, 'satu dua tiga', 'saving keeps a formatted space');
+        assert.equal(spacing.pasted, 'satu dua tiga', 'pasting keeps a formatted space');
+        assert.equal(
+          spacing.kept,
+          'It is recommended to rest.The event was sponsored by a bank.ABCDEF',
+          'pasting never drops sentences, reference lists or tables'
+        );
+        assert.equal(
+          spacing.wide,
+          'a:\n    bx\u00a0\u00a0y',
+          'formatted spacing keeps its exact width'
+        );
+        assert.equal(
+          spacing.cells,
+          'NewsletterBlogSponsoredYes',
+          'list items and table cells are content'
+        );
+        assert.deepEqual(
+          spacing.figures,
+          [
+            [1, 'Bio text'],
+            [1, 'QuotedCap'],
+            [1, 'InnerOuter'],
+            [1, 'Only caption'],
+          ],
+          'text beside a picture is kept'
+        );
+        assert.deepEqual(
+          spacing.lines,
+          [
+            'Hello world',
+            'one two',
+            'if a:\nb\n  c',
+            'AB',
+            'Hello world',
+            'Hello world',
+            'if a:\n\n    b',
+            'a\n\n  b',
+            'a\nb',
+          ],
+          'a line break between formatted words is kept'
+        );
+        assert.equal(spacing.labels, 'Teks', 'bare page labels are still dropped');
+        assert.equal(spacing.blank, '<p>satu</p><p>dua</p>', 'empty paragraphs are still removed');
+        assert.equal(
+          spacing.bullets,
+          '<p>Senarai:</p><ul><li>satu<ul><li>anak</li></ul></li><li><strong>dua</strong> akhir</li></ul><p>Tamat</p>',
+          'a Word list stays a list'
+        );
+        assert.equal(
+          spacing.numbers,
+          '<ol start="3"><li>tiga</li><li>empat</li></ol>',
+          'a numbered Word list keeps its first number'
+        );
+        assert.equal(
+          spacing.outline,
+          '<ol start="2"><li>dua<ol><li>anak</li><li>adik</li></ol></li></ol>',
+          'an outline number starts its inner list at its own last part'
+        );
+        assert.equal(
+          spacing.separate,
+          '<ol><li>satu</li></ol><ol><li>baru</li></ol>',
+          'two Word lists stay separate'
+        );
+        assert.equal(spacing.restarted, spacing.separate, 'a restarted Word list is a new list');
+        assert.equal(
+          spacing.code,
+          '<pre>See <a href="https://example.com/doc">the manual</a> and <strong>stop\n</strong><em>now</em></pre>',
+          'saving keeps links and emphasis in preformatted text'
+        );
+        assert.equal(
+          spacing.scripts,
+          '<ol><li>satu</li><li>dua</li></ol>',
+          'non-Latin numbers make a numbered list'
+        );
+        // Stored HTML differs from the editor's own spelling. Opening it is not an edit.
+        await open(base, 'post&id=42&stored=1');
+        await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored")');
+        await pause(700);
+        await evaluate('window.__qaJumpClock()');
+        await pause(1500);
+        assert.equal(
+          await evaluate('window.__qaWrites.length'),
+          0,
+          'an untouched draft must not autosave'
+        );
+        const dialogsBeforeLeaving = dialogs;
+        acceptDialog = false;
+        await evaluate('document.querySelector("nav a[title=Dashboard]").click()');
+        await pause(100);
+        assert.equal(
+          dialogs,
+          dialogsBeforeLeaving,
+          'an untouched article must close without a discard question'
+        );
+        await wait('document.querySelector("#qa-route").textContent==="/admin/dashboard"');
+        await open(base, 'post&id=42&stored=1');
+        await wait('document.querySelector(".ProseMirror")?.textContent.includes("Stored")');
+        await evaluate(
+          'document.querySelector(".ProseMirror").editor.commands.insertContentAt(1,"Typed ")'
+        );
+        await assertProtected('Existing article', '/admin/editor?type=post&id=42&stored=1');
         for (const [autoSave, nextType, reject, leaveEditor] of [
           [false, 'post', false, false],
           [false, 'page', false, false],
@@ -8932,7 +10566,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       }
       assert.deepEqual(errors, []);
       console.log(
-        'PASS Real-editor browser: root/subfolder deferred manual/autosave success, rejection, post-to-page, unmount, collection ownership and dirty draft protection; same-entry post/page saves; phone/tablet same-URL Create cancel/accept with focus and scroll-lock release. HTTP is fixture-only, not installed-site persistence.'
+        'PASS Real-editor browser: untouched stored article neither autosaves nor asks to discard, typed text still does; root/subfolder deferred manual/autosave success, rejection, post-to-page, unmount, collection ownership and dirty draft protection; same-entry post/page saves; phone/tablet same-URL Create cancel/accept with focus and scroll-lock release. HTTP is fixture-only, not installed-site persistence.'
       );
       return;
     }
@@ -9015,13 +10649,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
     await evaluate(
       'Array.from(document.querySelectorAll("button")).find(button=>button.textContent.trim()==="Themes").click()'
     );
-    await wait(`!!document.querySelector('input[aria-label="Search themes"]')`);
-    assert.equal(
-      await evaluate(
-        'document.querySelector("nav button[title=Extensions]").getAttribute("aria-expanded")'
-      ),
-      'true',
-      'query-only tab navigation must reopen the relevant group'
+    // Query-only tab navigation must reopen the relevant group, in an effect after the tab shows.
+    await wait(
+      `!!document.querySelector('input[aria-label="Search themes"]')&&document.querySelector("nav button[title=Extensions]").getAttribute("aria-expanded")==="true"`
     );
     await evaluate('history.back()');
     await wait(`!!document.querySelector('input[aria-label="Search plugins"]')`);

@@ -38,6 +38,7 @@ import FeaturedMediaLibraryModal from './editor/FeaturedMediaLibraryModal';
 import { PostEditorAuditHistoryModal, PostEditorAuditSummary } from './editor/PostEditorAudit';
 import PostEditorSeoPanel from './editor/PostEditorSeoPanel';
 import { getPostEditorAutofillText, getPostEditorCleanText } from './editor/postEditorTextHelpers';
+import { slugify } from '../utils/slugify';
 import { useAiWriting } from '../hooks/useAiWriting';
 import { getPostStatusLabel, isPostReviewer, isPostWriter } from '../utils/contentCapabilities';
 import {
@@ -50,6 +51,9 @@ import {
   buildSavedSnapshot,
   mergeSavedEditorChanges,
   formatScheduledTarget,
+  isFutureSchedule,
+  minimumScheduleInput,
+  PAST_SCHEDULE_MESSAGE,
   getSaveStatusClassName,
   normalizeScheduledAtForSave,
   normalizeScheduledInputValue,
@@ -113,6 +117,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
   const [isAuditLogsLoading, setIsAuditLogsLoading] = useState(false);
   const [isAuditHistoryOpen, setIsAuditHistoryOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobileEditorPanel>('write');
+  const [scheduleClock, setScheduleClock] = useState(() => new Date());
   const featuredImageInputRef = React.useRef<HTMLInputElement>(null);
   const featuredMediaRequestIdRef = React.useRef(0);
   const initialAddToMenuRef = React.useRef(false);
@@ -468,9 +473,16 @@ const PostEditor: React.FC<PostEditorProps> = ({
       }
     }
 
-    if (status === 'scheduled' && !isPage && !(itemForSave as Post).scheduledAt?.trim()) {
-      if (!isAutoSave) notify.error('Please choose a date and time before scheduling.');
-      return;
+    if (status === 'scheduled' && !isPage) {
+      const scheduledAt = (itemForSave as Post).scheduledAt?.trim();
+      if (!scheduledAt) {
+        if (!isAutoSave) notify.error('Please choose a date and time before scheduling.');
+        return;
+      }
+      if (!isFutureSchedule(scheduledAt, settings?.timeZone)) {
+        if (!isAutoSave) notify.error(PAST_SCHEDULE_MESSAGE);
+        return;
+      }
     }
 
     // Safety: Prevent rescheduling already published posts
@@ -1195,6 +1207,8 @@ const PostEditor: React.FC<PostEditorProps> = ({
                       id="post-publish-date"
                       name="scheduledAt"
                       type="datetime-local"
+                      min={minimumScheduleInput(settings?.timeZone, scheduleClock)}
+                      onFocus={() => setScheduleClock(new Date())}
                       className="w-full p-2 rounded-lg border border-slate-200 dark:border-admin-border bg-slate-50 dark:bg-admin-canvas text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200 text-sm dark:focus:ring-gray-400/20 dark:focus:border-gray-400"
                       value={normalizeScheduledInputValue((item as Post).scheduledAt)}
                       onChange={(e) =>
@@ -1241,7 +1255,7 @@ const PostEditor: React.FC<PostEditorProps> = ({
                       </div>
                     )}
                     <p className="text-xs text-slate-400 dark:text-gray-400">
-                      Post will auto-publish at this time
+                      Post will auto-publish at this future time ({settings?.timeZone || 'UTC'}).
                     </p>
                   </div>
                 )}
@@ -1261,12 +1275,13 @@ const PostEditor: React.FC<PostEditorProps> = ({
                         }
                         // Use helper for clean text
                         const cleanTitle = getPostEditorCleanText(item.title);
-                        const slug = cleanTitle
-                          .toLowerCase()
-                          .replace(/[^a-z0-9\s-]/g, '') // Remove special chars
-                          .replace(/\s+/g, '-') // Spaces to hyphens
-                          .replace(/-+/g, '-') // Multiple hyphens to single
-                          .replace(/^-|-$/g, ''); // Trim hyphens
+                        const slug = slugify(cleanTitle.replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ''));
+                        if (!slug) {
+                          notify.info(
+                            'Leave Slug empty and save. The address is created from the title.'
+                          );
+                          return;
+                        }
                         setItem((prev) => (prev ? { ...prev, slug } : null));
                       }}
                       className="text-xs flex items-center gap-1 text-green-600 hover:text-green-700 font-bold bg-green-50 dark:bg-green-900/30 px-2 py-1 rounded-full transition-colors"

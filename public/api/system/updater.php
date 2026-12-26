@@ -228,6 +228,7 @@ class SystemUpdater
           'Cleanup deferred: temporary update files could not be removed and will be retried on the next update.',
         );
       }
+      $this->pruneBackups($backupFile);
       $this->log('Update Process Finished Successfully');
 
       return [
@@ -728,6 +729,36 @@ class SystemUpdater
     }
 
     return $backupFile;
+  }
+
+  /**
+   * Keep the three newest update backups, always including the one from this update.
+   * A backup that cannot be deleted is only logged; the update itself already succeeded.
+   */
+  private function pruneBackups(?string $currentBackup): void
+  {
+    $backups = [];
+    foreach (@scandir($this->backupPath, SCANDIR_SORT_DESCENDING) ?: [] as $name) {
+      if (
+        preg_match('/^pre_update_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$/D', $name) &&
+        is_file($this->backupPath . '/' . $name)
+      ) {
+        $backups[] = $name;
+      }
+    }
+
+    $current = $currentBackup !== null ? basename($currentBackup) : '';
+    if (in_array($current, $backups, true)) {
+      $backups = [$current, ...array_values(array_diff($backups, [$current]))];
+    }
+
+    foreach (array_slice($backups, 3) as $name) {
+      $this->log(
+        @unlink($this->backupPath . '/' . $name)
+          ? "Removed old update backup: $name"
+          : "Could not remove old update backup: $name",
+      );
+    }
   }
 
   /**

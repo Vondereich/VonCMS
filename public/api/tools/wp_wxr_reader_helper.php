@@ -71,9 +71,12 @@ function voncms_wp_item_is_protected(SimpleXMLElement $item): bool
 }
 
 /** Validate the complete file before the first database write, retaining generic flat XML.
- * @return array{stats: array{posts: int, pages: int, media: int, authors: array{}}, source_site_url: string, source_blog_url: string, attachments: array<array-key,string>}
+ * With $readAddress, addresses hold every Post and Page slug: true for a real one, false for one
+ * that is only the result of converting a non-Latin address.
+ * @param (callable(string): array{slug: string, exact: bool})|null $readAddress
+ * @return array{stats: array{posts: int, pages: int, media: int, authors: array{}}, source_site_url: string, source_blog_url: string, attachments: array<array-key,string>, addresses: array<array-key,bool>}
  */
-function voncms_wp_inspect_document(string $path): array
+function voncms_wp_inspect_document(string $path, ?callable $readAddress = null): array
 {
   if (!class_exists('XMLReader') || !function_exists('simplexml_import_dom')) {
     throw new RuntimeException('WordPress Bridge requires PHP XMLReader and SimpleXML.');
@@ -86,6 +89,7 @@ function voncms_wp_inspect_document(string $path): array
     'source_site_url' => '',
     'source_blog_url' => '',
     'attachments' => [],
+    'addresses' => [],
   ];
   try {
     if (!$reader->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
@@ -143,6 +147,12 @@ function voncms_wp_inspect_document(string $path): array
           $result['attachments'][$id] = $url;
         }
       }
+      if ($readAddress !== null && $type !== 'attachment') {
+        $name = (string) ($wp->post_name ?? '');
+        $address = $readAddress($name !== '' ? $name : trim((string) $item->title));
+        $result['addresses'][$address['slug']] =
+          ($result['addresses'][$address['slug']] ?? false) || $address['exact'];
+      }
     }
     foreach (libxml_get_errors() as $error) {
       if ($error->level >= LIBXML_ERR_ERROR) {
@@ -167,7 +177,7 @@ function voncms_wp_inspect_document(string $path): array
 
 /**
  * Reject damaged saved bookkeeping before resuming any import writes.
- * @return array{version: 1, fingerprint: string, target: string, permalinks: string, inspection: array{source_site_url: string, source_blog_url: string, attachments: array<array-key,string>}, offset: int, imported: int, skipped: int, records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, import_complete: bool, links_offset: int, warning_count: int, source_site_url: string, source_blog_url: string}
+ * @return array{version: 1, fingerprint: string, target: string, permalinks: string, inspection: array{source_site_url: string, source_blog_url: string, attachments: array<array-key,string>, addresses: array<array-key,bool>}, offset: int, imported: int, skipped: int, records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, import_complete: bool, links_offset: int, warning_count: int, missing_media: int, source_site_url: string, source_blog_url: string}
  */
 function voncms_wp_validate_import_state(mixed $state): array
 {
@@ -200,6 +210,15 @@ function voncms_wp_validate_import_state(mixed $state): array
   foreach ($inspection['attachments'] as $id => $url) {
     $attachments[$id] = $text($url);
   }
+  if (!is_array($inspection['addresses'] ?? null)) {
+    throw new RuntimeException(
+      'Import checkpoint addresses are invalid. Rescan before continuing.',
+    );
+  }
+  $addresses = [];
+  foreach ($inspection['addresses'] as $slug => $isReal) {
+    $addresses[$slug] = $isReal === true;
+  }
   $records = [];
   foreach ($state['records'] as $index => $record) {
     if (
@@ -230,6 +249,7 @@ function voncms_wp_validate_import_state(mixed $state): array
   $inspection['source_site_url'] = $text($inspection['source_site_url'] ?? null);
   $inspection['source_blog_url'] = $text($inspection['source_blog_url'] ?? null);
   $inspection['attachments'] = $attachments;
+  $inspection['addresses'] = $addresses;
   return [
     'version' => 1,
     'fingerprint' => $text($state['fingerprint'] ?? null),
@@ -243,6 +263,7 @@ function voncms_wp_validate_import_state(mixed $state): array
     'import_complete' => $state['import_complete'],
     'links_offset' => $linksOffset,
     'warning_count' => $counter($state['warning_count'] ?? null),
+    'missing_media' => $counter($state['missing_media'] ?? 0),
     'source_site_url' => $text($state['source_site_url'] ?? ''),
     'source_blog_url' => $text($state['source_blog_url'] ?? ''),
   ];

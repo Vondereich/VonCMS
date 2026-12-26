@@ -76,12 +76,12 @@ try {
 
   $form = [
     'id' => $f['id'],
-    'title' => $f['title'],
+    'title' => voncms_contact_stored_text($f['title']),
     'template' => $f['template'],
     'messages' => [
-      'success' => $f['msg_success'],
-      'error' => $f['msg_error'],
-      'validationError' => $f['msg_validation'],
+      'success' => voncms_contact_stored_text($f['msg_success']),
+      'error' => voncms_contact_stored_text($f['msg_error']),
+      'validationError' => voncms_contact_stored_text($f['msg_validation']),
     ],
   ];
 
