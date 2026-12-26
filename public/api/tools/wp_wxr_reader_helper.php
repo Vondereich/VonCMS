@@ -70,48 +70,13 @@ function voncms_wp_item_is_protected(SimpleXMLElement $item): bool
   return false;
 }
 
-/**
- * Every address in the export, read once per request and only when an address may have to change.
- * True marks one that a Post or Page really has, false one that only results from conversion.
- * @return array<array-key, bool>
- */
-function voncms_wp_source_slugs(string $path): array
-{
-  /** @var array<string, array<array-key, bool>> $cache */
-  static $cache = [];
-  if (isset($cache[$path])) {
-    return $cache[$path];
-  }
-  $slugs = [];
-  $reader = new XMLReader();
-  if (!$reader->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
-    throw new RuntimeException('Unable to open the import XML.');
-  }
-  try {
-    while (($node = voncms_wp_read_next_item($reader)) !== null) {
-      $document = new DOMDocument();
-      $item = simplexml_import_dom($document->appendChild($document->importNode($node, true)));
-      if (!($item instanceof SimpleXMLElement)) {
-        continue;
-      }
-      $wp = voncms_wp_fields($item);
-      $name = (string) ($wp->post_name ?? '');
-      $address = voncms_wp_item_address($name !== '' ? $name : trim((string) $item->title));
-      $isContent = in_array((string) ($wp->post_type ?? 'post'), ['post', 'page'], true);
-      $slugs[$address['slug']] =
-        ($slugs[$address['slug']] ?? false) || ($address['exact'] && $isContent);
-    }
-  } finally {
-    $reader->close();
-  }
-  $cache[$path] = $slugs;
-  return $slugs;
-}
-
 /** Validate the complete file before the first database write, retaining generic flat XML.
- * @return array{stats: array{posts: int, pages: int, media: int, authors: array{}}, source_site_url: string, source_blog_url: string, attachments: array<array-key,string>}
+ * With $readAddress, addresses hold every Post and Page slug: true for a real one, false for one
+ * that is only the result of converting a non-Latin address.
+ * @param (callable(string): array{slug: string, exact: bool})|null $readAddress
+ * @return array{stats: array{posts: int, pages: int, media: int, authors: array{}}, source_site_url: string, source_blog_url: string, attachments: array<array-key,string>, addresses: array<array-key,bool>}
  */
-function voncms_wp_inspect_document(string $path): array
+function voncms_wp_inspect_document(string $path, ?callable $readAddress = null): array
 {
   if (!class_exists('XMLReader') || !function_exists('simplexml_import_dom')) {
     throw new RuntimeException('WordPress Bridge requires PHP XMLReader and SimpleXML.');
@@ -124,6 +89,7 @@ function voncms_wp_inspect_document(string $path): array
     'source_site_url' => '',
     'source_blog_url' => '',
     'attachments' => [],
+    'addresses' => [],
   ];
   try {
     if (!$reader->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
@@ -181,6 +147,12 @@ function voncms_wp_inspect_document(string $path): array
           $result['attachments'][$id] = $url;
         }
       }
+      if ($readAddress !== null && $type !== 'attachment') {
+        $name = (string) ($wp->post_name ?? '');
+        $address = $readAddress($name !== '' ? $name : trim((string) $item->title));
+        $result['addresses'][$address['slug']] =
+          ($result['addresses'][$address['slug']] ?? false) || $address['exact'];
+      }
     }
     foreach (libxml_get_errors() as $error) {
       if ($error->level >= LIBXML_ERR_ERROR) {
@@ -205,7 +177,7 @@ function voncms_wp_inspect_document(string $path): array
 
 /**
  * Reject damaged saved bookkeeping before resuming any import writes.
- * @return array{version: 1, fingerprint: string, target: string, permalinks: string, inspection: array{source_site_url: string, source_blog_url: string, attachments: array<array-key,string>}, offset: int, imported: int, skipped: int, records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, import_complete: bool, links_offset: int, warning_count: int, source_site_url: string, source_blog_url: string}
+ * @return array{version: 1, fingerprint: string, target: string, permalinks: string, inspection: array{source_site_url: string, source_blog_url: string, attachments: array<array-key,string>, addresses: array<array-key,bool>}, offset: int, imported: int, skipped: int, records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, import_complete: bool, links_offset: int, warning_count: int, source_site_url: string, source_blog_url: string}
  */
 function voncms_wp_validate_import_state(mixed $state): array
 {
@@ -238,6 +210,15 @@ function voncms_wp_validate_import_state(mixed $state): array
   foreach ($inspection['attachments'] as $id => $url) {
     $attachments[$id] = $text($url);
   }
+  if (!is_array($inspection['addresses'] ?? null)) {
+    throw new RuntimeException(
+      'Import checkpoint addresses are invalid. Rescan before continuing.',
+    );
+  }
+  $addresses = [];
+  foreach ($inspection['addresses'] as $slug => $isReal) {
+    $addresses[$slug] = $isReal === true;
+  }
   $records = [];
   foreach ($state['records'] as $index => $record) {
     if (
@@ -268,6 +249,7 @@ function voncms_wp_validate_import_state(mixed $state): array
   $inspection['source_site_url'] = $text($inspection['source_site_url'] ?? null);
   $inspection['source_blog_url'] = $text($inspection['source_blog_url'] ?? null);
   $inspection['attachments'] = $attachments;
+  $inspection['addresses'] = $addresses;
   return [
     'version' => 1,
     'fingerprint' => $text($state['fingerprint'] ?? null),

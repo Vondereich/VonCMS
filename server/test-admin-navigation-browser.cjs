@@ -10305,12 +10305,14 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             wide:words(sanitizeEditorHtml('<pre><code><span>a:</span><span>\\n    </span><span>b</span></code></pre><p>x<strong>&nbsp;&nbsp;</strong>y</p>')),
             cells:words(sanitizePastedHtml('<ul><li><p>Newsletter</p></li><li>Blog</li></ul><table><tbody><tr><td><p>Sponsored</p></td><td>Yes</td></tr></tbody></table>')),
             figures:['<figure><img src="/a.jpg" alt="A"><p>Bio text</p></figure>','<figure><img src="/a.jpg" alt="A"><blockquote>Quoted</blockquote><figcaption>Cap</figcaption></figure>','<figure><figure><img src="/a.jpg" alt="A"><figcaption>Inner</figcaption></figure><figcaption>Outer</figcaption></figure>','<figure><img src="/a.jpg" alt="A"><figcaption>Only caption</figcaption></figure>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');return [page.images.length,page.body.textContent.replace(/\\s+/g,' ').trim()]}),
-            lines:['<p><strong>Hello</strong>\\n<em>world</em></p>','<p><a href="/a">one</a>\\n  <a href="/b">two</a></p>','<pre><code><span>if a:</span>\\n<span>b</span>\\n  <span>c</span></code></pre>','<ul>\\n<li>A</li>\\n<li>B</li>\\n</ul>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));return words(editor.getHTML())}),
+            lines:['<p><strong>Hello</strong>\\n<em>world</em></p>','<p><a href="/a">one</a>\\n  <a href="/b">two</a></p>','<pre><code><span>if a:</span>\\n<span>b</span>\\n  <span>c</span></code></pre>','<ul>\\n<li>A</li>\\n<li>B</li>\\n</ul>','<p><span style="color:#ff0000"><b>Hello</b>\\n</span><em>world</em></p>','<p>Hello<b>\\n<i>world</i></b></p>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));return words(editor.getHTML())}),
+            code:sanitizeEditorHtml('<pre>See <a href="https://example.com/doc">the manual</a> and <strong>stop</strong>\\n<em>now</em></pre>'),
             blank:sanitizeEditorHtml('<p>satu</p><p> </p><p><strong></strong></p><p>dua</p>'),
             bullets:await paste('<p>Senarai:</p>'+item(1,'·','satu','CxSpFirst')+item(2,'o','anak')+item(1,'·','<b>dua</b> akhir','CxSpLast')+'<p>Tamat</p>'),
             numbers:await paste(item(1,'3.','tiga')+item(1,'4.','empat')),
             outline:await paste(item(1,'2.','dua')+item(2,'2.1.','anak')+item(2,'2.2.','adik')),
             separate:await paste(item(1,'1.','satu')+item(1,'1.','baru').replace('l0 level1 lfo1','l1 level1 lfo2')),
+            restarted:await paste(item(1,'1.','satu')+item(1,'1.','baru').replace('lfo1','lfo2')),
             scripts:await paste(item(1,'一、','satu')+item(1,'二、','dua')),
           };
         })()`);
@@ -10343,7 +10345,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         );
         assert.deepEqual(
           spacing.lines,
-          ['Hello world', 'one two', 'if a:\nb\n  c', 'AB'],
+          ['Hello world', 'one two', 'if a:\nb\n  c', 'AB', 'Hello world', 'Hello world'],
           'a line break between formatted words is kept'
         );
         assert.equal(spacing.labels, 'Teks', 'bare page labels are still dropped');
@@ -10367,6 +10369,12 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           spacing.separate,
           '<ol><li>satu</li></ol><ol><li>baru</li></ol>',
           'two Word lists stay separate'
+        );
+        assert.equal(spacing.restarted, spacing.separate, 'a restarted Word list is a new list');
+        assert.equal(
+          spacing.code,
+          '<pre>See <a href="https://example.com/doc">the manual</a> and <strong>stop\n</strong><em>now</em></pre>',
+          'saving keeps links and emphasis in preformatted text'
         );
         assert.equal(
           spacing.scripts,

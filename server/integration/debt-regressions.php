@@ -199,6 +199,17 @@ foreach ($apiFiles as $apiFile) {
 }
 $same([], $unguarded, 'Unguarded time limits');
 
+$long = '.a{background:url(/uploads/first.jpg)}' . str_repeat('.b{margin:1.25em;color:red}', 4000);
+$longReferences = $call(
+  'voncms_collect_upload_references',
+  $long . 'url(/uploads/last.jpg);x:0.55',
+);
+$same(
+  [],
+  array_diff(['first.jpg', 'last.jpg'], is_array($longReferences) ? $longReferences : []),
+  'Upload references in long minified CSS',
+);
+
 // RSS: control characters are not legal XML, and category names may hold any printable text.
 $same("Tom & 'J'", $call('voncms_xml_clean_text', "Tom\x07 & 'J'\x0B"), 'XML control characters');
 $same("a\tb\nc", $call('voncms_xml_clean_text', "a\tb\nc"), 'XML whitespace stays');

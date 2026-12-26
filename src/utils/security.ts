@@ -261,27 +261,35 @@ const looksLikeNonContentBlock = (element: HTMLElement): boolean => {
  * formatted words or inside highlighted code. Store those breaks in a form that it keeps.
  */
 const keepInlineLineBreaks = (doc: Document) => {
-  // A code block in the editor is plain text, so its colour markup is not kept anyway.
-  doc.body.querySelectorAll('pre *').forEach((element) => {
-    const tag = element.tagName.toLowerCase();
-    if (tag !== 'code' && EDITOR_INLINE_TAGS.has(tag)) unwrapElement(element);
-  });
   doc.body.normalize();
+  const isInline = (node: Node | null | undefined) =>
+    node instanceof Text ||
+    (node instanceof Element && EDITOR_INLINE_TAGS.has(node.tagName.toLowerCase()));
+  // The nearest content beside a node, also when the node is at the edge of formatted text.
+  const beside = (node: Node, side: 'previousSibling' | 'nextSibling') => {
+    let current: Node | null = node;
+    while (current && !current[side] && isInline(current.parentNode)) current = current.parentNode;
+    return current?.[side];
+  };
 
-  const isInline = (node: Node | null) =>
-    node instanceof Element && EDITOR_INLINE_TAGS.has(node.tagName.toLowerCase());
+  const texts: Text[] = [];
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const text = walker.currentNode;
-    if (
-      /^\s*\n\s*$/.test(text.nodeValue || '') &&
-      isInline(text.previousSibling) &&
-      isInline(text.nextSibling) &&
-      !text.parentElement?.closest('pre')
-    ) {
-      text.nodeValue = ' ';
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  let codeText: Text | null = null;
+  texts.forEach((text) => {
+    const pre = text.parentElement?.closest('pre');
+    if (!/^\s*\n\s*$/.test(text.data)) {
+      codeText = pre ? text : null;
+    } else if (pre) {
+      // Preformatted text keeps the break itself, joined to the text before it.
+      if (codeText && pre.contains(codeText)) {
+        codeText.data += text.data;
+        text.remove();
+      }
+    } else if (isInline(beside(text, 'previousSibling')) && isInline(beside(text, 'nextSibling'))) {
+      text.data = ' ';
     }
-  }
+  });
 };
 
 const normalizeEditorMarkup = (content: string, mode: 'paste' | 'save' = 'save'): string => {

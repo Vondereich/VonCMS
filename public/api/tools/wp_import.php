@@ -149,7 +149,7 @@ try {
       );
     }
   } else {
-    $inspection = voncms_wp_inspect_document($filePath);
+    $inspection = voncms_wp_inspect_document($filePath, voncms_wp_item_address(...));
     $state = [
       'version' => 1,
       'fingerprint' => $fingerprint,
@@ -374,13 +374,14 @@ try {
       $title,
       $date,
       (string) $sxe->link,
-      $filePath,
+      voncms_wp_redirected_name($conn, (string) $sxe->link, $targetSiteUrl),
+      $state['inspection']['addresses'],
       $state['records'],
     );
     $table = $postType === 'post' ? 'posts' : 'pages';
     $existingCategory = $postType === 'post' ? ', category' : '';
     $stmt = $conn->prepare(
-      "SELECT id, created_at, status{$existingCategory} FROM $table WHERE slug = ?",
+      "SELECT id, title, created_at, status{$existingCategory} FROM $table WHERE slug = ?",
     );
     $stmt->execute([$slug]);
     $existing = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC));
@@ -396,6 +397,9 @@ try {
     if ($existing) {
       $skipped++;
       debug_log("Skipped duplicate (Check): $slug");
+      if ((string) $existing['title'] !== $title) {
+        $warnings[] = "Skipped '$title' because '{$existing['title']}' already uses its address '$slug'.";
+      }
 
       // Self-Healing: Fix invisible posts from previous partial imports
       if ($postType === 'post') {

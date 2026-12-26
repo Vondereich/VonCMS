@@ -86,12 +86,13 @@ const convertWordLists = (doc: Document) => {
   Array.from(doc.querySelectorAll('p')).forEach((first) => {
     if (!first.isConnected || !isItem(first)) return;
     const open: { level: number; list: HTMLElement }[] = [];
-    const listId = (node: Element) => /mso-list:\s*(l\d+)/i.exec(listStyle(node))?.[1];
+    const listId = (node: Element) =>
+      /mso-list:\s*(l\d+)\s+level\d+(\s+lfo\d+)?/i.exec(listStyle(node))?.slice(1).join('');
     const levelOf = (node: Element) => Number(/\blevel(\d+)/i.exec(listStyle(node))?.[1] || 1);
     let item: Element | null = first;
     while (isItem(item)) {
       const level = levelOf(item);
-      // Another list at the outer level is a new list, not more items of this one.
+      // Another list, or a restarted one, at the outer level is a new list.
       if (level <= levelOf(first) && listId(item) !== listId(first)) break;
       const next: Element | null = item.nextElementSibling;
       const marker = item.querySelector(

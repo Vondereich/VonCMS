@@ -8840,7 +8840,7 @@ assertIncludes(
     'parsed?.version === CHECKPOINT_VERSION',
     'function voncms_wp_read_next_item(XMLReader $reader): ?DOMNode',
     'while (($node = voncms_wp_read_next_item($reader)) !== null)',
-    'voncms_wp_inspect_document($filePath)',
+    'voncms_wp_inspect_document($filePath, ',
     'voncms_wp_item_is_protected($sxe)',
     'voncms_wp_finalize_links',
   ],
@@ -9374,7 +9374,7 @@ const phpStaticAnalysisMetadataContracts = [
   {
     file: 'public/api/tools/wp_wxr_reader_helper.php',
     markers: [
-      'function voncms_wp_inspect_document(string $path): array',
+      'function voncms_wp_inspect_document(string $path, ',
       'function voncms_wp_fields(SimpleXMLElement $item): ?SimpleXMLElement',
     ],
   },

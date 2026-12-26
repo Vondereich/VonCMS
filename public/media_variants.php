@@ -129,22 +129,18 @@ function voncms_resolve_upload_relative_path(?string $imagePath): ?string
 function voncms_collect_upload_references(string $text): array
 {
   $text = html_entity_decode(str_replace('\/', '/', $text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-  $name = "[^\\s\"'<>\\\\]";
-  $extension = '\.[a-z0-9]{2,5}';
-  // The second pass separates links written side by side, such as url(...),url(...) in CSS.
-  preg_match_all("/uploads\/$name+$extension/i", $text, $matches);
-  preg_match_all("/uploads\/(?:(?!uploads\/)$name)+$extension/i", $text, $adjacentMatches);
   $paths = [];
-  foreach (array_merge($matches[0], $adjacentMatches[0]) as $match) {
-    // A later number can look like an extension: url(hero.jpg);opacity:0.55. Keep every ending.
-    $candidates = [$match];
-    $start = substr($match, 0, 1024);
-    preg_match_all("/$extension(?![a-z0-9])/i", $start, $endings, PREG_OFFSET_CAPTURE);
+  preg_match_all('/uploads\//i', $text, $starts, PREG_OFFSET_CAPTURE);
+  foreach ($starts[0] as [, $start]) {
+    $link = substr($text, $start, 1024);
+    $link = substr($link, 0, strcspn($link, " \t\r\n\v\f\"'<>\\"));
+    // Unquoted CSS runs on, and a later number can look like an extension:
+    // url(hero.jpg);opacity:0.55. Every possible ending counts, so no used file is missed.
+    preg_match_all('/\.[a-z0-9]{2,5}(?![a-z0-9])/i', $link, $endings, PREG_OFFSET_CAPTURE);
     foreach ($endings[0] as [$ending, $offset]) {
-      $candidates[] = substr($start, 0, $offset + strlen($ending));
-    }
-    foreach ($candidates as $candidate) {
-      $relativePath = voncms_resolve_upload_relative_path('/' . $candidate);
+      $relativePath = voncms_resolve_upload_relative_path(
+        '/' . substr($link, 0, $offset + strlen($ending)),
+      );
       if ($relativePath !== null) {
         $paths[$relativePath] = true;
         $paths[rawurldecode($relativePath)] = true;

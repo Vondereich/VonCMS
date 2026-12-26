@@ -642,11 +642,27 @@ function voncms_wp_redirect_path_reserved(
   return false;
 }
 
+/** The last part of the address to which an old link already redirects: a slug or an ID. */
+function voncms_wp_redirected_name(PDO $conn, string $link, string $target): string
+{
+  $path = (string) (parse_url($link, PHP_URL_PATH) ?: '');
+  if ($path === '') {
+    return '';
+  }
+  $basePath = (string) (parse_url($target, PHP_URL_PATH) ?: '/');
+  $lookup = $conn->prepare('SELECT target_url FROM redirects WHERE source_url = ? LIMIT 1');
+  $lookup->execute([voncms_normalize_public_redirect_path($path, $basePath)]);
+  $destination = $lookup->fetchColumn();
+  return is_string($destination) ? rawurldecode(basename($destination)) : '';
+}
+
 /**
  * Find the address an exported item gets here. Two items can want the same one: WordPress lets a
  * Post and a Page share it, and different non-Latin addresses can read the same in Latin letters.
  * The later item gets a numbered address that no other item in the export uses. An item imported
  * earlier keeps the address it received then.
+ * @param string $knownAs Address or ID to which this item's old link already redirects, if any.
+ * @param array<array-key, bool> $addresses Addresses in the export; true for a real one.
  * @param array<array-key, array{type: string, id: string, source: string, ...}> $records Items of this import.
  */
 function voncms_wp_available_slug(
@@ -656,12 +672,13 @@ function voncms_wp_available_slug(
   string $title,
   string $date,
   string $link,
-  string $filePath,
+  string $knownAs,
+  array $addresses,
   array $records,
 ): string {
   ['slug' => $slug, 'exact' => $exact] = voncms_wp_item_address($source);
   $table = $postType === 'post' ? 'posts' : 'pages';
-  $find = $conn->prepare("SELECT id, title, created_at FROM $table WHERE slug = ?");
+  $find = $conn->prepare("SELECT id, slug, title, created_at FROM $table WHERE slug = ?");
   $read = static function (string $candidate) use ($find): array|false {
     $find->execute([$candidate]);
     return DataBoundary::row($find->fetch(PDO::FETCH_ASSOC));
@@ -672,6 +689,7 @@ function voncms_wp_available_slug(
     $title,
     $date,
     $link,
+    $knownAs,
   ): bool {
     $sameText = $row['title'] === $title;
     $sameDate = (string) $row['created_at'] === $date;
@@ -680,7 +698,8 @@ function voncms_wp_available_slug(
         return $link !== '' ? $record['source'] === $link : $sameText && $sameDate;
       }
     }
-    return $trustSlug || $sameText || $sameDate;
+    $isKnown = $knownAs !== '' && in_array($knownAs, [$row['slug'], (string) $row['id']], true);
+    return $trustSlug || $sameText || $sameDate || $isKnown;
   };
 
   if (!$exact) {
@@ -695,20 +714,16 @@ function voncms_wp_available_slug(
   if ($row && $isThisItem($row, $exact)) {
     return $slug;
   }
-  $sourceSlugs = null;
-  if (!$row && !voncms_content_slug_conflicts($conn, $postType, $slug)) {
-    // A converted address must not take the one another item really has.
-    $sourceSlugs = $exact ? [] : voncms_wp_source_slugs($filePath);
-    if (!($sourceSlugs[$slug] ?? false)) {
-      return $slug;
-    }
+  // A converted address must not take the one another item really has.
+  $isFree = $exact || !($addresses[$slug] ?? false);
+  if (!$row && $isFree && !voncms_content_slug_conflicts($conn, $postType, $slug)) {
+    return $slug;
   }
-  $sourceSlugs ??= voncms_wp_source_slugs($filePath);
   for ($number = 2; ; $number++) {
     $suffix = '-' . $number;
     $candidate = mb_substr($slug, 0, 255 - strlen($suffix)) . $suffix;
     if (
-      isset($sourceSlugs[$candidate]) ||
+      isset($addresses[$candidate]) ||
       voncms_content_slug_conflicts($conn, $postType, $candidate)
     ) {
       continue;

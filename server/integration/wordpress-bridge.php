@@ -728,6 +728,46 @@ bridgeCheck(
   'An article lost its own address to a similar one',
 );
 
+// The addresses are read once with the first scan, not again for every batch.
+file_put_contents($fixture . '/uploads/temp/' . $file, bridgeXml($similarItems));
+bridgeRequest($file, 1);
+$checkpoint = $fixture . '/uploads/temp/' . $file . '.state.json';
+$addresses =
+  json_decode((string) file_get_contents($checkpoint), true)['inspection']['addresses'] ?? [];
+bridgeCheck(
+  ($addresses['pesta'] ?? null) === true && in_array(false, $addresses, true),
+  'The first scan must record real and converted addresses',
+);
+unlink($fixture . '/uploads/temp/' . $file);
+unlink($checkpoint);
+
+// An item that was edited after its import is still the same item, known by its old address.
+$meeting = $pdo
+  ->query("SELECT id, slug FROM posts WHERE title = 'Meeting'")
+  ->fetch(PDO::FETCH_ASSOC);
+$pdo->exec(
+  "UPDATE posts SET title = 'Edited', created_at = '2025-03-03 00:00:00' WHERE id = " .
+    (int) $meeting['id'],
+);
+// A new article that wants the address of an existing one is skipped, but never silently.
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Unrelated','taken','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml($namedItem('会议', 'Meeting') . $namedItem('taken', 'Wants it')),
+);
+$response = bridgeRequest($file);
+bridgeCheck(
+  $response['imported_total'] === 0 && $response['skipped_total'] === 2,
+  'An edited article was imported again: ' . json_encode($response),
+);
+bridgeCheck(
+  count(preg_grep('/Wants it.*Unrelated/', $response['warnings']) ?: []) === 1,
+  'An article skipped for its address must be named: ' . json_encode($response['warnings']),
+);
+
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 file_put_contents(
