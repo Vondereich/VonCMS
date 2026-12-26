@@ -48,7 +48,7 @@ PHP supplies public metadata and initial page data; React renders the interactiv
 - **Ads.** Wide script banners shrink to fit phones, and ad clicks open in a normal tab.
 - **Email.** Settings can send a test email to check SMTP, and contact form replies go to the visitor.
 
-An up-to-date v1.28.10 installation can upgrade without Database Repair. Reload open browser tabs after replacing the application files. Older installations and sites that want to enable Related Posts archive matching should follow [Upgrade](docs/UPGRADE.md).
+A site on the previous release can upgrade without Database Repair. Reload open browser tabs after replacing the application files. Older installations and sites that want to enable Related Posts archive matching should follow [Upgrade](docs/UPGRADE.md).
 
 The Banyan Root line covers v1.29.x. Earlier changes, dates and compatibility notes are in [CHANGELOG.md](CHANGELOG.md); the complete feature guide is in [Features](docs/FEATURES.md).
 
@@ -56,13 +56,11 @@ The Banyan Root line covers v1.29.x. Earlier changes, dates and compatibility no
 
 Grouped admin navigation and the Create menu:
 
-![VonCMS v1.28.0 grouped admin navigation and Create menu](https://i.ibb.co/7Nnk0sF7/new-dropdown.png)
+![VonCMS grouped admin navigation and Create menu](https://i.ibb.co/7Nnk0sF7/new-dropdown.png)
 
 Editorial Calendar:
 
-![VonCMS v1.28.0 Editorial Calendar](https://i.ibb.co/0VmVfFKN/calendar.png)
-
-These screenshots were taken in v1.28.0.
+![VonCMS Editorial Calendar](https://i.ibb.co/0VmVfFKN/calendar.png)
 
 ## Get Started
 
@@ -108,7 +106,7 @@ For a manual update:
 4. Follow any Database Repair, `.htaccess` repair or configuration instruction for your installed starting version.
 5. Reload browser tabs and check the homepage, a post, a Page and `/admin`.
 
-Existing sites crossing v1.28.3 need Primary Admin Database Repair for Personal AI Keys; sites crossing v1.28.4 need it for Activity Log storage and Settings actor snapshots. The v1.27.7 large-archive indexes also require their documented Repair step. Fresh installations create these structures automatically. See the [upgrade guide](docs/UPGRADE.md) for exact steps and backup precautions.
+Sites upgrading from an older version may need Database Repair, run by the Primary Admin. Fresh installations create every table and index automatically. See the [upgrade guide](docs/UPGRADE.md) for the steps for your version and backup precautions.
 
 The dashboard updater is available on the supported updater baseline when the host permits outbound release downloads. Keep an independent recovery copy before updating.
 
