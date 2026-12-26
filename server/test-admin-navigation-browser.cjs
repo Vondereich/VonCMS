@@ -365,7 +365,7 @@ async function main() {
       window.__bridgeCalls.push(JSON.parse(options.body));
       const index=Number(sessionStorage.getItem('qa-bridge-call')||'0');sessionStorage.setItem('qa-bridge-call',String(index+1));
       const common={success:true,has_more:true,processed_total:1,imported_total:1,skipped_total:0,next_batch_index:0,errors:[],warnings:[],warning_count:0};
-      const replies=[{processed_in_batch:1,phase:'import'},{processed_in_batch:0,phase:'import',paused:true,errors:['Fixture database failure.']},{processed_in_batch:1,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links',has_more:false,warning_count:1,warnings:['Protected fixture imported as Draft.']}];
+      const replies=[{processed_in_batch:1,phase:'import',warning_count:1200,warnings:Array.from({length:1200},(_,i)=>'Missing image fixture '+(i+1)+'.')},{processed_in_batch:0,phase:'import',paused:true,warning_count:1200,errors:['Fixture database failure.']},{processed_in_batch:1,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links'},{processed_in_batch:0,processed_total:2,imported_total:2,phase:'links',has_more:false,warning_count:1201,warnings:['Protected fixture imported as Draft.']}];
       if(!replies[index])throw new Error('Bridge fixture requested beyond completion');
       return new Response(JSON.stringify({...common,...replies[index]}),{headers:{'Content-Type':'application/json'}});
     };`
@@ -6956,7 +6956,25 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       await evaluate(
         `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Start Import')).click()`
       );
-      await wait('document.body.textContent.includes("Import completed with 1 warning")');
+      await wait('document.body.textContent.includes("Import completed with 1201 warning")');
+      const listedWarnings = () =>
+        evaluate(
+          `[...document.querySelectorAll('[aria-label="Import warnings"] li')].map(li=>li.textContent)`
+        );
+      const everyWarning = [
+        ...Array.from({ length: 999 }, (_, i) => `Missing image fixture ${i + 202}.`),
+        'Protected fixture imported as Draft.',
+      ];
+      assert.deepEqual(
+        await listedWarnings(),
+        everyWarning,
+        'The newest 1,000 warnings must stay readable after pause, reload and completion'
+      );
+      assert.equal(
+        await evaluate('document.body.textContent.includes("201 earlier warnings are not listed")'),
+        true,
+        'Warnings beyond the limit must be counted'
+      );
       assert.equal(
         await evaluate('sessionStorage.getItem("qa-bridge-call")'),
         '5',
@@ -6975,9 +6993,22 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           'Bridge summary must fit viewport'
         );
       }
+      await send('Page.reload');
+      await wait('!!window.__qaReady && !!document.querySelector("input[type=file]")');
+      assert.deepEqual(
+        await listedWarnings(),
+        everyWarning,
+        'The owner can leave to fix an article and still find the warnings'
+      );
+      await evaluate(
+        `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Clear list').click()`
+      );
+      await send('Page.reload');
+      await wait('!!window.__qaReady && !!document.querySelector("input[type=file]")');
+      assert.deepEqual(await listedWarnings(), [], 'A cleared warning list must not return');
       assert.deepEqual(errors, []);
       console.log(
-        'PASS Browser WordPress Bridge: upload/scan, failed-item pause, reload/resume, zero-import finalization batches and warning completion.'
+        'PASS Browser WordPress Bridge: upload/scan, failed-item pause, reload/resume, zero-import finalization batches and a complete warning list.'
       );
       return;
     }

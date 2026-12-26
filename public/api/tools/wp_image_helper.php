@@ -749,6 +749,35 @@ function find_copied_import_image(string $absoluteUrl, array $siteUrls): ?string
 }
 
 /**
+ * Find the copy an earlier import made of this address, also in another month's folder.
+ *
+ * @return array{path: string, stored: string, mime: string}|null
+ */
+function find_earlier_import_copy(string $fileStem, string $absoluteUrl): ?array
+{
+  /** @var list<string>|null $folders */
+  static $folders = null;
+  $uploads = __DIR__ . '/../../uploads/';
+  $folders ??= glob($uploads . '[0-9][0-9][0-9][0-9]/[0-9][0-9]', GLOB_ONLYDIR) ?: [];
+  $known = get_import_image_extension($absoluteUrl, '');
+  $extensions = $known !== '' ? [$known] : ['jpg', 'png', 'gif', 'webp'];
+  foreach (array_reverse($folders) as $folder) {
+    foreach ($extensions as $extension) {
+      $path = $folder . '/' . $fileStem . '.' . $extension;
+      $image = is_file($path) ? @getimagesize($path) : false;
+      if ($image !== false) {
+        return [
+          'path' => $path,
+          'stored' => substr($folder, strlen($uploads)) . '/' . basename($path),
+          'mime' => $image['mime'],
+        ];
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * @param string $url
  * @param array<int, string> $sourceBaseUrls
  * @param string $targetSiteUrl
@@ -775,7 +804,8 @@ function rehost_import_image_url(
     !should_rehost_import_image($absoluteUrl, $sourceBaseUrls, $targetSiteUrl)
   ) {
     // An old upload on this same domain has no other server to be copied from.
-    if (stripos($absoluteUrl, '/wp-content/uploads/') !== false) {
+    $path = (string) (parse_url($absoluteUrl, PHP_URL_PATH) ?? '');
+    if (stripos($path, '/wp-content/uploads/') !== false) {
       $missing[$absoluteUrl] = true;
     }
     return null;
@@ -794,6 +824,25 @@ function rehost_import_image_url(
   $uploadContext = get_import_upload_context($targetSiteUrl);
   if (!$uploadContext) {
     return null;
+  }
+
+  $fileStem =
+    sanitize_import_media_name($absoluteUrl) . '_' . substr(hash('sha256', $absoluteUrl), 0, 16);
+  $earlier = find_earlier_import_copy($fileStem, $absoluteUrl);
+  if ($earlier !== null) {
+    register_imported_media(
+      $conn,
+      $earlier['stored'],
+      $earlier['mime'],
+      (int) filesize($earlier['path']),
+      $uploadedBy,
+      basename($earlier['path']),
+    );
+    $basePath = substr($uploadContext['url_prefix'], 0, -strlen($uploadContext['relative_dir']));
+    $localUrl = $basePath . $earlier['stored'];
+    $cache[$absoluteUrl] = ['url' => $localUrl, 'physical_path' => $earlier['path']];
+    unset($missing[$absoluteUrl]);
+    return $localUrl;
   }
 
   $tempPath = null;
@@ -832,8 +881,7 @@ function rehost_import_image_url(
     return null;
   }
 
-  $safeName = sanitize_import_media_name($absoluteUrl);
-  $filename = $safeName . '_' . substr(hash('sha256', $absoluteUrl), 0, 16) . '.' . $extension;
+  $filename = $fileStem . '.' . $extension;
   $targetPath = $uploadContext['absolute_dir'] . $filename;
 
   if (is_file($targetPath)) {
@@ -849,6 +897,8 @@ function rehost_import_image_url(
   if (!@rename($tempPath, $targetPath)) {
     if (!@copy($tempPath, $targetPath)) {
       if (is_file($targetPath)) {
+        // A half-written file must never be reused as an earlier copy.
+        @unlink($targetPath);
         @unlink(__DIR__ . '/../../data/storage_usage.json');
       }
       debug_log('Media localizer failed to move downloaded image for: ' . $absoluteUrl);
@@ -964,27 +1014,40 @@ function localize_imported_media_references(
       continue;
     }
 
-    $sourceValue = '';
-    foreach (['src', 'data-src', 'data-lazy-src'] as $attr) {
-      if ($img->hasAttribute($attr) && trim($img->getAttribute($attr)) !== '') {
-        $sourceValue = $img->getAttribute($attr);
-        break;
+    // Lazy loading keeps the real picture in data-src and a placeholder in src.
+    $candidates = [];
+    foreach (['data-src', 'data-lazy-src', 'src'] as $attr) {
+      $address = absolutize_import_media_url($img->getAttribute($attr), $sourceBaseUrls);
+      if ($address !== '') {
+        $candidates[$address] = $img->getAttribute($attr);
       }
     }
-
-    if ($sourceValue === '') {
+    if ($candidates === []) {
       continue;
     }
 
-    $localUrl = rehost_import_image_url(
-      $sourceValue,
-      $sourceBaseUrls,
-      $targetSiteUrl,
-      $conn,
-      $uploadedBy,
-      $missing,
-    );
+    $localUrl = null;
+    $failed = [];
+    $sourceValue = '';
+    foreach ($candidates as $sourceValue) {
+      $localUrl = rehost_import_image_url(
+        $sourceValue,
+        $sourceBaseUrls,
+        $targetSiteUrl,
+        $conn,
+        $uploadedBy,
+        $failed,
+      );
+      if ($localUrl !== null) {
+        break;
+      }
+    }
+    // One picture is one missing file, named by its best address.
+    $missing += array_slice($failed, 0, 1, true);
     if ($localUrl === null) {
+      if (absolutize_import_media_url($img->getAttribute('src'), $sourceBaseUrls) === '') {
+        $img->setAttribute('src', (string) array_key_first($candidates));
+      }
       continue;
     }
 

@@ -312,19 +312,21 @@ try {
           }
         }
         $uploadBy = $importUserId;
+        $missingImages = [];
         $localized = rehost_import_image_url(
           $attachmentUrl,
           $sourceBaseUrls,
           $targetSiteUrl,
           $conn,
           $uploadBy,
+          $missingImages,
         );
         if ($localized) {
           $localizedMedia++;
           save_imported_media_text($conn, $localized, voncms_wp_attachment_text($sxe, $wp));
           debug_log("Localized attachment: $attachmentUrl -> $localized");
         } else {
-          $state['missing_media']++;
+          $state['missing_media'] += count($missingImages);
           debug_log("Skipped attachment: $attachmentUrl");
         }
       }

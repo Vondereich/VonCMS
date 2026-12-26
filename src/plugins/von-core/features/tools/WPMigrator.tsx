@@ -5,8 +5,11 @@ import { API, BASE_PATH } from '../../../../config/site.config';
 import { vonFetch } from '../../../../utils/api';
 
 const CHECKPOINT_KEY = `voncms_wp_import_checkpoint:${BASE_PATH}`;
+const WARNINGS_KEY = `voncms_wp_import_warnings:${BASE_PATH}`;
 const CHECKPOINT_VERSION = 2;
 const BATCH_LIMIT = 10;
+// The progress log is short; warnings stay readable until the owner clears them or scans again.
+const WARNING_LIMIT = 1000;
 
 interface ScanStats {
   posts: number;
@@ -28,6 +31,7 @@ interface ImportCheckpoint {
   importedCount: number;
   progress: number;
   warningCount?: number;
+  warnings?: string[];
   logs: string[];
   lastUpdated: string;
 }
@@ -48,6 +52,7 @@ export const WPMigrator: React.FC = () => {
   const [skippedCount, setSkippedCount] = useState(0);
   const [importedCount, setImportedCount] = useState(0);
   const [warningCount, setWarningCount] = useState(0);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [nextBatchIndex, setNextBatchIndex] = useState(0);
   const [logs, setLogs] = useState<string[]>([]);
   const [resumeCheckpoint, setResumeCheckpoint] = useState<ImportCheckpoint | null>(null);
@@ -55,6 +60,15 @@ export const WPMigrator: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(WARNINGS_KEY) || 'null');
+      if (Array.isArray(saved?.warnings)) {
+        setWarnings(saved.warnings.map(String));
+        setWarningCount(Number(saved.count) || saved.warnings.length);
+      }
+    } catch {
+      // Ignore a malformed list.
+    }
     try {
       const raw = window.localStorage.getItem(CHECKPOINT_KEY);
       if (!raw) return;
@@ -68,6 +82,16 @@ export const WPMigrator: React.FC = () => {
       // Ignore malformed checkpoints.
     }
   }, []);
+
+  const clearWarnings = () => {
+    try {
+      window.localStorage.removeItem(WARNINGS_KEY);
+    } catch {
+      // Ignore storage failures.
+    }
+    setWarningCount(0);
+    setWarnings([]);
+  };
 
   const clearCheckpoint = () => {
     try {
@@ -103,6 +127,7 @@ export const WPMigrator: React.FC = () => {
       importedCount,
       progress,
       warningCount,
+      warnings,
       logs,
       lastUpdated: new Date().toISOString(),
       ...overrides,
@@ -124,6 +149,7 @@ export const WPMigrator: React.FC = () => {
     setImportedCount(resumeCheckpoint.importedCount || 0);
     setProgress(resumeCheckpoint.progress || 0);
     setWarningCount(resumeCheckpoint.warningCount || 0);
+    setWarnings(resumeCheckpoint.warnings || []);
     setLogs(resumeCheckpoint.logs || []);
     setStep('ready');
     toast.success('Importer checkpoint restored. Ready to resume.');
@@ -163,7 +189,7 @@ export const WPMigrator: React.FC = () => {
         setSkippedCount(0);
         setImportedCount(0);
         setProgress(0);
-        setWarningCount(0);
+        clearWarnings();
         setLogs([]);
         setStep('ready');
 
@@ -202,6 +228,8 @@ export const WPMigrator: React.FC = () => {
     let activeSourceSiteUrl = sourceSiteUrl;
     let activeSourceBlogUrl = sourceBlogUrl;
     let logBuffer = [...initialLogs];
+    let warningBuffer = [...warnings];
+    let warningTotal = warningCount;
 
     const pushLog = (message: string) => {
       logBuffer = [message, ...logBuffer].slice(0, 50);
@@ -254,8 +282,8 @@ export const WPMigrator: React.FC = () => {
         processedSoFar = Number(result.processed_total ?? processedSoFar + processedInBatch);
         skippedSoFar = Number(result.skipped_total ?? skippedSoFar + skippedInBatch);
         importedSoFar = Number(result.imported_total ?? importedSoFar + importedInBatch);
-        const serverWarnings = Number(result.warning_count || 0);
-        setWarningCount(serverWarnings);
+        warningTotal = Number(result.warning_count || 0);
+        setWarningCount(warningTotal);
 
         const percent = result.has_more
           ? Math.min(95, Math.round((processedSoFar / Math.max(1, totalItems)) * 95))
@@ -277,7 +305,10 @@ export const WPMigrator: React.FC = () => {
           result.errors.forEach((message: string) => pushLog(`Error: ${message}`));
         }
         if (Array.isArray(result.warnings)) {
-          result.warnings.forEach((message: string) => pushLog(`Warning: ${message}`));
+          warningBuffer = [...warningBuffer, ...(result.warnings as string[])].slice(
+            -WARNING_LIMIT
+          );
+          setWarnings(warningBuffer);
         }
         if (result.phase === 'links' && result.has_more && !result.paused) {
           pushLog('Resolving imported links and source redirects...');
@@ -291,7 +322,8 @@ export const WPMigrator: React.FC = () => {
           skippedCount: skippedSoFar,
           importedCount: importedSoFar,
           progress: percent,
-          warningCount: serverWarnings,
+          warningCount: warningTotal,
+          warnings: warningBuffer,
           logs: logBuffer,
         });
         if (checkpoint) persistCheckpoint(checkpoint);
@@ -305,7 +337,7 @@ export const WPMigrator: React.FC = () => {
         }
 
         if (!result.has_more) {
-          if (serverWarnings > 0) {
+          if (warningTotal > 0) {
             toast('Import completed with warnings. Review the migration summary.', {
               duration: 6000,
             });
@@ -320,6 +352,17 @@ export const WPMigrator: React.FC = () => {
 
       setStep('complete');
       setNextBatchIndex(0);
+      try {
+        // The owner leaves this page to repair an article, and a second import cannot repeat these.
+        if (warningBuffer.length > 0) {
+          window.localStorage.setItem(
+            WARNINGS_KEY,
+            JSON.stringify({ count: warningTotal, warnings: warningBuffer })
+          );
+        }
+      } catch {
+        // Ignore storage failures.
+      }
       clearCheckpoint();
     } catch (error) {
       pushLog(`Import paused: ${String(error)}`);
@@ -336,6 +379,8 @@ export const WPMigrator: React.FC = () => {
         skippedCount: skippedSoFar,
         importedCount: importedSoFar,
         progress: pausedProgress,
+        warningCount: warningTotal,
+        warnings: warningBuffer,
         logs: logBuffer,
       });
       if (checkpoint) persistCheckpoint(checkpoint);
@@ -567,7 +612,7 @@ export const WPMigrator: React.FC = () => {
                 {warningCount > 0 ? <AlertTriangle size={20} /> : <CheckCircle size={20} />}
                 <span className="font-medium">
                   {warningCount > 0
-                    ? `Import completed with ${warningCount} warning(s). Review the log and imported content.`
+                    ? `Import completed with ${warningCount} warning(s). Review the list below and the imported content.`
                     : 'Import completed. Verify your posts, pages and media.'}
                 </span>
               </div>
@@ -585,7 +630,7 @@ export const WPMigrator: React.FC = () => {
                   setSkippedCount(0);
                   setImportedCount(0);
                   setProgress(0);
-                  setWarningCount(0);
+                  clearWarnings();
                   setLogs([]);
                   setSafetyChecked(false);
                   if (fileInputRef.current) fileInputRef.current.value = '';
@@ -597,6 +642,39 @@ export const WPMigrator: React.FC = () => {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div
+          role="region"
+          aria-label="Import warnings"
+          tabIndex={0}
+          className="mt-6 max-h-72 overflow-y-auto rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-bold">
+              {step === 'upload' ? 'Warnings from the last import' : 'Warnings'} ({warningCount})
+            </h3>
+            {step === 'upload' && (
+              <button type="button" onClick={clearWarnings} className="font-bold underline">
+                Clear list
+              </button>
+            )}
+          </div>
+          {warningCount > warnings.length && (
+            <p className="mt-1">
+              Showing the latest {warnings.length}. {warningCount - warnings.length} earlier
+              warnings are not listed.
+            </p>
+          )}
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {warnings.map((warning, i) => (
+              <li key={i} className="break-words">
+                {warning}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

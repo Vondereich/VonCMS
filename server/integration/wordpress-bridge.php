@@ -624,6 +624,83 @@ bridgeCheck(
   'The copied folder must stay as the owner left it',
 );
 
+// Copies from an earlier import are reused, also from another month, once the old site is gone.
+preg_match('~/uploads/(\d{4}/\d{2}/photo20one_[^"]+\.png)~', (string) $imageRow['content'], $copy);
+mkdir($fixture . '/uploads/2020/01', 0700, true);
+$olderCopy = '2020/01/' . basename($copy[1]);
+rename($fixture . '/uploads/' . $copy[1], $fixture . '/uploads/' . $olderCopy);
+rename($fixture . '/wp-content', $fixture . '/wp-content-gone');
+$blank = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+$cover = $imageBase . '2025/03/cover.png';
+$lazyImages = [
+  'lazy-inline' => [$blank, $cover, '~^/blog/uploads/.*/cover_~'],
+  'lazy-old-placeholder' => [$imageSources['copied'], $cover, '~^/blog/uploads/.*/cover_~'],
+  'lazy-outside-blank' => ['https://cdn.invalid/blank.gif', $cover, '~^/blog/uploads/.*/cover_~'],
+  'lazy-outside' => [$blank, 'https://cdn.invalid/real.png', '~^https://cdn\.invalid/real\.png$~'],
+  'lazy-gone' => [$blank, $imageBase . '2025/03/lazy-gone.png', '~/2025/03/lazy-gone\.png$~'],
+  'lazy-good-src' => [
+    $imageSources['copied'],
+    $imageBase . '2025/03/large-gone.png',
+    '~^/blog/uploads/.*/photo20one_~',
+  ],
+];
+$lazyHtml = '';
+foreach ($lazyImages as $name => [$src, $dataSrc]) {
+  $lazyHtml .= '<img alt="' . $name . '" src="' . $src . '" data-src="' . $dataSrc . '">';
+}
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml(
+    str_replace(
+      '<p>R&amp;D café ',
+      '<p><img src="' .
+        $imageSources['copied'] .
+        '">' .
+        $lazyHtml .
+        '<img src="https://cdn.invalid/resize?src=' .
+        $imageBase .
+        '2025/03/a.png">',
+      bridgeItem('later-images'),
+    ) .
+      implode(
+        '',
+        array_map(
+          static fn(
+            $url,
+          ) => '<item><title>File</title><wp:post_id>80</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
+            $url .
+            '</wp:attachment_url></item>',
+          [$imageBase . '2025/03/cover.png', 'https://cdn.invalid/outside.png', ''],
+        ),
+      ),
+  ),
+);
+$response = bridgeRequest($file);
+rename($fixture . '/wp-content-gone', $fixture . '/wp-content');
+bridgeCheck(
+  $response['warnings'] === [
+    "Could not copy 2 images of 'later-images' from the old site: lazy-gone.png, large-gone.png. Add them to the article again.",
+  ],
+  'Only a really missing image may be reported: ' . json_encode($response['warnings']),
+);
+$laterContent = (string) $pdo
+  ->query("SELECT content FROM posts WHERE slug = 'later-images'")
+  ->fetchColumn();
+bridgeCheck(
+  str_contains($laterContent, 'src="/blog/uploads/' . $olderCopy . '"') &&
+    preg_match('~src="/blog/uploads/\d{4}/\d{2}/cover_[^"]+\.png"~', $laterContent) === 1,
+  'An earlier copy was not reused: ' . $laterContent,
+);
+foreach ($lazyImages as $name => [, , $expected]) {
+  preg_match('/<img[^>]*alt="' . $name . '"[^>]*>/', $laterContent, $tag);
+  preg_match('/ src="([^"]*)"/', $tag[0] ?? '', $shown);
+  bridgeCheck(
+    preg_match($expected, $shown[1] ?? '') === 1,
+    "Wrong picture for $name: " . ($tag[0] ?? 'image lost'),
+  );
+}
+
 // WordPress lets a Page and a Post share one address and keeps trashed items in its export.
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 $sharedXml = bridgeXml(
