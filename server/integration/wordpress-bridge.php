@@ -547,11 +547,16 @@ $imageSources = [
   'copied' => $imageBase . '2025/03/photo%20one.png',
   'other-scheme' => 'http://www.source.invalid/wp-content/uploads/2025/03/cover.png',
   'same-domain' => 'https://target.invalid/blog/wp-content/uploads/2025/03/cover.png',
+  'broken-name' => $imageBase . '2025/03/%ff.png',
   'missing' => $imageBase . '2025/03/missing.png',
   'not-an-image' => $imageBase . '2025/03/fake.png',
   'traversal' => $imageBase . '../../outside.png',
   'encoded-traversal' => $imageBase . '%2e%2e/%2e%2e/outside.png',
   'other-site' => 'https://other.invalid/wp-content/uploads/2025/03/cover.png',
+  'same-domain-missing' => 'https://target.invalid/blog/wp-content/uploads/2025/03/gone.png',
+  'missing-again' => $imageBase . '2025/03/missing.png',
+  'external' => 'https://cdn.invalid/banner.png',
+  'inline' => 'data:image/png;base64,' . base64_encode($png),
 ];
 $imageItem = str_replace(
   ['<p>R&amp;D café ', '<wp:postmeta>'],
@@ -576,13 +581,23 @@ file_put_contents(
     $imageItem .
       '<item><title>Cover</title><wp:post_id>77</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
       $imageBase .
-      '2025/03/cover.png</wp:attachment_url></item>',
+      '2025/03/cover.png</wp:attachment_url></item><item><title>Guide</title><wp:post_id>78</wp:post_id><wp:post_type>attachment</wp:post_type><wp:attachment_url>' .
+      $imageBase .
+      '2025/03/guide.pdf</wp:attachment_url></item>',
   ),
 );
 $response = bridgeRequest($file);
 bridgeCheck(
   ($response['success'] ?? false) && !($response['paused'] ?? false),
   'Import with copied images failed: ' . json_encode($response),
+);
+// Seven different old uploads are missing: a repeated one counts once, outside images never do.
+bridgeCheck(
+  $response['warnings'] === [
+    "Could not copy 7 images of 'uploaded-images' from the old site: ?.png, missing.png, fake.png and more. Add them to the article again.",
+    'Could not copy 1 Media Library file from the old site.',
+  ],
+  'Images that were not copied must be named: ' . json_encode($response['warnings']),
 );
 $imageRow = $pdo
   ->query("SELECT content, image_url FROM posts WHERE slug = 'uploaded-images'")

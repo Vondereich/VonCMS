@@ -754,10 +754,17 @@ function find_copied_import_image(string $absoluteUrl, array $siteUrls): ?string
  * @param string $targetSiteUrl
  * @param PDO $conn
  * @param int $uploadedBy
+ * @param array<string, true> $missing Addresses of old uploads that could not be copied
  * @return string|null
  */
-function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $uploadedBy)
-{
+function rehost_import_image_url(
+  $url,
+  $sourceBaseUrls,
+  $targetSiteUrl,
+  $conn,
+  $uploadedBy,
+  array &$missing = [],
+) {
   /** @var array<string, array{url: string, physical_path: string}> $cache */
   static $cache = [];
 
@@ -767,6 +774,10 @@ function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $
     $copiedImage === null &&
     !should_rehost_import_image($absoluteUrl, $sourceBaseUrls, $targetSiteUrl)
   ) {
+    // An old upload on this same domain has no other server to be copied from.
+    if (stripos($absoluteUrl, '/wp-content/uploads/') !== false) {
+      $missing[$absoluteUrl] = true;
+    }
     return null;
   }
 
@@ -778,6 +789,8 @@ function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $
     unset($cache[$absoluteUrl]);
   }
 
+  // Missing until a copy is in place, whichever step below fails.
+  $missing[$absoluteUrl] = true;
   $uploadContext = get_import_upload_context($targetSiteUrl);
   if (!$uploadContext) {
     return null;
@@ -829,6 +842,7 @@ function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $
     register_imported_media($conn, $relativePath, $mimeType, $size, $uploadedBy, $filename);
     $localUrl = $uploadContext['url_prefix'] . $filename;
     $cache[$absoluteUrl] = ['url' => $localUrl, 'physical_path' => $targetPath];
+    unset($missing[$absoluteUrl]);
     return $localUrl;
   }
 
@@ -863,6 +877,7 @@ function rehost_import_image_url($url, $sourceBaseUrls, $targetSiteUrl, $conn, $
 
   $localUrl = $uploadContext['url_prefix'] . $filename;
   $cache[$absoluteUrl] = ['url' => $localUrl, 'physical_path' => $targetPath];
+  unset($missing[$absoluteUrl]);
 
   return $localUrl;
 }
@@ -891,6 +906,7 @@ function get_dom_inner_html($node)
  * @param string $targetSiteUrl
  * @param PDO $conn
  * @param int $uploadedBy
+ * @param array<string, true> $missing Addresses of old uploads that could not be copied
  * @return array{html: string, localized: int}
  */
 function localize_imported_media_references(
@@ -899,6 +915,7 @@ function localize_imported_media_references(
   $targetSiteUrl,
   $conn,
   $uploadedBy,
+  array &$missing = [],
 ) {
   $html = (string) $html;
   if ($html === '' || !class_exists('DOMDocument')) {
@@ -965,6 +982,7 @@ function localize_imported_media_references(
       $targetSiteUrl,
       $conn,
       $uploadedBy,
+      $missing,
     );
     if ($localUrl === null) {
       continue;
@@ -1006,6 +1024,31 @@ function localize_imported_media_references(
   libxml_clear_errors();
 
   return ['html' => $updatedHtml, 'localized' => $localized];
+}
+
+/**
+ * @param array<string, true> $missing
+ */
+function describe_missing_import_images(array $missing, string $title): string
+{
+  $count = count($missing);
+  $names = array_map(
+    // A name with broken bytes would make the whole JSON response fail.
+    static fn(string $url): string => mb_substr(
+      mb_scrub(rawurldecode(basename((string) parse_url($url, PHP_URL_PATH))), 'UTF-8'),
+      0,
+      80,
+    ),
+    array_slice(array_keys($missing), 0, 3),
+  );
+  return "Could not copy $count " .
+    ($count === 1 ? 'image' : 'images') .
+    " of '$title' from the old site: " .
+    implode(', ', $names) .
+    ($count > 3 ? ' and more' : '') .
+    '. Add ' .
+    ($count === 1 ? 'it' : 'them') .
+    ' to the article again.';
 }
 
 function rollback_imported_media_since(PDO $conn, int $checkpoint): void

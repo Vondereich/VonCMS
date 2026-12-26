@@ -177,7 +177,7 @@ function voncms_wp_inspect_document(string $path, ?callable $readAddress = null)
 
 /**
  * Reject damaged saved bookkeeping before resuming any import writes.
- * @return array{version: 1, fingerprint: string, target: string, permalinks: string, inspection: array{source_site_url: string, source_blog_url: string, attachments: array<array-key,string>, addresses: array<array-key,bool>}, offset: int, imported: int, skipped: int, records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, import_complete: bool, links_offset: int, warning_count: int, source_site_url: string, source_blog_url: string}
+ * @return array{version: 1, fingerprint: string, target: string, permalinks: string, inspection: array{source_site_url: string, source_blog_url: string, attachments: array<array-key,string>, addresses: array<array-key,bool>}, offset: int, imported: int, skipped: int, records: array<array-key,array{type: string, id: string, slug: string, source: string, path: string, hash: string, created: bool, public: bool}>, import_complete: bool, links_offset: int, warning_count: int, missing_media: int, source_site_url: string, source_blog_url: string}
  */
 function voncms_wp_validate_import_state(mixed $state): array
 {
@@ -263,6 +263,7 @@ function voncms_wp_validate_import_state(mixed $state): array
     'import_complete' => $state['import_complete'],
     'links_offset' => $linksOffset,
     'warning_count' => $counter($state['warning_count'] ?? null),
+    'missing_media' => $counter($state['missing_media'] ?? 0),
     'source_site_url' => $text($state['source_site_url'] ?? ''),
     'source_blog_url' => $text($state['source_blog_url'] ?? ''),
   ];

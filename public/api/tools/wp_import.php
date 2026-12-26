@@ -163,6 +163,7 @@ try {
       'import_complete' => false,
       'links_offset' => 0,
       'warning_count' => 0,
+      'missing_media' => 0,
     ];
     voncms_wp_save_import_state($statePath, $state);
   }
@@ -323,6 +324,7 @@ try {
           save_imported_media_text($conn, $localized, voncms_wp_attachment_text($sxe, $wp));
           debug_log("Localized attachment: $attachmentUrl -> $localized");
         } else {
+          $state['missing_media']++;
           debug_log("Skipped attachment: $attachmentUrl");
         }
       }
@@ -438,12 +440,14 @@ try {
           );
         }
         $metadata = voncms_wp_import_metadata($sxe, $wp, $warnings);
+        $missingImages = [];
         $localizedContent = localize_imported_media_references(
           $rawContent,
           $sourceBaseUrls,
           $targetSiteUrl,
           $conn,
           $authorId,
+          $missingImages,
         );
         $GLOBALS['voncms_wp_import_current_url'] = (string) $sxe->link;
         try {
@@ -496,6 +500,7 @@ try {
                 $targetSiteUrl,
                 $conn,
                 $authorId,
+                $missingImages,
               );
               if ($localizedFeaturedImage !== null) {
                 $imageUrl = $localizedFeaturedImage;
@@ -513,6 +518,7 @@ try {
               $targetSiteUrl,
               $conn,
               $authorId,
+              $missingImages,
             );
             if ($localizedFeaturedImage !== null) {
               $imageUrl = $localizedFeaturedImage;
@@ -598,6 +604,9 @@ try {
           $imported++;
           debug_log("Imported Page: $title");
         }
+        if ($missingImages !== []) {
+          $warnings[] = describe_missing_import_images($missingImages, $title);
+        }
       } catch (Throwable $e) {
         rollback_imported_media_since($conn, $mediaCheckpoint);
         $duplicate = $conn->prepare(
@@ -668,6 +677,12 @@ try {
   $state['imported'] += $imported;
   $state['skipped'] += $skipped;
   $state['import_complete'] = !$hasMore && !$batchFailed;
+  if ($state['import_complete'] && $state['missing_media'] > 0) {
+    $warnings[] =
+      "Could not copy {$state['missing_media']} Media Library " .
+      ($state['missing_media'] === 1 ? 'file' : 'files') .
+      ' from the old site.';
+  }
   $state['warning_count'] += count($warnings);
   $state['source_site_url'] = $sourceSiteUrl;
   $state['source_blog_url'] = $sourceBlogUrl;
