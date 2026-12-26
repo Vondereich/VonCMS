@@ -42,10 +42,12 @@ export const AdBlock: React.FC<AdBlockProps> = ({ content, className, slotId }) 
         sandboxedAdContent: true,
       };
       const activeMarkup = /<(script|iframe|style|form|input|button|select|textarea)(?:\s|\/?>)/i;
+      // Sanitized first, so a script inside an HTML comment does not count as part of the ad.
+      const boundedContent = sanitizeHtml(content, adOptions);
       // Google also bans AdSense in floating boxes, so popups never get the in-page unit.
-      const adsense = slotId === 'popup' ? null : readAdsenseUnits(content);
+      const adsense = slotId === 'popup' ? null : readAdsenseUnits(boundedContent);
       if (adsense) {
-        const unitContent = sanitizeHtml(adsense.markup, adOptions);
+        const unitContent = sanitizeHtml(content, { ...adOptions, FORBID_TAGS: ['script'] });
         if (!activeMarkup.test(unitContent)) {
           return {
             safeContent: unitContent,
@@ -54,7 +56,6 @@ export const AdBlock: React.FC<AdBlockProps> = ({ content, className, slotId }) 
           };
         }
       }
-      const boundedContent = sanitizeHtml(content, adOptions);
       const isolatedContent = sanitizeHtml(content, {
         ...adOptions,
         preserveSandboxedAdStyles: true,

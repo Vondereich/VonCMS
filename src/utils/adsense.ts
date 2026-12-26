@@ -7,15 +7,15 @@ import { isAdsensePublisher } from './googleCodes';
  */
 const LOADER_URL = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
 const LOADER_TAG =
-  /<script\b[^>]*\ssrc=["']?(?:https:)?\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js(?:\?[^"'\s>]*)?["']?(?=[\s>])[^>]*>\s*<\/script\s*>/gi;
+  /^<script\b[^>]*\ssrc=["']?(?:https:)?\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js(?:\?[^"'\s>]*)?["']?(?=[\s>])[^>]*>\s*<\/script\s*>/i;
 const REQUEST_TAG =
-  /<script>\s*\(\s*(?:window\.)?adsbygoogle\s*=\s*window\.adsbygoogle\s*\|\|\s*\[\s*\]\s*\)\s*\.push\(\s*\{\s*\}\s*\)\s*;?\s*<\/script\s*>/gi;
+  /^<script>\s*\(\s*(?:window\.)?adsbygoogle\s*=\s*window\.adsbygoogle\s*\|\|\s*\[\s*\]\s*\)\s*\.push\(\s*\{\s*\}\s*\)\s*;?\s*<\/script\s*>/i;
 
 const attribute = (tag: string, name: string): string =>
   new RegExp(`\\s${name}=["']([^"']*)["']`, 'i').exec(tag)?.[1] ?? '';
 
-/** Returns the unit markup without its two standard scripts, or null for any other snippet. */
-export const readAdsenseUnits = (content: string): { markup: string; client: string } | null => {
+/** Recognize standard units. Only the HTML sanitizer may remove scripts from their markup. */
+export const readAdsenseUnits = (content: string): { client: string } | null => {
   const units = content.match(/<ins\b[^>]*>/gi) ?? [];
   const valid = units.every(
     (unit) =>
@@ -24,10 +24,12 @@ export const readAdsenseUnits = (content: string): { markup: string; client: str
       /^\d+$/.test(attribute(unit, 'data-ad-slot'))
   );
   if (!units[0] || !valid) return null;
-  return {
-    markup: content.replace(LOADER_TAG, '').replace(REQUEST_TAG, ''),
-    client: attribute(units[0], 'data-ad-client'),
-  };
+  // A mixed snippet needs the sandbox, even when it contains a valid AdSense unit.
+  for (const match of content.matchAll(/<script\b/gi)) {
+    const script = content.slice(match.index);
+    if (!LOADER_TAG.test(script) && !REQUEST_TAG.test(script)) return null;
+  }
+  return { client: attribute(units[0], 'data-ad-client') };
 };
 
 const requestedUnits = new WeakSet<Element>();

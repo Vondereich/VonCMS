@@ -856,6 +856,8 @@ function checkAdsManager() {
     else shared.AdBlock = previousAdBlock;
   }
 
+  // Stand in for DOMPurify when scripts are forbidden: any other fixture keeps only its unit.
+  const sanitizedUnits = new Map();
   const adReact = {
     ...React,
     useRef: () => ({ current: null }),
@@ -864,7 +866,13 @@ function checkAdsManager() {
   };
   const AdBlock = load('src/themes/shared/components/AdBlock.tsx', adReact, {
     'react-router': { useLocation: () => ({ pathname: '/zangetsu/' }) },
-    '../../../utils/security': { sanitizeHtml: (html) => html, AD_ALLOWED_STYLE_PROPS: new Set() },
+    '../../../utils/security': {
+      sanitizeHtml: (html, options) =>
+        options.FORBID_TAGS?.includes('script')
+          ? (sanitizedUnits.get(html) ?? (html.includes('<style>') ? html : adsenseUnit))
+          : html,
+      AD_ALLOWED_STYLE_PROPS: new Set(),
+    },
     '../../../utils/adsense': load('src/utils/adsense.ts', React, {
       './googleCodes': load('src/utils/googleCodes.ts'),
     }),
@@ -893,11 +901,14 @@ function checkAdsManager() {
     '<script>\n     (adsbygoogle = window.adsbygoogle || []).push({});\n</script>';
   const adsense = `${adsenseLoader}\n<!-- unit -->\n${adsenseUnit}\n${adsensePush}`;
   // Google does not allow AdSense inside a frame, so its own unit code renders in the page.
-  for (const content of [
-    adsense,
+  sanitizedUnits.set(adsense, adsenseUnit);
+  sanitizedUnits.set(
     `<div style="text-align: center;">${adsense}</div>`,
-    `${adsenseUnit}${adsensePush}`,
-  ]) {
+    `<div style="text-align: center;">${adsenseUnit}</div>`
+  );
+  sanitizedUnits.set(`${adsenseUnit}${adsensePush}`, adsenseUnit);
+  sanitizedUnits.set(`${adsense}${adsense}`, adsenseUnit + adsenseUnit);
+  for (const content of sanitizedUnits.keys()) {
     const html = render(AdBlock, { content, slotId: 'header' });
     assert.match(html, /<ins class="adsbygoogle"[^>]*data-ad-slot="1234567890"/);
     assert.doesNotMatch(html, /<script/i, 'pasted scripts never reach the page');
@@ -906,6 +917,7 @@ function checkAdsManager() {
   for (const [content, slotId] of [
     [adsense, 'popup'],
     [`${adsense}<script>window.qa=1</script>`, 'header'],
+    [`<SCRIPT type="application/json">{}</SCRIPT>${adsense}`, 'header'],
     [`${adsense}<script src="https://example.org/ad.js"></script>`, 'header'],
     [`${adsense}<style>body{color:red}</style>`, 'header'],
     [adsense.replace('push({})', 'push({google_ad_client:qa()})'), 'header'],

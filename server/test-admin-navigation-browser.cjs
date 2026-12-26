@@ -490,7 +490,8 @@ async function main() {
         logoUrl:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+(headerCase.shape==='square'?150:500)+'" height="150"><rect width="100%" height="100%" fill="black"/></svg>')}:settings;
       const headerUser=!headerCase||headerCase.auth==='user'?user:null;
       const [ad,setAd]=React.useState('<script>document.body.textContent="QA frame"</script>');
-      React.useEffect(()=>{window.__qaRerender=()=>setTick(v=>v+1);window.__qaSetHeaderCase=setHeaderCase;window.__qaSetDark=setDark;window.__qaSetAd=setAd;window.__qaSanitizeHtml=sanitizeHtml;window.__qaReplaceAd=()=>setAd('<span>QA replacement banner</span>');window.__qaReady=true},[]);
+      const [adSlot,setAdSlot]=React.useState('hooks');
+      React.useEffect(()=>{window.__qaRerender=()=>setTick(v=>v+1);window.__qaSetHeaderCase=setHeaderCase;window.__qaSetDark=setDark;window.__qaSetAd=setAd;window.__qaSetAdSlot=setAdSlot;window.__qaSanitizeHtml=sanitizeHtml;window.__qaReplaceAd=()=>setAd('<span>QA replacement banner</span>');window.__qaReady=true},[]);
       return React.createElement(React.Fragment,{},React.createElement('output',{id:'qa-render'},tick),
         React.createElement('output',{id:'qa-header-case',hidden:true},JSON.stringify(headerCase)),
         React.createElement(ActiveTheme,{posts:[],pages:[],comments:[],allUsers:[user],settings:headerSettings,user:headerUser,
@@ -502,7 +503,7 @@ async function main() {
           onLogin:action('login'),onLogout:action('logout'),onAddComment:action('comment'),
           onLikeComment:action('like'),onReplyComment:action('reply')}),
         React.createElement('section',{id:'qa-newsletter'},React.createElement(Newsletter,{settings,onUpdateSettings:()=>{throw new Error('No fixture save allowed')}})),
-        React.createElement('section',{id:'qa-ad'},React.createElement(AdBlock,{content:ad,slotId:'hooks'})));
+        React.createElement('section',{id:'qa-ad'},React.createElement(AdBlock,{content:ad,slotId:adSlot})));
     }
     createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,{basename:base||undefined},React.createElement(Fixture)));
   `;
@@ -6629,11 +6630,11 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           await evaluate('document.querySelector("#qa-ad iframe").style.height'),
           '90px'
         );
-        await evaluate(
-          `window.__qaOldFrame=document.querySelector('#qa-ad iframe');window.dispatchEvent(new MessageEvent('message',{source:window.__qaOldFrame.contentWindow,data:{type:'adHeight',height:50000}}));true`
-        );
+        // Read in the same step: the frame soon reports its real height again.
         assert.equal(
-          await evaluate('document.querySelector("#qa-ad iframe").style.height'),
+          await evaluate(
+            `window.__qaOldFrame=document.querySelector('#qa-ad iframe');window.dispatchEvent(new MessageEvent('message',{source:window.__qaOldFrame.contentWindow,data:{type:'adHeight',height:50000}}));window.__qaOldFrame.style.height`
+          ),
           '10000px'
         );
         await evaluate(
@@ -6821,6 +6822,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             `${key}: the advertiser page must keep its own cookies and storage`
           );
         }
+        // Fixture units must never reach Google.
+        await send('Network.enable');
+        await send('Network.setBlockedURLs', { urls: ['*googlesyndication.com*'] });
         // AdSense units run in the page: one Google loader, and one request for each unit.
         const unit = (slot) =>
           `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000" crossorigin="anonymous"></script><ins class="adsbygoogle" style="display:block; text-align:center;" data-ad-client="ca-pub-0000000000000000" data-ad-slot="${slot}" data-ad-layout="in-article" data-ad-format="fluid"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
@@ -6858,6 +6862,52 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             ],
           }
         );
+        const adState = () =>
+          evaluate(`(()=>{const box=document.querySelector('#qa-ad'),frame=box.querySelector('iframe');
+            return {units:[...box.querySelectorAll('ins')].map(item=>item.dataset.adSlot),pageScripts:box.querySelectorAll('script').length,
+              requests:window.adsbygoogle.length,loaders:document.querySelectorAll('script[src*="adsbygoogle.js"]').length,
+              sandbox:frame&&frame.getAttribute('sandbox')}})()`);
+        await evaluate(
+          `window.__qaSetAd(${JSON.stringify(`${unit(1234567892)}<!-- old ad: <script src="https://example.org/old.js"></script> -->${unit(1234567893)}`)})`
+        );
+        await wait(`document.querySelectorAll('#qa-ad ins').length===2`);
+        await evaluate('window.__qaRerender()');
+        await pause(100);
+        const twoUnits = {
+          units: ['1234567892', '1234567893'],
+          pageScripts: 0,
+          requests: 4,
+          loaders: 1,
+          sandbox: null,
+        };
+        assert.deepEqual(
+          await adState(),
+          twoUnits,
+          'Two units in one snippet both run once, whatever an HTML comment holds'
+        );
+        // Other scripts, and every popup, stay in the frame without the site's origin.
+        for (const [content, slot] of [
+          [`${unit(1234567894)}<script>window.qaExtra=1</script>`, 'hooks'],
+          [`${unit(1234567895)}<SCRIPT type="application/json">{}</SCRIPT>`, 'hooks'],
+          [unit(1234567896), 'popup'],
+        ]) {
+          await evaluate(
+            `window.__qaSetAdSlot(${JSON.stringify(slot)});window.__qaSetAd(${JSON.stringify(content)})`
+          );
+          await wait(
+            `document.querySelector('#qa-ad iframe')?.srcdoc.includes(${JSON.stringify(content.match(/data-ad-slot="(\d+)"/)[1])})`
+          );
+          const state = await adState();
+          assert.deepEqual(
+            { ...state, sandbox: null },
+            { ...twoUnits, units: [] },
+            'A sandboxed ad adds no unit, script or request to the page'
+          );
+          assert.match(state.sandbox, /^allow-scripts /);
+          assert.doesNotMatch(state.sandbox, /allow-same-origin/);
+          assert.equal(await evaluate('typeof window.qaExtra'), 'undefined');
+        }
+        await evaluate(`window.__qaSetAdSlot('hooks')`);
         await evaluate('window.__qaReplaceAd()');
         for (const width of [390, 820]) {
           await metrics(width, 850);
