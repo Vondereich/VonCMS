@@ -200,7 +200,7 @@ if (
       !voncms_schema_has_capability($pdo, 'analytics_sessions')
     ) {
       ResponseHelper::sendError(
-        'Run Database Schema Repair before enabling Balanced or Hybrid analytics.',
+        'Run Database Repair before enabling Balanced or Hybrid analytics.',
         409,
       );
     }
