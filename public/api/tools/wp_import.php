@@ -275,14 +275,6 @@ try {
 
       // Try parsing date
       $date = (string) $sxe->date;
-      if (empty($date)) {
-        $date = date('Y-m-d H:i:s');
-      }
-    }
-
-    // Fallback for date if empty
-    if (empty($date)) {
-      $date = date('Y-m-d H:i:s');
     }
 
     if (!in_array($postType, ['post', 'page', 'attachment'], true)) {
@@ -368,6 +360,8 @@ try {
         'Password-protected item imported as Draft; WordPress passwords are not transferred: ' .
         $title;
     }
+    // An item without a date gets the time of its import, which says nothing about the next one.
+    $sourceDate = voncms_wp_source_date($date);
     $date = voncms_wp_import_date($date);
 
     $sourceSlug = $slug;
@@ -376,7 +370,7 @@ try {
       $postType,
       $sourceAddress,
       $title,
-      $date,
+      $sourceDate,
       (string) $sxe->link,
       voncms_wp_redirected_items($conn, $postType, (string) $sxe->link, $targetSiteUrl),
       $state['inspection']['addresses'],
@@ -401,7 +395,10 @@ try {
     if ($existing) {
       $skipped++;
       debug_log("Skipped duplicate (Check): $slug");
-      if ((string) $existing['title'] !== $title) {
+      if (
+        (string) $existing['title'] !== $title ||
+        ($sourceDate !== '' && (string) $existing['created_at'] !== $sourceDate)
+      ) {
         $warnings[] = "Skipped '$title' because '{$existing['title']}' already uses its address '$slug'.";
       }
 

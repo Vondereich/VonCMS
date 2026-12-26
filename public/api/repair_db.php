@@ -1,6 +1,6 @@
 <?php
 /**
- * VonCMS - Database Schema Repair API
+ * VonCMS - Database Repair API
  * Checks for missing tables, columns, and indexes and fixes them automatically.
  */
 
@@ -428,7 +428,7 @@ try {
     }
     if (!RelatedPostIndex::repair($pdo)) {
       $repairResult['warnings'][] =
-        'The Related Posts archive index is pending. Run Repair Database again to continue indexing.';
+        'The Related Posts archive index is pending. Run Database Repair again to continue indexing.';
       if ($repairResult['message'] === 'Database schema is healthy. No schema repairs needed.') {
         $repairResult['message'] =
           'Database structure is healthy. Related Posts archive indexing is pending.';

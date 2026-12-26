@@ -920,6 +920,138 @@ bridgeCheck(
   'A redirect hid a new article: ' . json_encode($response),
 );
 
+// One coincidence must not hide a new article or send its links to another one.
+$importItems = static function (string $items) use ($fixture): array {
+  $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+  file_put_contents($fixture . '/uploads/temp/' . $file, bridgeXml($items));
+  $warnings = [];
+  do {
+    $response = bridgeRequest($file);
+    bridgeCheck(
+      ($response['success'] ?? false) && ($response['errors'] ?? []) === [],
+      'An identity case stopped the import: ' . json_encode($response),
+    );
+    $warnings = array_merge($warnings, $response['warnings']);
+  } while ($response['has_more']);
+  return [$response['imported_total'], $response['skipped_total'], $warnings];
+};
+$addPost = $pdo->prepare(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES (?,?,'Kept','published',1,?,?)",
+);
+$addRedirect = $pdo->prepare('INSERT INTO redirects (source_url,target_url) VALUES (?,?)');
+$sameSecond = '2025-01-02 09:30:00';
+$otherDate = '2024-05-05 00:00:00';
+foreach (
+  [
+    // New slug, its title, the redirect target, and the unrelated article already there.
+    ['toko', 'New shop', '/blog/kedai', 'kedai', 'Old shop', $sameSecond],
+    ['warung', 'New stall', '/blog/gerai', 'gerai', 'New stall', $otherDate],
+    ['covid', 'Covid', '/blog/covid-19', 'covid-19', 'Covid 19', $otherDate],
+    ['tiket', 'Ticket', 'https://tickets.invalid/tiket-lama', 'tiket-lama', 'Ticket', $sameSecond],
+  ]
+  as [$slug, $title, $to, $otherSlug, $otherTitle, $date]
+) {
+  $addPost->execute([$otherTitle, $otherSlug, $date, $date]);
+  $addRedirect->execute(['/2025/01/02/' . $slug, $to]);
+  $result = $importItems(
+    $namedItem($slug, $title) . str_replace('later-post', $slug, bridgeItem('links-to-' . $slug)),
+  );
+  $newId = $pdo->query("SELECT id FROM posts WHERE slug = '$slug'")->fetchColumn();
+  $body = (string) $pdo
+    ->query("SELECT content FROM posts WHERE slug = 'links-to-$slug'")
+    ->fetchColumn();
+  bridgeCheck(
+    array_slice($result, 0, 2) === [2, 0] &&
+      $newId !== false &&
+      str_contains($body, 'href="https://target.invalid/blog/post/' . $newId . '#part"'),
+    "New article '$slug' was lost or its links go elsewhere: " . json_encode($result) . $body,
+  );
+}
+
+// The same item again, also after an edit here, must stay one article.
+$longSlug = str_repeat('a', 255);
+$pdo
+  ->prepare(
+    "INSERT INTO pages (title,slug,content,status,created_at,updated_at) VALUES ('Long',?,'Kept','published',?,?)",
+  )
+  ->execute([$longSlug, $otherDate, $otherDate]);
+$undated = static fn(
+  string $slug,
+  string $title,
+  string $status = 'publish',
+): string => str_replace(
+  $sameSecond,
+  '0000-00-00 00:00:00',
+  str_replace(
+    $encode($slug) . '</title>',
+    $title . '</title>',
+    bridgeItem($encode($slug), 'post', '', $status),
+  ),
+);
+$noLink = static fn(string $item): string => preg_replace('~<link>.*?</link>~', '', $item) ?? '';
+$importItems($namedItem('majlis', 'Majlis'));
+foreach (
+  [
+    'a similar address in another file' => [$namedItem('majlis-🎉', 'Party'), 1, 'majlis-2'],
+    'two items with one address' => [
+      str_replace(
+        ['<wp:post_type>post', '.invalid/2025/01/02/team/'],
+        ['<wp:post_type>page', '.invalid/team/'],
+        $namedItem('team', 'Team page'),
+      ) . $namedItem('team', 'Team post'),
+      2,
+      'team-2',
+    ],
+    'a full-length address' => [$namedItem($longSlug, 'Long post'), 1, substr($longSlug, 2) . '-2'],
+    'an undated draft' => [$undated('草稿', 'Draft', 'draft'), 1, null],
+    'two undated items without a link' => [
+      $noLink($undated('活动-🎉', 'Event')) . $noLink($undated('活动-🎂', 'Event')),
+      2,
+      null,
+    ],
+  ]
+  as $case => [$items, $total, $numberedSlug]
+) {
+  $first = $importItems($items);
+  sleep($numberedSlug === null ? 1 : 0); // An undated item gets the time of its import.
+  $second = $importItems($items);
+  bridgeCheck(
+    array_slice($first, 0, 2) === [$total, 0] && array_slice($second, 0, 2) === [0, $total],
+    "Import and repeat of $case: " . json_encode([$first, $second]),
+  );
+  if ($numberedSlug !== null) {
+    $edit = $pdo->prepare(
+      "UPDATE posts SET title = 'Edited here', created_at = '2026-02-02 00:00:00' WHERE slug = ?",
+    );
+    $edit->execute([$numberedSlug]);
+    $edited = $edit->rowCount();
+    $third = $importItems($items);
+    bridgeCheck(
+      $edited === 1 && array_slice($third, 0, 2) === [0, $total],
+      "An edited item was imported again, $case: " . json_encode([$edited, $third]),
+    );
+  }
+}
+
+// An address that is taken by another article is named, also when the titles are equal.
+$addPost->execute(['Weekly', 'mingguan', $otherDate, $otherDate]);
+$weekly = $importItems($namedItem('mingguan', 'Weekly'));
+bridgeCheck(
+  array_slice($weekly, 0, 2) === [0, 1] && preg_grep('/^Skipped.*mingguan/', $weekly[2]) !== [],
+  'An article with an equal title was skipped silently: ' . json_encode($weekly),
+);
+// With date permalinks the new article can get the very path that a redirect already uses.
+$pdo->exec("UPDATE settings SET setting_value = 'date' WHERE setting_key = 'permalink_structure'");
+$addPost->execute(['Old stage', 'pentas-lama', $sameSecond, $sameSecond]);
+$addRedirect->execute(['/2025/01/02/pentas', '/blog/2025/01/02/pentas-lama']);
+$shadowed = $importItems($namedItem('pentas', 'New stage'));
+bridgeCheck(
+  $shadowed[0] === 1 && preg_grep('~existing redirect.*/2025/01/02/pentas~', $shadowed[2]) !== [],
+  'A redirect that hides the imported article was not reported: ' . json_encode($shadowed),
+);
+$pdo->exec("UPDATE settings SET setting_value = 'plain' WHERE setting_key = 'permalink_structure'");
+unset($addPost, $addRedirect, $edit);
+
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 file_put_contents(

@@ -61,11 +61,17 @@ function voncms_wp_item_address(string $source): array
   ];
 }
 
-/** A WordPress draft can carry the date 0000-00-00, which no database column accepts. */
-function voncms_wp_import_date(string $value): string
+/** The exported date, or '' without one. A WordPress draft can carry the date 0000-00-00. */
+function voncms_wp_source_date(string $value): string
 {
   $timestamp = str_starts_with(trim($value), '0000') ? false : strtotime($value);
-  return $timestamp === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $timestamp);
+  return $timestamp === false ? '' : date('Y-m-d H:i:s', $timestamp);
+}
+
+/** Every item needs a date that a database column accepts. */
+function voncms_wp_import_date(string $value): string
+{
+  return voncms_wp_source_date($value) ?: date('Y-m-d H:i:s');
 }
 
 /** The first image of an article, used when the export names no featured image. */
@@ -665,6 +671,10 @@ function voncms_wp_redirected_items(
   if (!is_string($destination)) {
     return [];
   }
+  $host = voncms_normalize_redirect_host($destination);
+  if ($host !== '' && $host !== voncms_normalize_redirect_host($target)) {
+    return []; // Another website.
+  }
   // Most permalink styles end in the article's slug, the ID style in its number.
   $name = rawurldecode(basename($destination));
   $isId = $postType === 'post' && preg_match('~/post/[0-9]+$~', $destination) === 1;
@@ -679,6 +689,7 @@ function voncms_wp_redirected_items(
  * Post and a Page share it, and different non-Latin addresses can read the same in Latin letters.
  * The later item gets a numbered address that no other item in the export uses. An item imported
  * earlier keeps the address it received then.
+ * @param string $date The exported date, or '' without one.
  * @param list<array<array-key, bool|float|int|string|null>> $redirected Items its old link redirects to.
  * @param array<array-key, bool> $addresses Addresses in the export; true for a real one.
  * @param array<array-key, array{type: string, id: string, source: string, ...}> $records Items of this import.
@@ -701,33 +712,52 @@ function voncms_wp_available_slug(
     $find->execute([$candidate]);
     return DataBoundary::row($find->fetch(PDO::FETCH_ASSOC));
   };
+  // One equal field can be chance, so both must fit. Without a date only the title is left.
+  $looksSame = static fn(array $row): bool => $row['title'] === $title &&
+    ($date === '' || (string) $row['created_at'] === $date);
   $isThisItem = static function (array $row, bool $trustSlug) use (
     $records,
     $postType,
-    $title,
     $date,
     $link,
+    $looksSame,
   ): bool {
-    $sameText = $row['title'] === $title;
-    $sameDate = (string) $row['created_at'] === $date;
     foreach ($records as $record) {
       if ($record['type'] === $postType && $record['id'] === (string) $row['id']) {
-        return $link !== '' ? $record['source'] === $link : $sameText && $sameDate;
+        return $link !== '' ? $record['source'] === $link : $date !== '' && $looksSame($row);
       }
     }
-    return $trustSlug || $sameText || $sameDate;
+    return $trustSlug || $looksSame($row);
   };
+  $numbered = static function (int $number) use ($slug): string {
+    $suffix = $number === 1 ? '' : '-' . $number;
+    return mb_substr($slug, 0, 255 - strlen($suffix)) . $suffix;
+  };
+  // A converted address must not take the one another item really has.
+  $isReserved = static fn(int $number): bool => $number === 1
+    ? !$exact && ($addresses[$slug] ?? false)
+    : isset($addresses[$numbered($number)]);
 
-  // The redirect of an earlier import tells items of the same second apart. It counts only when the
-  // address, title or date fits too, because an owner can redirect an old path anywhere.
+  // The redirect of an earlier import finds an item that was edited since. An owner can redirect an
+  // old path anywhere, so the target must have the address this item would get now, or its title
+  // and date. A number counts only while every lower address is taken: "covid-19" is not "covid".
   foreach ($redirected as $row) {
     $rowSlug = (string) $row['slug'];
-    if (
-      preg_match('/^' . preg_quote($slug, '/') . '(-[1-9][0-9]{0,2})?$/D', $rowSlug) === 1 ||
-      $row['title'] === $title ||
-      (string) $row['created_at'] === $date
-    ) {
+    if ($looksSame($row)) {
       return $rowSlug;
+    }
+    for ($number = 1; $number < 1000; $number++) {
+      $candidate = $numbered($number);
+      if ($candidate === $rowSlug) {
+        return $rowSlug;
+      }
+      if (
+        !$isReserved($number) &&
+        !$read($candidate) &&
+        !voncms_content_slug_conflicts($conn, $postType, $candidate)
+      ) {
+        break;
+      }
     }
   }
   if (!$exact) {
@@ -742,18 +772,12 @@ function voncms_wp_available_slug(
   if ($row && $isThisItem($row, $exact)) {
     return $slug;
   }
-  // A converted address must not take the one another item really has.
-  $isFree = $exact || !($addresses[$slug] ?? false);
-  if (!$row && $isFree && !voncms_content_slug_conflicts($conn, $postType, $slug)) {
+  if (!$row && !$isReserved(1) && !voncms_content_slug_conflicts($conn, $postType, $slug)) {
     return $slug;
   }
   for ($number = 2; ; $number++) {
-    $suffix = '-' . $number;
-    $candidate = mb_substr($slug, 0, 255 - strlen($suffix)) . $suffix;
-    if (
-      isset($addresses[$candidate]) ||
-      voncms_content_slug_conflicts($conn, $postType, $candidate)
-    ) {
+    $candidate = $numbered($number);
+    if ($isReserved($number) || voncms_content_slug_conflicts($conn, $postType, $candidate)) {
       continue;
     }
     $row = $read($candidate);
@@ -825,6 +849,14 @@ function voncms_wp_finalize_links(
         $conn->rollBack();
       }
       throw $error;
+    }
+    if ($record['public']) {
+      $shadow = $conn->prepare('SELECT 1 FROM redirects WHERE source_url = ? LIMIT 1');
+      $shadow->execute([$record['path']]);
+      if ($shadow->fetchColumn() !== false) {
+        $warnings[] =
+          'An existing redirect sends visitors of this address elsewhere: ' . $record['path'];
+      }
     }
     $source = voncms_wp_source_link($record['source'], $bases);
     if ($record['public'] && $source !== null) {

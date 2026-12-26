@@ -114,7 +114,7 @@ export const SystemTools: React.FC = () => {
             <div className="w-12 h-12 bg-amber-100 dark:bg-amber-900/30 rounded-lg flex items-center justify-center text-amber-600 dark:text-amber-400 mb-4">
               <Activity size={24} />
             </div>
-            <h3 className="text-lg font-bold dark:text-white mb-2">Repair Database Schema</h3>
+            <h3 className="text-lg font-bold dark:text-white mb-2">Database Repair</h3>
             <p className="text-slate-500 text-sm mb-4">
               Creates missing VonCMS tables, columns, and indexes after upgrades or incomplete
               installs. This is a schema repair tool, not a low-level MySQL corruption recovery
@@ -122,16 +122,16 @@ export const SystemTools: React.FC = () => {
             </p>
           </div>
           <button
-            onClick={() => runTool(API.repairDb, 'Repair Database')}
+            onClick={() => runTool(API.repairDb, 'Database Repair')}
             disabled={!!loading}
             className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50"
           >
-            {loading === 'Repair Database' ? (
+            {loading === 'Database Repair' ? (
               <Loader2 className="animate-spin" size={18} />
             ) : (
               <Activity size={18} />
             )}
-            Start Schema Repair
+            Run Database Repair
           </button>
         </div>
 

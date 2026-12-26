@@ -9120,7 +9120,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
         },
         {
           query: 'collection=hybrid&traffic=repair',
-          text: 'Run Database Schema Repair to enable storage for this report.',
+          text: 'Run Database Repair to enable storage for this report.',
           repair: true,
         },
       ]) {

@@ -897,7 +897,7 @@ const VpDashboard: React.FC<DashboardProps> = ({
           {analyticsTab === 'traffic' && analyticsUnavailable && (
             <p role="status" className="mb-3 text-sm text-amber-700 dark:text-amber-300">
               {analyticsNeedsRepair
-                ? 'Run Database Schema Repair to enable storage for this report.'
+                ? 'Run Database Repair to enable storage for this report.'
                 : 'Analytics data is temporarily unavailable. Retry the report; this is not a confirmed zero-visit result.'}
             </p>
           )}

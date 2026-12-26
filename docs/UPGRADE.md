@@ -76,7 +76,7 @@ Back up `data/credential_master.key.php` separately from SQL, and again after en
 
 VonCMS v1.28.2 adds Lean Public Settings, reducing initial HTML and non-admin settings responses to the active bundled theme and eligible feature content. Saved inactive configuration remains available to authorized Admins, and explicit OFF/empty values are retained. There is no database migration, new setting, or change to analytics collection or authentication. The existing guest cache can retain the previous response for up to 60 seconds after a files-only upgrade; a successful Settings save invalidates that cache. After testing an upgrade, check the homepage, one post and one Page, then confirm that switching themes restores their saved customization. Review the [Changelog](../CHANGELOG.md) and use a published package for production upgrades.
 
-VonCMS v1.28.1 builds on v1.28.0 without adding a database table or required data migration. Installer, bundled theme and built-in plugin labels remain 1.28. Hybrid analytics reuses existing analytics storage and does not change saved collection policy automatically; select it explicitly as Primary Admin after confirming Schema Repair readiness. The optional News Sitemap also requires explicit configuration in VonSEO Advanced settings. No historical browser data is invented. Review the [Changelog](../CHANGELOG.md) and back up before applying the published package.
+VonCMS v1.28.1 builds on v1.28.0 without adding a database table or required data migration. Installer, bundled theme and built-in plugin labels remain 1.28. Hybrid analytics reuses existing analytics storage and does not change saved collection policy automatically; select it explicitly as Primary Admin after confirming Database Repair readiness. The optional News Sitemap also requires explicit configuration in VonSEO Advanced settings. No historical browser data is invented. Review the [Changelog](../CHANGELOG.md) and back up before applying the published package.
 
 Before rolling files back to v1.28.0 or another version without Hybrid support, use the Primary Admin's VonAnalytics settings to save **Strict** or **Balanced** first. Older code does not recognize a saved `hybrid` value and will stop visitor analytics rather than silently change its privacy policy; ordinary pages and aggregate content views remain available. If files were already downgraded, explicitly select and save Strict/Balanced in the older settings screen. Retained analytics history does not need to be deleted or converted.
 
@@ -90,13 +90,13 @@ OTA temporary files now receive a deny-all Apache/LiteSpeed shield before payloa
 
 ### v1.28.0 Calendar storage
 
-Back up the database before testing an upgrade. Sign in as Primary Admin and run **Database > Schema Repair** to create and verify `calendar_events` and `calendar_event_audit`. Fresh installation creates them through the same schema owner; merely opening Calendar never runs DDL. Existing Post/Page content and publication/schedule fields are not migrated or rewritten by Calendar.
+Back up the database before testing an upgrade. Sign in as Primary Admin and run **Database > Database Repair** to create and verify `calendar_events` and `calendar_event_audit`. Fresh installation creates them through the same schema owner; merely opening Calendar never runs DDL. Existing Post/Page content and publication/schedule fields are not migrated or rewritten by Calendar.
 
 Check Month/Agenda, author/type filters, date/timezone boundaries and one disposable event's create/reopen/update/delete flow. Verify stale-version rejection and no changes to published articles. Event writes are transactional; MySQL DDL during explicit repair is not one rollback transaction, so review warnings and retry an interrupted repair. On rollback to older CMS files, retain the new tables and their backup rather than automatically deleting event data.
 
 ### v1.28.0 analytics and account links
 
-Strict analytics remains the default and works with the previous analytics table. Before selecting Balanced in VonAnalytics, back up the database and run Primary Admin **Database > Schema Repair**. This adds `analytics.measurement_mode` (old rows remain Strict) and `analytics_sessions`; it does not reconstruct past browser identities. Reports select one mode at a time. The Balanced browser cookie lasts 30 days, is installation-scoped and is separate from login. A new visit begins after 30 minutes without recorded browser activity. Cookie blocking prevents Balanced visit recording; aggregate article/page views remain independent. Cleanup is opportunistic, not an exact-time deletion service.
+Strict analytics remains the default and works with the previous analytics table. Before selecting Balanced in VonAnalytics, back up the database and run Primary Admin **Database > Database Repair**. This adds `analytics.measurement_mode` (old rows remain Strict) and `analytics_sessions`; it does not reconstruct past browser identities. Reports select one mode at a time. The Balanced browser cookie lasts 30 days, is installation-scoped and is separate from login. A new visit begins after 30 minutes without recorded browser activity. Cookie blocking prevents Balanced visit recording; aggregate article/page views remain independent. Cleanup is opportunistic, not an exact-time deletion service.
 
 New reset/verification links store a versioned digest in the existing token columns; old links retain their original lifetime. No token-column migration or bulk invalidation is required. The updated updater rejects a package declaring an incompatible or malformed minimum PHP requirement before live activation. That new check cannot retroactively change the updater installed on an old site; this package keeps PHP 8.2 compatibility.
 
@@ -130,7 +130,7 @@ v1.27.9: the new Dashboard Top Articles tab needs one explicit Database Repair a
 
 ### v1.27.7 large-archive indexes and counters
 
-After upgrading an existing site to v1.27.7, back up the database, sign in as the primary administrator, and run **Database > Schema Repair** once during a quiet period. This is a schema update, not an `OPTIMIZE TABLE` operation. Repair adds optional publication-order, category, author, sitemap, and analytics indexes, and safely widens existing post/page view counters and analytics IDs. It does not reset content, views, or analytics IDs. Fresh installations receive these structures automatically. Index construction on a large database can take time and may wait for database locks; use a maintenance window and follow the existing repair guidance if hosting interrupts it.
+After upgrading an existing site to v1.27.7, back up the database, sign in as the primary administrator, and run **Database > Database Repair** once during a quiet period. This is a schema update, not an `OPTIMIZE TABLE` operation. Repair adds optional publication-order, category, author, sitemap, and analytics indexes, and safely widens existing post/page view counters and analytics IDs. It does not reset content, views, or analytics IDs. Fresh installations receive these structures automatically. Index construction on a large database can take time and may wait for database locks; use a maintenance window and follow the existing repair guidance if hosting interrupts it.
 
 Only indexes and generated expressions verified by install/repair are activated through the protected schema-capability marker. Uploading files alone does not activate the new query plans, and ordinary public requests never alter the schema. Conflicting optional definitions are left untouched and produce warnings; unrepaired or unsupported installations keep their previous SQL paths. Search is unchanged and has not been certified efficient at million-record scale. SQL fixture results are not a whole-site throughput guarantee.
 
@@ -142,7 +142,7 @@ The v1.26.11 release removes permanent table and column creation from ordinary r
 
 1. back up the database
 2. sign in as the primary administrator
-3. follow any database status notice to **Database > Schema Repair**
+3. follow any database status notice to **Database > Database Repair**
 4. review both completed fixes and compatibility warnings
 5. if hosting interrupts a DDL statement or the repair reports a controlled stop, correct the reported database condition and run the same repair again
 
@@ -170,7 +170,7 @@ Use the complete v1.27.12 Deploy ZIP for manual upgrades and keep the protected 
 5. If you update to `v1.25.0` through OTA, open **System Tools** after the update and run **Repair `.htaccess`** once. The OTA updater protects the live `.htaccess` file, so this manual repair step applies the new v1.25.0 managed routing and sensitive-file rules while preserving host-specific rules outside the VonCMS block.
 6. If your site already passed the `v1.25.0` `.htaccess` repair step, update normally to the latest published release.
 7. When entering v1.27.4 from an older release, confirm fixed-host HTTPS/canonical redirects are active at the hosting or CDN layer, then run **System Tools > Repair `.htaccess`** once as the primary administrator.
-   When upgrading an existing site to v1.27.7, also complete **Database > Schema Repair** once to activate the verified large-archive indexes and counter changes described above.
+   When upgrading an existing site to v1.27.7, also complete **Database > Database Repair** once to activate the verified large-archive indexes and counter changes described above.
 8. After the update, verify the homepage, one single post, one page, login, the editor, and the admin dashboard. Check numeric post/page slugs if the site uses them, plus excerpt and meta-description fields and Auto Fill.
 9. After the site is on a fixed updater package and already passed the required `.htaccess` repair steps, use the admin panel updater for later releases.
 
