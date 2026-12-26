@@ -711,7 +711,11 @@ async function browser() {
       const home = 'header a, [role=banner] a, nav a';
       const category = '#root a[href*="category=Business"]';
       const covered = {};
-      for (const base of ['', '/blog']) {
+      // Run --root and --subfolder side by side; without either, both are checked.
+      const bases = ['', '/blog'].filter(
+        (base) => !process.argv.includes(base ? '--root' : '--subfolder')
+      );
+      for (const base of bases) {
         for (const theme of [
           'default',
           'digest',
@@ -727,6 +731,20 @@ async function browser() {
             ['article to category', article, 'Public fixture body.', category],
             ['home to category', landing, headline, category],
             ['home to home', landing, headline, home],
+            ['category to home', landing + '&category=Business', headline, home],
+            ['search to home', landing + '&search=Public', headline, home],
+            [
+              'page to home',
+              base + '/0?qaType=page&theme=theme-' + theme,
+              'Literal zero Page body.',
+              home,
+            ],
+            [
+              'profile to home',
+              base + '/profile/public-user?theme=theme-' + theme,
+              'Public QA profile',
+              home,
+            ],
           ]) {
             await navigate(url);
             await wait('document.body.innerText.includes(' + JSON.stringify(ready) + ')');
@@ -739,19 +757,23 @@ async function browser() {
               const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
               await sleep(120);
               const native=window.scrollTo;native.call(window,{top:900,behavior:'instant'});await sleep(60);
-              const started=scrollY,root=document.getElementById('root'),before=root.innerHTML,moves=[];
+              // Compare what a visitor can read, including the text in the search box.
+              const started=scrollY,root=document.getElementById('root'),moves=[];
+              const view=()=>root.innerText+[...root.querySelectorAll('input')].map(input=>input.value).join('|');
+              const before=view();
               window.scrollTo=function(...args){
-                moves.push({oldPage:root.innerHTML===before});
+                moves.push({oldPage:view()===before});
                 return native.apply(window,args);
               };
               target.click();await sleep(450);window.scrollTo=native;
-              return {started,end:scrollY,moves,early:moves.some(move=>move.oldPage),url:location.pathname+location.search};
+              return {started,end:scrollY,same:view()===before,moves,early:moves.some(move=>move.oldPage),url:location.pathname+location.search};
             })()`);
             if (!result) continue;
             const label = `${theme} ${flow} on ${base || '/'}: ${JSON.stringify(result)}`;
             check(result.started > 500, 'Scroll fixture did not start below the top, ' + label);
             check(result.end === 0, 'Navigation must finish at the top, ' + label);
-            if (flow !== 'home to home')
+            // Some themes show the same view for both addresses, so nothing old can flash.
+            if (flow !== 'home to home' && !result.same)
               check(!result.early, 'The old page jumps to the top first, ' + label);
             covered[flow] = (covered[flow] || 0) + 1;
           }
@@ -769,6 +791,7 @@ async function browser() {
         ['', 'default'],
         ['/blog', 'techpress'],
       ]) {
+        if (!bases.includes(base)) continue;
         const landing = base + '/?theme=theme-' + theme;
         const openArticle = async () => {
           await navigate(landing);
@@ -810,7 +833,11 @@ async function browser() {
       await send('Emulation.setCPUThrottlingRate', { rate: 1 });
       check(late.length === 0, 'Interrupted homepage navigation: ' + late.join('; '));
       console.log('Scroll flows covered: ' + JSON.stringify(covered));
-      check(covered['article to home'] === 12, 'Every theme needs its home link exercised');
+      for (const flow of ['article', 'category', 'search', 'page', 'profile'])
+        check(
+          covered[flow + ' to home'] === bases.length * 6,
+          'Every theme needs its home link from ' + flow
+        );
       check(covered['article to category'] > 0, 'No article category link was exercised');
       check(covered['home to category'] > 0, 'No homepage category link was exercised');
       check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));

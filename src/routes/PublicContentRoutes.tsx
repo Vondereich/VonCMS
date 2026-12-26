@@ -89,17 +89,6 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   const [editedPostOverride, setEditedPostOverride] = useState<Post | null>(null);
   const [editedPageOverride, setEditedPageOverride] = useState<Page | null>(null);
 
-  // Reach the top together with the new view; scrolling on click shows the old one there first.
-  // ScrollToTop covers path changes, this covers links that only change the query.
-  const navigationType = useNavigationType();
-  const scrollTopOnNavigationRef = useRef(false);
-  useLayoutEffect(() => {
-    if (!scrollTopOnNavigationRef.current) return;
-    scrollTopOnNavigationRef.current = false;
-    // Back pressed before the new view appeared keeps its own scroll position.
-    if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0 });
-  }, [location.key, navigationType]);
-
   const categoryParam = normalizeDiscoveryQueryValue(searchParams.get('category'), 100) || null;
   const writePublicSearchParams = React.useCallback(
     (nextSearchParams: URLSearchParams, options: { replace: true; state?: unknown }) => {
@@ -114,6 +103,21 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
       navigationState: location.state,
       writeSearchParams: writePublicSearchParams,
     });
+
+  // Reach the top together with the new view; scrolling on click shows the old one there first.
+  // ScrollToTop covers path changes, this covers links that only change the query.
+  const navigationType = useNavigationType();
+  const scrollTopOnNavigationRef = useRef(false);
+  // The search text follows the address one render later, so search results stay until then.
+  const isSearchSettled =
+    normalizeDiscoveryQueryValue(publicSearchQuery, 120) ===
+    normalizeDiscoveryQueryValue(searchParams.get('search'), 120);
+  useLayoutEffect(() => {
+    if (!scrollTopOnNavigationRef.current || !isSearchSettled) return;
+    scrollTopOnNavigationRef.current = false;
+    // Back pressed before the new view appeared keeps its own scroll position.
+    if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0 });
+  }, [isSearchSettled, location.key, navigationType]);
 
   let currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category' = 'home';
   let selectedPost = null;

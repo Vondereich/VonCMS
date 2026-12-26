@@ -7,7 +7,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 #### Public pages and themes
 
 - **Less repeated work in the browser.** Titles without HTML entities are shown directly instead of being parsed each time, and dates reuse one formatter for each format and time zone. The displayed text is unchanged, and titles with entities, article content and comments go through the same sanitizing as before.
-- **Logo and category links.** Clicking the logo or a category while scrolled down no longer shows the top of the old page for a moment before the new one appears.
+- **Logo and category links.** Clicking the logo or a category while scrolled down, also from search results, no longer shows the top of the old page for a moment before the new one appears.
 
 #### Admin
 
