@@ -76,6 +76,33 @@ Example local workflow with Laragon:
 
 The old database name does not need to match the new database name. The restore target is the database configured for the current install.
 
+## Moving a site to another server or address
+
+Keep these together as one backup:
+
+- the `.sql` file from Backup
+- the `uploads/` folder
+- `data/credential_master.key.php`, if a shared or personal Gemini API key is saved
+- `data/generated_media_variants.php`, if it exists. It lists the resized copies of your images, so they are removed together with the original.
+
+Do not copy `von_config.php` or the rest of `data/` to a new server. The installer writes a new configuration for the new database, and the old file would point the new site at the old database.
+
+1. Install VonCMS on the new server with an empty database. The Admin account made here is temporary.
+2. Copy the old `uploads/` files into the new `uploads/` folder, and the two `data/` files into the new `data/` folder. On Linux, set `credential_master.key.php` to permission `600`, owned by the user PHP runs as. A key file with `644` is refused.
+3. Import the `.sql` file in Database Manager.
+4. Sign in with the Primary Admin account from the old site. The import replaces all users, so the temporary account no longer exists.
+5. If the address changed, update **Domain URL** in Settings > General and save. Do this before Database Repair, or the new address will redirect to the old one.
+6. Run Database Repair once to rebuild the Related Posts archive.
+7. If you use IndexNow, choose **Setup IndexNow Key** in the SEO settings to create its verification file again.
+
+If the new address already redirects to the old one, delete `data/site_settings.json` on the new site, open the site in a private window, and continue from step 5.
+
+Links saved as full addresses are not changed by the import. Check menu links, and links inside articles imported from WordPress.
+
+**When the folder changes.** Images are saved with the site folder in their address, for example `/blog/uploads/2026/05/photo.webp`. Moving to another domain keeps them working only if the site stays in the same folder. When `example.com/blog` moves to the root of a domain, also put a copy of the `uploads` folder, including its `.htaccess`, at `blog/uploads` on the new site. On Nginx or OpenLiteSpeed, apply the uploads rules to that folder too. Redirects whose target starts with the old folder must be edited by hand.
+
+**When the key file is lost.** The saved Gemini key cannot be read, and entering a new key is refused while the old one is stored. In Settings > API, clear the key field and save, then enter the new key and save again. Staff who saved a personal key must first remove it under **Personal AI Key** in their own account.
+
 ## What not to import
 
 Avoid importing random full phpMyAdmin or hosting-panel dumps through this tool if they contain server-level commands such as:

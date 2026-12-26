@@ -59,6 +59,7 @@ The first **Banyan Root** release. It combines all work since v1.28.10, includin
 - **PNG files with few colors.** Converting a PNG with an indexed palette, such as a TinyPNG export, to WebP no longer produces an empty file in place of the image.
 - **Unused media check.** Linked PDF, video and other files, and names with encoded spaces, count as used, so they are no longer offered for deletion. An image linked inside CSS counts too.
 - **Database restore.** A VonCMS backup restores when saved text ends with an apostrophe. Before, the restore stopped with "Only a single SQL statement is allowed."
+- **Moving a site.** The Database Manager guide lists what to copy, what changes with a new address or folder, and how to enter a new Gemini key when the old private key file is lost. Settings shows that last step too.
 - **Update backups.** Each update saved a full copy of the site files in `backups/` and never removed any, so the disk kept filling. After a successful update only the three newest `pre_update_*.zip` files stay. A failed update deletes none, and other files in that folder are left alone. It starts with the first update made from v1.29.0.
 
 #### Readers, email and accounts

@@ -1020,7 +1020,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                   {tempSettings.api?.aiKeyStorage === 'unavailable' && (
                     <p role="alert" className="text-xs text-red-700 dark:text-red-300 mt-2">
                       Saved key cannot be decrypted. Restore the matching private encryption key
-                      backup. Unchanged saves keep the stored credential; it is not erased.
+                      backup. If it is lost, clear this field and save, then enter a new key.
+                      Unchanged saves keep the stored credential; it is not erased.
                     </p>
                   )}
                   {(savedAiKeyExpired || expiredAiKeyNotice) && (
