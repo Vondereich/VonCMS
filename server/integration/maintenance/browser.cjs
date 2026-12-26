@@ -17,6 +17,7 @@ const settings={timeZone:'Asia/Kuala_Lumpur',activeThemeId:'theme-default',activ
 const area=new URLSearchParams(location.search).get('area');
 if(area==='nav')settings.activePlugins=['von-designer'];
 const categories=['Berita'];
+for(let index=2;index<=Number(new URLSearchParams(location.search).get('count')||1);index++)categories.push('Kategori '+index);
 window.__maintenance={fail:false,requests:[],commentFail:true,pages:2};
 const qa=window.__maintenance;
 window.fetch=async(input,options={})=>{
@@ -98,6 +99,49 @@ async function verify({ send, evaluate, evaluateFunction, wait, metrics, port, e
       ),
       'Normal category add stopped working'
     );
+    for (const count of [1, 3, 40]) {
+      await open('categories&count=' + count);
+      await wait(
+        `document.body.innerText.includes('${count > 1 ? 'Kategori ' + count : 'Berita'}')`
+      );
+      for (const dark of [false, true])
+        for (const [width, height] of [
+          [1440, 900],
+          [1366, 768],
+          [1024, 768],
+          [768, 1024],
+          [375, 812],
+        ]) {
+          await metrics(width, height);
+          await evaluate(`document.documentElement.classList.toggle('dark',${dark})`);
+          const layout = await evaluate(`(()=>{
+            const heading=[...document.querySelectorAll('h4')].find(e=>e.textContent==='Existing Categories');
+            const list=heading.parentElement.nextElementSibling,card=heading.parentElement.parentElement;
+            const actions=card.parentElement.lastElementChild,box=e=>e.getBoundingClientRect();
+            const rows=[...list.querySelectorAll('button')];
+            list.scrollTop=list.scrollHeight;
+            const last=box(rows.at(-1)),area=box(list),end=box(card).bottom;
+            const result={rows:rows.length,list:area.height,content:list.scrollHeight,gap:end-area.bottom,
+              cardHeight:box(card).height,actionsHeight:box(actions).height,lastHidden:last.bottom-area.bottom,
+              overflow:document.documentElement.scrollWidth-innerWidth};
+            list.scrollTop=0;
+            return result;
+          })()`);
+          const label = `${count} categories at ${width}px${dark ? ' dark' : ''}: ${JSON.stringify(layout)}`;
+          check(layout.rows === count && layout.overflow <= 0, 'Category list overflow, ' + label);
+          check(layout.lastHidden <= 1, 'Last category cannot be scrolled into view, ' + label);
+          check(layout.gap <= 2, 'Empty strip below the category list, ' + label);
+          if (width >= 1024)
+            check(
+              Math.abs(layout.cardHeight - layout.actionsHeight) <= 1,
+              'Category list must match the action column, ' + label
+            );
+          else check(layout.list <= 420, 'Category list cap lost on small screens, ' + label);
+          if (count === 40)
+            check(layout.content > layout.list, 'Long category list must scroll, ' + label);
+        }
+    }
+    await metrics(1440, 1000);
     await open('nav');
     await wait(`document.body.innerText.includes('Navigation QA')`);
     check(

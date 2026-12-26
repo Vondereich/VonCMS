@@ -134,11 +134,12 @@ export const CategorySettings: React.FC<CategorySettingsProps> = ({ onCategories
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-6">
-        <div className="border border-slate-200 dark:border-admin-border rounded-xl overflow-hidden">
+        {/* From lg up the list fills the height of the action column and scrolls inside it. */}
+        <div className="border border-slate-200 dark:border-admin-border rounded-xl overflow-hidden lg:flex lg:h-0 lg:min-h-full lg:flex-col">
           <div className="px-4 py-3 bg-slate-50 dark:bg-admin-canvas/50 border-b border-slate-200 dark:border-admin-border">
             <h4 className="font-semibold text-slate-800 dark:text-white">Existing Categories</h4>
           </div>
-          <div className="max-h-105 overflow-y-auto divide-y divide-slate-100 dark:divide-admin-border">
+          <div className="max-h-105 lg:max-h-none lg:min-h-0 lg:flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-admin-border">
             {categories.map((category) => (
               <button
                 type="button"
