@@ -705,6 +705,65 @@ async function browser() {
       return;
     }
     const visible404 = 'document.body.innerText.includes("This Page Isn\'t Available")';
+    if (process.argv.includes('--scroll-top')) {
+      // The view must reach the top together with the new page. Moving the old page first
+      // shows the start of the article for a moment before the homepage replaces it.
+      const home = 'header a, [role=banner] a, nav a';
+      const category = '#root a[href*="category=Business"]';
+      const covered = {};
+      for (const base of ['', '/blog']) {
+        for (const theme of [
+          'default',
+          'digest',
+          'techpress',
+          'prism',
+          'portfolio',
+          'corporate-pro',
+        ]) {
+          const article = base + '/business/' + slug + '?theme=theme-' + theme;
+          const landing = base + '/?theme=theme-' + theme;
+          for (const [flow, url, ready, link] of [
+            ['article to home', article, 'Public fixture body.', home],
+            ['article to category', article, 'Public fixture body.', category],
+            ['home to category', landing, headline, category],
+            ['home to home', landing, headline, home],
+          ]) {
+            await navigate(url);
+            await wait('document.body.innerText.includes(' + JSON.stringify(ready) + ')');
+            const result = await evaluate(`(async()=>{
+              const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+              const homes=[${JSON.stringify(base + '/')},${JSON.stringify(base)}||'/'];
+              const target=[...document.querySelectorAll(${JSON.stringify(link)})].find(e=>e.getClientRects().length&&
+                (${link === category}||(homes.includes(new URL(e.href,location.href).pathname)&&!new URL(e.href,location.href).search)));
+              if(!target)return null;
+              const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+              await sleep(120);
+              const native=window.scrollTo;native.call(window,{top:900,behavior:'instant'});await sleep(60);
+              const started=scrollY,root=document.getElementById('root'),before=root.innerHTML,moves=[];
+              window.scrollTo=function(...args){
+                moves.push({oldPage:root.innerHTML===before});
+                return native.apply(window,args);
+              };
+              target.click();await sleep(450);window.scrollTo=native;
+              return {started,end:scrollY,moves,early:moves.some(move=>move.oldPage),url:location.pathname+location.search};
+            })()`);
+            if (!result) continue;
+            const label = `${theme} ${flow} on ${base || '/'}: ${JSON.stringify(result)}`;
+            check(result.started > 500, 'Scroll fixture did not start below the top, ' + label);
+            check(result.end === 0, 'Navigation must finish at the top, ' + label);
+            if (flow !== 'home to home')
+              check(!result.early, 'The old page jumps to the top first, ' + label);
+            covered[flow] = (covered[flow] || 0) + 1;
+          }
+        }
+      }
+      console.log('Scroll flows covered: ' + JSON.stringify(covered));
+      check(covered['article to home'] === 12, 'Every theme needs its home link exercised');
+      check(covered['article to category'] > 0, 'No article category link was exercised');
+      check(covered['home to category'] > 0, 'No homepage category link was exercised');
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
     if (process.argv.includes('--discussion')) {
       const commentRequests =
         'window.__qaFetches.filter(r => r.path.endsWith("/get_comments.php")).length';
@@ -1430,6 +1489,7 @@ async function apache() {
   if (
     process.argv.includes('--browser') ||
     process.argv.includes('--discussion') ||
+    process.argv.includes('--scroll-top') ||
     process.argv.includes('--promo-header') ||
     process.argv.includes('--profile-card')
   )
@@ -1441,6 +1501,7 @@ async function apache() {
       ' checks' +
       (process.argv.includes('--browser') ||
       process.argv.includes('--discussion') ||
+      process.argv.includes('--scroll-top') ||
       process.argv.includes('--promo-header') ||
       process.argv.includes('--profile-card')
         ? ' (actual App, synthetic API, real Chrome)'

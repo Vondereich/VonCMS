@@ -5889,7 +5889,7 @@ assertIncludes(
   'Public Category Navigation Scroll Reset',
   categoryNavigationBlock,
   [
-    'window.scrollTo({ top: 0, left: 0 });',
+    'scrollTopOnNavigationRef.current = true;',
     'setSearchParams(cat ? { category: cat } : {}, { state: location.state });',
     "navigate(cat ? `/?category=${encodeURIComponent(cat)}` : '/', {",
   ],

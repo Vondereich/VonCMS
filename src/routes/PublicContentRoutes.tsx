@@ -1,4 +1,12 @@
-import React, { Suspense, useEffect, useLayoutEffect, useMemo, useState, lazy } from 'react';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  lazy,
+} from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import toast from 'react-hot-toast';
 import { LayoutDashboard, Pencil, X } from 'lucide-react';
@@ -72,6 +80,15 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   const [isQuickEditDirty, setIsQuickEditDirty] = useState(false);
   const [editedPostOverride, setEditedPostOverride] = useState<Post | null>(null);
   const [editedPageOverride, setEditedPageOverride] = useState<Page | null>(null);
+
+  // Reach the top together with the new view; scrolling on click shows the old one there first.
+  // ScrollToTop covers path changes, this covers links that only change the query.
+  const scrollTopOnNavigationRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!scrollTopOnNavigationRef.current) return;
+    scrollTopOnNavigationRef.current = false;
+    window.scrollTo({ top: 0, left: 0 });
+  }, [location.key]);
 
   const categoryParam = normalizeDiscoveryQueryValue(searchParams.get('category'), 100) || null;
   const writePublicSearchParams = React.useCallback(
@@ -425,7 +442,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     window.location.pathname === '/' || window.location.pathname === BASE_PATH;
 
   const handleCategoryNavigation = (cat: string) => {
-    window.scrollTo({ top: 0, left: 0 });
+    scrollTopOnNavigationRef.current = true;
     if (isCurrentHomePath()) {
       setSearchParams(cat ? { category: cat } : {}, { state: location.state });
       return;
@@ -441,7 +458,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   };
 
   const handleBackToHome = () => {
-    window.scrollTo(0, 0);
+    scrollTopOnNavigationRef.current = true;
     if (isCurrentHomePath()) {
       setSearchParams({});
       return;
