@@ -264,7 +264,7 @@ for (const formatter of [
 // Chinese and Thai text without a full stop is cut between words, never inside one.
 for (const [sentence, words, end] of [
   ['今天的天气很好，我们去公园散步，', /^(?:今天|的|天气|很|好|，|我们|去|公园|散步)+$/u, '。'],
-  ['วันนี้อากาศดีมาก', /^(?:วัน|นี้|วันนี้|อากาศ|ดี|มาก|ดีมาก)+$/u, ''],
+  ['วันนี้อากาศดีมาก', /^(?:วัน|นี้|อากาศ|ดี|มาก)+$/u, ''],
 ]) {
   const output = textHelpers.getPostEditorAutofillText(sentence.repeat(40), 160);
   const body = end ? output.slice(0, -1) : output;
