@@ -83,6 +83,16 @@ export const WPMigrator: React.FC = () => {
     }
   }, []);
 
+  // The owner leaves this page to repair an article, and a second import cannot repeat these.
+  const saveWarnings = (count: number, list: string[]) => {
+    if (list.length === 0) return;
+    try {
+      window.localStorage.setItem(WARNINGS_KEY, JSON.stringify({ count, warnings: list }));
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
   const clearWarnings = () => {
     try {
       window.localStorage.removeItem(WARNINGS_KEY);
@@ -100,6 +110,17 @@ export const WPMigrator: React.FC = () => {
       // Ignore storage failures.
     }
     setResumeCheckpoint(null);
+  };
+
+  const discardCheckpoint = () => {
+    const kept = resumeCheckpoint?.warnings || [];
+    if (kept.length > 0) {
+      const count = resumeCheckpoint?.warningCount || kept.length;
+      saveWarnings(count, kept);
+      setWarningCount(count);
+      setWarnings(kept);
+    }
+    clearCheckpoint();
   };
 
   const persistCheckpoint = (payload: ImportCheckpoint) => {
@@ -352,17 +373,7 @@ export const WPMigrator: React.FC = () => {
 
       setStep('complete');
       setNextBatchIndex(0);
-      try {
-        // The owner leaves this page to repair an article, and a second import cannot repeat these.
-        if (warningBuffer.length > 0) {
-          window.localStorage.setItem(
-            WARNINGS_KEY,
-            JSON.stringify({ count: warningTotal, warnings: warningBuffer })
-          );
-        }
-      } catch {
-        // Ignore storage failures.
-      }
+      saveWarnings(warningTotal, warningBuffer);
       clearCheckpoint();
     } catch (error) {
       pushLog(`Import paused: ${String(error)}`);
@@ -438,7 +449,7 @@ export const WPMigrator: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={clearCheckpoint}
+                onClick={discardCheckpoint}
                 className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-bold text-blue-700 hover:bg-white dark:border-gray-400 dark:text-blue-200 dark:hover:bg-admin-hover-strong/40"
               >
                 Discard

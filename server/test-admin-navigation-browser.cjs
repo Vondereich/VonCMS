@@ -6950,6 +6950,28 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
       await wait(
         '!!window.__qaReady && document.body.textContent.includes("Resume Previous Import")'
       );
+      // Discarding a stopped import keeps the warnings about what it already imported.
+      const stopped = await evaluate('localStorage.getItem("voncms_wp_import_checkpoint:/")');
+      await evaluate(
+        `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Discard').click()`
+      );
+      await send('Page.reload');
+      await wait('!!window.__qaReady && !!document.querySelector("input[type=file]")');
+      assert.deepEqual(
+        await evaluate(
+          `[localStorage.getItem('voncms_wp_import_checkpoint:/'),document.querySelectorAll('[aria-label="Import warnings"] li').length,document.body.textContent.includes('Warnings from the last import (1200)')]`
+        ),
+        [null, 1000, true],
+        'Discard must keep the warnings of a stopped import'
+      );
+      await evaluateFunction(
+        `function(value){localStorage.clear();localStorage.setItem('voncms_wp_import_checkpoint:/',value);}`,
+        stopped
+      );
+      await send('Page.reload');
+      await wait(
+        '!!window.__qaReady && document.body.textContent.includes("Resume Previous Import")'
+      );
       await evaluate(
         `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Resume').click()`
       );
