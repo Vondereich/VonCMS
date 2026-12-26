@@ -354,7 +354,7 @@ async function browser() {
         if(['0','00','0002','+1','1e3'].includes(token))return reply({success:true,post:{...post,id:'702',slug:token,title:'Literal slug '+token,content:'<p>Literal slug body '+token+'</p>'}});
         return reply({success:true,post});
       }
-      if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:u.searchParams.get('category')?{...post,id:'710',slug:'category-only-result',title:'Category only result'}:post],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
+      if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:u.searchParams.get('category')?{...post,id:'710',slug:'category-only-result',title:'Category only result'}:post,...(launchParams.get('projects')&&!u.search.includes('category=')?[{...post,id:'711',slug:'sports-project',title:'Sports project',category:'Sports'}]:[])],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_pages.php'){
         if(params.get('qaType')==='fallback'){
           const pages=u.searchParams.get('id')==='704'?[{id:'704',slug:'login',title:'Fallback login Page',content:'<p>Correct fallback Page body.</p>',status:'published'}]:[];
@@ -494,7 +494,7 @@ async function browser() {
                   JSON.stringify(base) +
                   ';window.__INITIAL_SETTINGS__=' +
                   JSON.stringify(settings) +
-                  ';window.__INITIAL_SETTINGS_READY__=true;window.__INITIAL_DATA__=[];window.__INITIAL_STATE__=' +
+                  ';window.__INITIAL_SETTINGS_READY__=true;window.__INITIAL_DATA__=new URLSearchParams(location.search).get("projects")?[["701","Business"],["711","Sports"]].map(([id,category])=>({id,slug:"project-"+id,title:category+" project",content:"<p>Fixture</p>",excerpt:"",category,status:"published",author:"QA",created_at:"2026-11-14 10:00:00"})):[];window.__INITIAL_STATE__=' +
                   JSON.stringify(state) +
                   ';</script><script type="module" src="/__routing-fixture.js"></script></body></html>'
               );
@@ -849,6 +849,37 @@ async function browser() {
           if (!state.url.endsWith(slug) || state.top < 1500)
             late.push(`logo then Back ${gap}ms, ${theme}: ${JSON.stringify(state)}`);
         }
+      }
+      // Portfolio has its own category buttons and remounts its projects from the logo.
+      for (const base of bases) {
+        await navigate(base + '/?projects=2&theme=theme-portfolio');
+        await wait('document.querySelector("#projects")?.innerText.includes("Sports project")');
+        const state = await evaluate(`(async()=>{
+          const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+          const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+          const projects=()=>document.querySelector('#projects').innerText;
+          window.scrollTo({top:900,behavior:'instant'});await sleep(100);
+          const top=scrollY;let early=0,run=true;
+          const old=projects();
+          const frame=()=>{if(scrollY===top&&projects()!==old)early++;if(run)requestAnimationFrame(frame)};
+          requestAnimationFrame(frame);
+          [...document.querySelectorAll('#projects a')].find(e=>e.textContent.trim()==='Sports').click();
+          await sleep(1500);run=false;
+          const filter={top,early,end:scrollY,url:location.search};
+          const from=window.__qaFetches.length;
+          ${homeLink(base)}.click();await sleep(1500);
+          const requests=window.__qaFetches.slice(from).filter(r=>r.path.endsWith('/get_posts.php')&&r.query.includes('category=')).length;
+          return {filter,requests,list:projects().includes('Sports project')&&projects().includes(${JSON.stringify(headline)})};
+        })()`);
+        if (
+          state.filter.top < 500 ||
+          state.filter.early ||
+          state.filter.end ||
+          !state.filter.url.includes('category=Sports') ||
+          state.requests ||
+          !state.list
+        )
+          late.push(`portfolio filter then logo on ${base || '/'}: ${JSON.stringify(state)}`);
       }
       await send('Emulation.setCPUThrottlingRate', { rate: 1 });
       check(late.length === 0, 'Interrupted homepage navigation: ' + late.join('; '));

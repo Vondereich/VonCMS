@@ -113,7 +113,8 @@ const ProjectsSection = ({
                 href={cat === 'all' ? getPublicHomeHref() : getPublicCategoryHref(cat)}
                 onClick={(event) =>
                   handleCrawlableLinkClick(event, () => {
-                    setActiveCategory(cat);
+                    // The address drives the list, so it changes together with the scroll.
+                    if (!onCategoryClick) setActiveCategory(cat);
                     onCategoryClick?.(cat === 'all' ? '' : cat);
                   })
                 }
