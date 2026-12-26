@@ -725,7 +725,8 @@ class RateLimiter
 
       $recoveredUntil = $data['recovered_until'] ?? 0;
       $recoveredUntil = is_numeric($recoveredUntil) ? (int) $recoveredUntil : 0;
-      if ($lockoutUntil > 0 || ($recoveredUntil > 0 && $recoveredUntil <= $now)) {
+      $liftedLockEnded = $lockoutUntil === 0 && $recoveredUntil > 0 && $recoveredUntil <= $now;
+      if ($lockoutUntil > 0 || $liftedLockEnded) {
         $data['attempts'] = 0;
         $data['lockout_until'] = 0;
         unset($data['recovered_until']);
@@ -734,7 +735,9 @@ class RateLimiter
       $attempts = $data['attempts'] ?? 0;
       $penalty = $data['penalty_level'] ?? 0;
       $data['attempts'] = (is_numeric($attempts) ? (int) $attempts : 0) + 1;
-      $data['penalty_level'] = is_numeric($penalty) ? (int) $penalty : 0;
+      // A grant lowers the penalty for its own try only; waiting out the lock would have kept it.
+      $data['penalty_level'] =
+        (is_numeric($penalty) ? (int) $penalty : 0) + ($liftedLockEnded ? 1 : 0);
       if ($data['attempts'] >= self::$maxAttempts) {
         $data['penalty_level']++;
         $multipliers = [1 => 1, 2 => 4];

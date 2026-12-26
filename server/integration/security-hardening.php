@@ -704,6 +704,10 @@ try {
       !$result['ok'] && $result['error_code'] === $expected,
       'Gemini error classification: ' . $status . ' ' . $expected,
     );
+    check(
+      ($GLOBALS['gemini_calls'][0]['options'][CURLOPT_CONNECTTIMEOUT] ?? 0) === 10,
+      'Gemini must report a dead connection after 10 seconds.',
+    );
     $log = implode("\n", $GLOBALS['gemini_logs']);
     check(
       count($GLOBALS['gemini_logs']) === 1 &&
@@ -1560,6 +1564,8 @@ try {
     'A typo long after a recovery locks the address.',
   );
   check(!RateLimiter::consumeAttempt($signedIn), 'An expired recovery removed the login limit.');
+  $wait = RateLimiter::retryAfterSeconds($signedIn);
+  check($wait > 3595 && $wait <= 3600, 'Recovery stops the lock from growing: ' . $wait);
   require_once $root . '/public/api/security/SecurityLogger.php';
   $eventIdentifier = 'login:ip:security-events';
   $eventFile = $temp . '/' . md5($eventIdentifier) . '.json';
