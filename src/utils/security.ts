@@ -272,18 +272,25 @@ const keepInlineLineBreaks = (doc: Document) => {
     return current?.[side];
   };
 
+  const isBreak = (node: Node | null | undefined) =>
+    !node || /^(BR|HR|P|DIV|H[1-6]|[UO]L|LI|TABLE|BLOCKQUOTE|FIGURE|IMG)$/.test(node.nodeName);
+
   const texts: Text[] = [];
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) texts.push(walker.currentNode as Text);
   let codeText: Text | null = null;
-  texts.forEach((text) => {
+  texts.forEach((text, index) => {
     const pre = text.parentElement?.closest('pre');
     if (!/^\s*\n\s*$/.test(text.data)) {
       codeText = pre ? text : null;
     } else if (pre) {
-      // Preformatted text keeps the break itself, joined to the text just before it.
-      if (codeText && pre.contains(codeText) && isInline(beside(text, 'previousSibling'))) {
+      // Preformatted text keeps the break itself, joined to the text just before or after it.
+      const next = texts[index + 1];
+      if (codeText && pre.contains(codeText) && !isBreak(beside(text, 'previousSibling'))) {
         codeText.data += text.data;
+        text.remove();
+      } else if (next && pre.contains(next) && !isBreak(beside(text, 'nextSibling'))) {
+        next.data = text.data + next.data;
         text.remove();
       }
     } else if (isInline(beside(text, 'previousSibling')) && isInline(beside(text, 'nextSibling'))) {

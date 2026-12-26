@@ -802,6 +802,32 @@ foreach (
 }
 $pdo->exec("UPDATE settings SET setting_value = 'plain' WHERE setting_key = 'permalink_structure'");
 
+// A redirect alone proves nothing: its target can be renamed, unrelated or another website.
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Launch 2024','launch-event','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00'),('Yearly launch','start-2024','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+foreach (['launch' => '/blog/launch-event', 'start' => '/blog/start-2024'] as $old => $to) {
+  $pdo->exec("INSERT INTO redirects (source_url,target_url) VALUES ('/2025/01/02/$old','$to')");
+}
+$hello = $pdo->query("SELECT id FROM posts WHERE title = 'Party'")->fetchColumn();
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Number','$hello','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+$file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+file_put_contents(
+  $fixture . '/uploads/temp/' . $file,
+  bridgeXml(
+    $namedItem('launch', 'New shop') .
+      $namedItem('start', 'New start') .
+      $namedItem('pesta', 'Party'),
+  ),
+);
+$response = bridgeRequest($file);
+bridgeCheck(
+  [$response['imported_total'], $response['skipped_total'], $response['warnings']] === [2, 1, []],
+  'A redirect hid a new article: ' . json_encode($response),
+);
+
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 file_put_contents(

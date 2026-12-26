@@ -642,33 +642,36 @@ function voncms_wp_redirect_path_reserved(
   return false;
 }
 
-/** The address of the item that an earlier import made from this link, found by its redirect. */
-function voncms_wp_imported_slug(PDO $conn, string $postType, string $link, string $target): string
-{
+/**
+ * Items to which this old link already redirects. An earlier import may have stored the redirect,
+ * but an owner may also have, so the caller must still recognise the item.
+ * @return list<array<array-key, bool|float|int|string|null>>
+ */
+function voncms_wp_redirected_items(
+  PDO $conn,
+  string $postType,
+  string $link,
+  string $target,
+): array {
   $path = (string) (parse_url($link, PHP_URL_PATH) ?: '');
   // Redirects are never stored for a link that needs its query to name the item.
   if ($path === '' || parse_url($link, PHP_URL_QUERY) !== null) {
-    return '';
+    return [];
   }
   $basePath = (string) (parse_url($target, PHP_URL_PATH) ?: '/');
   $lookup = $conn->prepare('SELECT target_url FROM redirects WHERE source_url = ? LIMIT 1');
   $lookup->execute([voncms_normalize_public_redirect_path($path, $basePath)]);
   $destination = $lookup->fetchColumn();
   if (!is_string($destination)) {
-    return '';
+    return [];
   }
   // Most permalink styles end in the article's slug, the ID style in its number.
   $name = rawurldecode(basename($destination));
+  $isId = $postType === 'post' && preg_match('~/post/[0-9]+$~', $destination) === 1;
   $table = $postType === 'post' ? 'posts' : 'pages';
-  $find = $conn->prepare("SELECT slug FROM $table WHERE slug = ?");
-  $find->execute([$name]);
-  $slug = $find->fetchColumn();
-  if ($slug === false && $postType === 'post' && preg_match('~/post/[0-9]+$~', $destination)) {
-    $find = $conn->prepare('SELECT slug FROM posts WHERE id = ?');
-    $find->execute([$name]);
-    $slug = $find->fetchColumn();
-  }
-  return is_string($slug) ? $slug : '';
+  $find = $conn->prepare("SELECT slug, title, created_at FROM $table WHERE slug = ? OR id = ?");
+  $find->execute([$name, $isId ? $name : '0']);
+  return DataBoundary::rows($find->fetchAll(PDO::FETCH_ASSOC));
 }
 
 /**
@@ -676,7 +679,7 @@ function voncms_wp_imported_slug(PDO $conn, string $postType, string $link, stri
  * Post and a Page share it, and different non-Latin addresses can read the same in Latin letters.
  * The later item gets a numbered address that no other item in the export uses. An item imported
  * earlier keeps the address it received then.
- * @param string $importedSlug Address this item got from an earlier import, if its redirect tells.
+ * @param list<array<array-key, bool|float|int|string|null>> $redirected Items its old link redirects to.
  * @param array<array-key, bool> $addresses Addresses in the export; true for a real one.
  * @param array<array-key, array{type: string, id: string, source: string, ...}> $records Items of this import.
  */
@@ -687,7 +690,7 @@ function voncms_wp_available_slug(
   string $title,
   string $date,
   string $link,
-  string $importedSlug,
+  array $redirected,
   array $addresses,
   array $records,
 ): string {
@@ -715,9 +718,17 @@ function voncms_wp_available_slug(
     return $trustSlug || $sameText || $sameDate;
   };
 
-  // The redirect of an earlier import names the item itself; a shared date or title does not.
-  if ($importedSlug !== '') {
-    return $importedSlug;
+  // The redirect of an earlier import tells items of the same second apart. It counts only when the
+  // address, title or date fits too, because an owner can redirect an old path anywhere.
+  foreach ($redirected as $row) {
+    $rowSlug = (string) $row['slug'];
+    if (
+      preg_match('/^' . preg_quote($slug, '/') . '(-[1-9][0-9]{0,2})?$/D', $rowSlug) === 1 ||
+      $row['title'] === $title ||
+      (string) $row['created_at'] === $date
+    ) {
+      return $rowSlug;
+    }
   }
   if (!$exact) {
     // Versions before 1.29 stored the encoded form.
