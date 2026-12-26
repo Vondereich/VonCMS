@@ -207,6 +207,10 @@ foreach (
       '<iframe src="javascript:alert(1)"></iframe><iframe srcdoc="<b>x</b>"></iframe><video src="data:video/mp4;base64,AA"></video>',
       '',
     ],
+    'list that continues its numbers' => [
+      '<ol start="4" class="x"><li>Four</li></ol><ol start="x"><li>One</li></ol>',
+      '<ol start="4"><li>Four</li></ol><ol><li>One</li></ol>',
+    ],
     'table' => [
       '<table class="x"><caption>Prices</caption><thead><tr><th colspan="2" scope="col">Item</th></tr></thead><tbody><tr><td>Rice</td><td rowspan="x">RM5</td></tr></tbody></table>',
       '<table><caption>Prices</caption><thead><tr><th colspan="2">Item</th></tr></thead><tbody><tr><td>Rice</td><td>RM5</td></tr></tbody></table>',

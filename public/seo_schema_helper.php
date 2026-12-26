@@ -504,6 +504,10 @@ if (!function_exists('voncms_render_noscript_post_node')) {
       return '<' . $tag . $sizes('colspan', 'rowspan') . '>' . $children . '</' . $tag . '>';
     }
 
+    if ($tag === 'ol') {
+      return '<ol' . $sizes('start') . '>' . $children . '</ol>';
+    }
+
     if ($tag === 'h1') {
       $tag = 'h2';
     }
@@ -519,7 +523,6 @@ if (!function_exists('voncms_render_noscript_post_node')) {
           'h5',
           'h6',
           'ul',
-          'ol',
           'li',
           'blockquote',
           'pre',
