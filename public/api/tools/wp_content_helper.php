@@ -38,6 +38,29 @@ function sanitize_title($str)
   return preg_replace('/-+/', '-', $str) ?? '';
 }
 
+/** The form in which versions before 1.29 stored a non-Latin address. It is long but never shared. */
+function voncms_wp_encoded_slug(string $source): string
+{
+  $encoded = strtolower(rawurlencode(rawurldecode($source)));
+  return mb_substr(trim(preg_replace('/[^a-z0-9]+/', '-', $encoded) ?? '', '-'), 0, 255);
+}
+
+/**
+ * The address for one exported address or title. It is not exact when non-Latin text had to be
+ * converted, because another item can then get the same result.
+ * @return array{slug: string, exact: bool}
+ */
+function voncms_wp_item_address(string $source): array
+{
+  $exact = preg_match('/[^\x00-\x7F]/', rawurldecode($source)) !== 1;
+  $slug = mb_substr(trim(sanitize_title($source), '-'), 0, 255);
+  // A symbol has no Latin spelling, and without PHP's intl extension most scripts have none.
+  return [
+    'slug' => $slug === '' && !$exact ? voncms_wp_encoded_slug($source) : $slug,
+    'exact' => $exact,
+  ];
+}
+
 /** A WordPress draft can carry the date 0000-00-00, which no database column accepts. */
 function voncms_wp_import_date(string $value): string
 {
@@ -620,28 +643,67 @@ function voncms_wp_redirect_path_reserved(
 }
 
 /**
- * WordPress lets a Post and a Page share one address; VonCMS does not. The second item gets a
- * numbered address that no other item in the export uses. The same item imported earlier keeps
- * the address it received then.
+ * Find the address an exported item gets here. Two items can want the same one: WordPress lets a
+ * Post and a Page share it, and different non-Latin addresses can read the same in Latin letters.
+ * The later item gets a numbered address that no other item in the export uses. An item imported
+ * earlier keeps the address it received then.
+ * @param array<array-key, array{type: string, id: string, source: string, ...}> $records Items of this import.
  */
 function voncms_wp_available_slug(
   PDO $conn,
   string $postType,
-  string $slug,
+  string $source,
   string $title,
   string $date,
+  string $link,
   string $filePath,
+  array $records,
 ): string {
+  ['slug' => $slug, 'exact' => $exact] = voncms_wp_item_address($source);
   $table = $postType === 'post' ? 'posts' : 'pages';
-  $own = $conn->prepare("SELECT title, created_at FROM $table WHERE slug = ?");
-  $own->execute([$slug]);
-  if (
-    $own->fetch(PDO::FETCH_ASSOC) !== false ||
-    !voncms_content_slug_conflicts($conn, $postType, $slug)
-  ) {
+  $find = $conn->prepare("SELECT id, title, created_at FROM $table WHERE slug = ?");
+  $read = static function (string $candidate) use ($find): array|false {
+    $find->execute([$candidate]);
+    return DataBoundary::row($find->fetch(PDO::FETCH_ASSOC));
+  };
+  $isThisItem = static function (array $row, bool $trustSlug) use (
+    $records,
+    $postType,
+    $title,
+    $date,
+    $link,
+  ): bool {
+    $sameText = $row['title'] === $title;
+    $sameDate = (string) $row['created_at'] === $date;
+    foreach ($records as $record) {
+      if ($record['type'] === $postType && $record['id'] === (string) $row['id']) {
+        return $link !== '' ? $record['source'] === $link : $sameText && $sameDate;
+      }
+    }
+    return $trustSlug || $sameText || $sameDate;
+  };
+
+  if (!$exact) {
+    // Versions before 1.29 stored the encoded form.
+    $encoded = voncms_wp_encoded_slug($source);
+    $row = $read($encoded);
+    if ($row && $isThisItem($row, true)) {
+      return $encoded;
+    }
+  }
+  $row = $read($slug);
+  if ($row && $isThisItem($row, $exact)) {
     return $slug;
   }
-  $sourceSlugs = voncms_wp_source_slugs($filePath);
+  $sourceSlugs = null;
+  if (!$row && !voncms_content_slug_conflicts($conn, $postType, $slug)) {
+    // A converted address must not take the one another item really has.
+    $sourceSlugs = $exact ? [] : voncms_wp_source_slugs($filePath);
+    if (!($sourceSlugs[$slug] ?? false)) {
+      return $slug;
+    }
+  }
+  $sourceSlugs ??= voncms_wp_source_slugs($filePath);
   for ($number = 2; ; $number++) {
     $suffix = '-' . $number;
     $candidate = mb_substr($slug, 0, 255 - strlen($suffix)) . $suffix;
@@ -651,9 +713,8 @@ function voncms_wp_available_slug(
     ) {
       continue;
     }
-    $own->execute([$candidate]);
-    $row = DataBoundary::row($own->fetch(PDO::FETCH_ASSOC));
-    if (!$row || $row['title'] === $title || (string) $row['created_at'] === $date) {
+    $row = $read($candidate);
+    if (!$row || $isThisItem($row, false)) {
       return $candidate;
     }
   }

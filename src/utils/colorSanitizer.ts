@@ -86,23 +86,28 @@ const convertWordLists = (doc: Document) => {
   Array.from(doc.querySelectorAll('p')).forEach((first) => {
     if (!first.isConnected || !isItem(first)) return;
     const open: { level: number; list: HTMLElement }[] = [];
+    const listId = (node: Element) => /mso-list:\s*(l\d+)/i.exec(listStyle(node))?.[1];
+    const levelOf = (node: Element) => Number(/\blevel(\d+)/i.exec(listStyle(node))?.[1] || 1);
     let item: Element | null = first;
     while (isItem(item)) {
+      const level = levelOf(item);
+      // Another list at the outer level is a new list, not more items of this one.
+      if (level <= levelOf(first) && listId(item) !== listId(first)) break;
       const next: Element | null = item.nextElementSibling;
       const marker = item.querySelector(
         '[style*="mso-list:Ignore" i], [style*="mso-list: Ignore" i]'
       );
       const label = (marker?.textContent || '').replace(/\u00A0/g, ' ').trim();
       marker?.remove();
-      const type = /^\(?[0-9a-z]+[.)]/i.test(label) ? 'ol' : 'ul';
-      const level = Number(/\blevel(\d+)/i.exec(listStyle(item))?.[1] || 1);
+      const type = /^\(?[\p{L}\p{N}]+[.)、]/u.test(label) ? 'ol' : 'ul';
 
       while (open.length > 1 && open[open.length - 1].level > level) open.pop();
       let current = open[open.length - 1];
       const nested = Boolean(current && level > current.level);
       if (!current || nested || current.list.tagName.toLowerCase() !== type) {
         const list = doc.createElement(type);
-        const start = Number.parseInt(label.replace('(', ''), 10);
+        // In an outline number such as "2.1." the last part belongs to this list.
+        const start = Number(/(\d+)\D*$/.exec(label)?.[1]);
         if (type === 'ol' && start > 1) list.setAttribute('start', String(start));
         if (nested) current.list.lastElementChild?.append(list);
         else if (current) current.list.after(list);

@@ -130,6 +130,74 @@ $same(
   array_diff(['a.png', 'b.png', '2026/uploads/c.png'], is_array($adjacent) ? $adjacent : []),
   'Adjacent upload references',
 );
+$minified = $call(
+  'voncms_collect_upload_references',
+  '.hero{background:url(/uploads/2025/hero.jpg);opacity:0.55}.b{background:url(/uploads/my.photo.png);margin:1.25em}',
+);
+$same(
+  [],
+  array_diff(['2025/hero.jpg', 'my.photo.png'], is_array($minified) ? $minified : []),
+  'Upload references before a decimal value',
+);
+
+// The feed applies both helpers to what it reads, and user search takes % and _ literally.
+$span = static function (string $file, string $start, string $end) use ($public): string {
+  $source = str_replace("\r\n", "\n", (string) file_get_contents($public . $file));
+  $from = strpos($source, $start);
+  $to = $from === false ? false : strpos($source, $end, $from);
+  return $from === false || $to === false ? '' : substr($source, $from, $to - $from);
+};
+$readFeed = static function (string $code): array {
+  $_GET['category'] = ' Food & Drink ';
+  $posts = [['title' => "Tom\x07", 'content' => "a\x0Bb", 'category' => 'Food & Drink']];
+  $category = null;
+  eval($code);
+  unset($_GET['category']);
+  return [$category, $posts];
+};
+$same(
+  ['Food & Drink', [['title' => 'Tom', 'content' => 'ab', 'category' => 'Food & Drink']]],
+  $readFeed(
+    $span('/rss.php', '$category = ', '$offsetValue') .
+      $span('/rss.php', 'foreach ($posts as &$feedPost)', '// Generate RSS'),
+  ),
+  'RSS category and text',
+);
+$userSearch = static function (string $search) use ($span): array {
+  $hasDisplayNameColumn = true;
+  $where = '';
+  $searchBindings = [];
+  eval($span('/api/get_users.php', "if (\$search !== '') {", '$countStmt'));
+  $users = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+  $users->exec('CREATE TABLE users (username TEXT, display_name TEXT, email TEXT, role TEXT)');
+  $users->exec("INSERT INTO users VALUES ('a_b','','x','Member'),('acb','50% off','y','Member')");
+  // SQLite reads a backslash in a string literally; MySQL needs it doubled.
+  $read = $users->prepare('SELECT username FROM users' . str_replace('\\\\', '\\', $where));
+  $read->execute($searchBindings);
+  return $read->fetchAll(PDO::FETCH_COLUMN);
+};
+$same(
+  [['a_b'], ['acb'], ['a_b', 'acb']],
+  array_map($userSearch, ['a_b', '%', 'member']),
+  'User search',
+);
+
+// A host can turn set_time_limit() off, and calling it then ends the request. The updater is locked.
+$unguarded = [];
+$apiFiles = new RecursiveIteratorIterator(
+  new RecursiveDirectoryIterator($public . '/api', FilesystemIterator::SKIP_DOTS),
+);
+foreach ($apiFiles as $apiFile) {
+  $source = $apiFile->getExtension() === 'php' ? (string) file_get_contents($apiFile) : '';
+  $guards = substr_count($source, "function_exists('set_time_limit')");
+  if (
+    substr_count($source, 'set_time_limit(') > $guards &&
+    $apiFile->getFilename() !== 'updater.php'
+  ) {
+    $unguarded[] = $apiFile->getFilename();
+  }
+}
+$same([], $unguarded, 'Unguarded time limits');
 
 // RSS: control characters are not legal XML, and category names may hold any printable text.
 $same("Tom & 'J'", $call('voncms_xml_clean_text', "Tom\x07 & 'J'\x0B"), 'XML control characters');

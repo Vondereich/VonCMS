@@ -270,7 +270,7 @@ try {
           : (isset($sxe->status)
             ? (string) $sxe->status
             : 'publish');
-      $slug = sanitize_title((string) $sxe->title);
+      $slug = ''; // Generic items have no address, so the title gives one below.
 
       // Try parsing date
       $date = (string) $sxe->date;
@@ -347,10 +347,8 @@ try {
       $count++;
       continue;
     }
-    if ($slug === '') {
-      $slug = sanitize_title($title);
-    }
-    $slug = mb_substr(trim(sanitize_title($slug), '-'), 0, 255);
+    $sourceAddress = $slug !== '' ? $slug : $title;
+    $slug = voncms_wp_item_address($sourceAddress)['slug'];
     if ($title === '' || $slug === '') {
       $errors[] = 'Skipped an item with an empty title or no supported slug: ' . $title;
       $skipped++;
@@ -369,7 +367,16 @@ try {
     $date = voncms_wp_import_date($date);
 
     $sourceSlug = $slug;
-    $slug = voncms_wp_available_slug($conn, $postType, $slug, $title, $date, $filePath);
+    $slug = voncms_wp_available_slug(
+      $conn,
+      $postType,
+      $sourceAddress,
+      $title,
+      $date,
+      (string) $sxe->link,
+      $filePath,
+      $state['records'],
+    );
     $table = $postType === 'post' ? 'posts' : 'pages';
     $existingCategory = $postType === 'post' ? ', category' : '';
     $stmt = $conn->prepare(
@@ -406,10 +413,7 @@ try {
       }
     } else {
       if ($slug !== $sourceSlug) {
-        $warnings[] =
-          "The address '$sourceSlug' is already used by a " .
-          ($postType === 'post' ? 'Page' : 'Post') .
-          ". '$title' was imported as '$slug'.";
+        $warnings[] = "The address '$sourceSlug' belongs to another item. '$title' was imported as '$slug'.";
       }
       $createdMedia = $GLOBALS['voncms_wp_import_created_media'] ?? [];
       $mediaCheckpoint = is_array($createdMedia) ? count($createdMedia) : 0;

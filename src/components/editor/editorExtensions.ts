@@ -295,11 +295,18 @@ const LegacyImage = TiptapNode.create({
           const figure = node as HTMLElement;
           const images = figure.querySelectorAll('img');
           // A gallery or mixed figure is read piece by piece, so nothing inside it is lost.
-          if (images.length !== 1 || figure.querySelector('table, iframe, video, audio')) {
+          const captions = figure.querySelectorAll('figcaption');
+          const captionText = captions[0]?.textContent?.trim() || '';
+          if (
+            images.length !== 1 ||
+            captions.length > 1 ||
+            figure.querySelector('figure, table, iframe, video, audio') ||
+            (figure.textContent?.trim() || '') !== captionText
+          ) {
             return false;
           }
 
-          return buildLegacyImageAttrsFromElement(images[0], figure.querySelector('figcaption'));
+          return buildLegacyImageAttrsFromElement(images[0], captions[0]);
         },
       },
       {

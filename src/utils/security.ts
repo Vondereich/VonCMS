@@ -246,7 +246,7 @@ const EDITOR_CHROME_LABEL =
 const looksLikeNonContentBlock = (element: HTMLElement): boolean => {
   const tag = element.tagName.toLowerCase();
   if (!['div', 'p', 'ul', 'ol', 'table'].includes(tag)) return false;
-  if (element.closest('blockquote, pre, code')) return false;
+  if (element.closest('blockquote, pre, code, li, td, th')) return false;
 
   const text =
     element.textContent
@@ -254,6 +254,34 @@ const looksLikeNonContentBlock = (element: HTMLElement): boolean => {
       .replace(/\s+/g, ' ')
       .trim() || '';
   return text ? EDITOR_CHROME_LABEL.test(text) : !element.querySelector('img, iframe, table');
+};
+
+/**
+ * TipTap drops a text node that is only a line break when it opens an article, even between two
+ * formatted words or inside highlighted code. Store those breaks in a form that it keeps.
+ */
+const keepInlineLineBreaks = (doc: Document) => {
+  // A code block in the editor is plain text, so its colour markup is not kept anyway.
+  doc.body.querySelectorAll('pre *').forEach((element) => {
+    const tag = element.tagName.toLowerCase();
+    if (tag !== 'code' && EDITOR_INLINE_TAGS.has(tag)) unwrapElement(element);
+  });
+  doc.body.normalize();
+
+  const isInline = (node: Node | null) =>
+    node instanceof Element && EDITOR_INLINE_TAGS.has(node.tagName.toLowerCase());
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    if (
+      /^\s*\n\s*$/.test(text.nodeValue || '') &&
+      isInline(text.previousSibling) &&
+      isInline(text.nextSibling) &&
+      !text.parentElement?.closest('pre')
+    ) {
+      text.nodeValue = ' ';
+    }
+  }
 };
 
 const normalizeEditorMarkup = (content: string, mode: 'paste' | 'save' = 'save'): string => {
@@ -365,12 +393,17 @@ const normalizeEditorMarkup = (content: string, mode: 'paste' | 'save' = 'save')
       if (text || element.children.length > 0) return;
       // A space alone in bold or coloured text still separates two words.
       if (element.textContent && EDITOR_INLINE_TAGS.has(tag)) {
-        element.replaceWith(doc.createTextNode(' '));
+        // Word and browsers write a pasted single space as a non-breaking one.
+        const space = element.textContent;
+        element.replaceWith(
+          doc.createTextNode(mode === 'paste' && space === '\u00A0' ? ' ' : space)
+        );
       } else {
         element.remove();
       }
     });
 
+  keepInlineLineBreaks(doc);
   return doc.body.innerHTML;
 };
 /**

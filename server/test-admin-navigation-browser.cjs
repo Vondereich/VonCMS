@@ -1136,6 +1136,7 @@ async function main() {
       if(params.get('marquee-off')==='1')settings.theme={techpress:{enableMarquee:false},digest:{enableMarquee:false}};
       const dark=params.get('dark')==='1';document.documentElement.classList.toggle('dark',dark);
       ${useDiscoveryStress ? "settings.sidebarLayout=[{id:'stress-trending',type:'trending',title:'Trending',isVisible:true,itemCount:3}];" : ''}
+      if (params.has('header-ad')) settings.ads={adsEnabled:true,popupEnabled:false,headerAd:'<div>QA header ad</div>'};
       if (params.has('persistent-widgets')) {
         settings.newsletter={enabled:true,position:'both',title:'QA Newsletter'};
         settings.publicCategories=['News'];
@@ -4333,7 +4334,7 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             base +
             '/qa-article?theme=theme-' +
             theme +
-            '&start=warm&persistent-widgets=1',
+            '&start=warm&persistent-widgets=1&header-ad=1',
         });
         try {
           await wait(
@@ -4397,11 +4398,18 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
               Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(email,'qa@example.invalid');
               email.dispatchEvent(new Event('input',{bubbles:true}));
             }
+            qa.headerAd=[...document.querySelectorAll('.ad-slot-wrapper')].find(node=>node.textContent.includes('QA header ad'));
             qa.refs={sidebar,footer:document.querySelector('footer'),emails,widgets:[...(sidebar?.children||[])],ad:sidebar?.querySelector('iframe')};
             qa.trendingCalls=()=>qa.calls.filter(call=>new URL(call, location.href).searchParams.get('limit')==='3').length;
             qa.rerender();
           })()
         `);
+        await pause(100);
+        assert.equal(
+          await evaluate('window.__discovery.headerAd?.isConnected'),
+          true,
+          label + ': a rerender must keep the same header ad'
+        );
         const assertWidgets = async () => {
           assert.deepEqual(
             await evaluate(`(() => {
@@ -10294,9 +10302,16 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
             pasted:words(sanitizePastedHtml('<p><span>satu</span><span> </span><span>dua</span><b>&nbsp;</b>tiga</p>')),
             kept:words(sanitizePastedHtml('<p>It is recommended to rest.</p><p>The event was sponsored by a bank.</p><ul><li><a href="https://a.my/">A</a></li><li><a href="https://b.my/">B</a></li><li><a href="https://c.my/">C</a></li></ul><table><tbody><tr><td><a href="https://d.my/">D</a></td><td><a href="https://e.my/">E</a></td><td><a href="https://f.my/">F</a></td></tr></tbody></table>')),
             labels:words(sanitizePastedHtml('<p>Advertisement</p><p>Teks</p><p>Share this article:</p><p>You may also like</p>')),
+            wide:words(sanitizeEditorHtml('<pre><code><span>a:</span><span>\\n    </span><span>b</span></code></pre><p>x<strong>&nbsp;&nbsp;</strong>y</p>')),
+            cells:words(sanitizePastedHtml('<ul><li><p>Newsletter</p></li><li>Blog</li></ul><table><tbody><tr><td><p>Sponsored</p></td><td>Yes</td></tr></tbody></table>')),
+            figures:['<figure><img src="/a.jpg" alt="A"><p>Bio text</p></figure>','<figure><img src="/a.jpg" alt="A"><blockquote>Quoted</blockquote><figcaption>Cap</figcaption></figure>','<figure><figure><img src="/a.jpg" alt="A"><figcaption>Inner</figcaption></figure><figcaption>Outer</figcaption></figure>','<figure><img src="/a.jpg" alt="A"><figcaption>Only caption</figcaption></figure>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));const page=new DOMParser().parseFromString(editor.getHTML(),'text/html');return [page.images.length,page.body.textContent.replace(/\\s+/g,' ').trim()]}),
+            lines:['<p><strong>Hello</strong>\\n<em>world</em></p>','<p><a href="/a">one</a>\\n  <a href="/b">two</a></p>','<pre><code><span>if a:</span>\\n<span>b</span>\\n  <span>c</span></code></pre>','<ul>\\n<li>A</li>\\n<li>B</li>\\n</ul>'].map(html=>{editor.commands.setContent(sanitizeEditorHtml(html));return words(editor.getHTML())}),
             blank:sanitizeEditorHtml('<p>satu</p><p> </p><p><strong></strong></p><p>dua</p>'),
             bullets:await paste('<p>Senarai:</p>'+item(1,'·','satu','CxSpFirst')+item(2,'o','anak')+item(1,'·','<b>dua</b> akhir','CxSpLast')+'<p>Tamat</p>'),
             numbers:await paste(item(1,'3.','tiga')+item(1,'4.','empat')),
+            outline:await paste(item(1,'2.','dua')+item(2,'2.1.','anak')+item(2,'2.2.','adik')),
+            separate:await paste(item(1,'1.','satu')+item(1,'1.','baru').replace('l0 level1 lfo1','l1 level1 lfo2')),
+            scripts:await paste(item(1,'一、','satu')+item(1,'二、','dua')),
           };
         })()`);
         assert.equal(spacing.saved, 'satu dua tiga', 'saving keeps a formatted space');
@@ -10305,6 +10320,31 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           spacing.kept,
           'It is recommended to rest.The event was sponsored by a bank.ABCDEF',
           'pasting never drops sentences, reference lists or tables'
+        );
+        assert.equal(
+          spacing.wide,
+          'a:\n    bx\u00a0\u00a0y',
+          'formatted spacing keeps its exact width'
+        );
+        assert.equal(
+          spacing.cells,
+          'NewsletterBlogSponsoredYes',
+          'list items and table cells are content'
+        );
+        assert.deepEqual(
+          spacing.figures,
+          [
+            [1, 'Bio text'],
+            [1, 'QuotedCap'],
+            [1, 'InnerOuter'],
+            [1, 'Only caption'],
+          ],
+          'text beside a picture is kept'
+        );
+        assert.deepEqual(
+          spacing.lines,
+          ['Hello world', 'one two', 'if a:\nb\n  c', 'AB'],
+          'a line break between formatted words is kept'
         );
         assert.equal(spacing.labels, 'Teks', 'bare page labels are still dropped');
         assert.equal(spacing.blank, '<p>satu</p><p>dua</p>', 'empty paragraphs are still removed');
@@ -10317,6 +10357,21 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
           spacing.numbers,
           '<ol start="3"><li>tiga</li><li>empat</li></ol>',
           'a numbered Word list keeps its first number'
+        );
+        assert.equal(
+          spacing.outline,
+          '<ol start="2"><li>dua<ol><li>anak</li><li>adik</li></ol></li></ol>',
+          'an outline number starts its inner list at its own last part'
+        );
+        assert.equal(
+          spacing.separate,
+          '<ol><li>satu</li></ol><ol><li>baru</li></ol>',
+          'two Word lists stay separate'
+        );
+        assert.equal(
+          spacing.scripts,
+          '<ol><li>satu</li><li>dua</li></ol>',
+          'non-Latin numbers make a numbered list'
         );
         // Stored HTML differs from the editor's own spelling. Opening it is not an edit.
         await open(base, 'post&id=42&stored=1');

@@ -81,7 +81,9 @@ $prompt =
 
 $limits = voncms_ai_rewrite_limits(strlen($text));
 // The model fallback may use the allowance twice.
-set_time_limit($limits['seconds'] * 2 + 30);
+if (function_exists('set_time_limit')) {
+  set_time_limit($limits['seconds'] * 2 + 30);
+}
 $aiResult = voncms_ai_generate_text(
   $pdo ?? null,
   $prompt,

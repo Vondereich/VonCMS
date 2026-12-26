@@ -661,6 +661,73 @@ bridgeCheck(
   'Trashed Pages must stay out while drafts are kept',
 );
 
+// Different non-Latin addresses can read the same in Latin letters, or have no Latin spelling at
+// all. Every item must still arrive once, with and without PHP's intl extension.
+$encode = static fn(string $slug): string => strtolower(rawurlencode($slug));
+$namedItem = static fn(string $slug, string $title, string $link = ''): string => strtr(
+  bridgeItem($encode($slug)),
+  [
+    '<title>' . $encode($slug) => '<title>' . $title,
+    '/01/02/' . $encode($slug) . '/<' => '/01/02/' . $encode($slug) . '/' . $link . '<',
+  ],
+);
+$similar = [
+  '会议' => 'Meeting',
+  '回忆' => 'Memory',
+  'pesta-🎉' => 'Party one',
+  'pesta-🎂' => 'Party two',
+  'pesta' => 'Party',
+  '2024年报告' => 'Report',
+  '2024-نتائج' => 'Results',
+  '🎉' => 'Only a symbol',
+];
+$similarItems = '';
+foreach ($similar as $slug => $title) {
+  $similarItems .= $namedItem((string) $slug, $title);
+}
+// Two untitled drafts share a title, and one export can hold the same item twice.
+$similarItems .= $namedItem('tanpa-tajuk', 'Untitled', '?p=1');
+$similarItems .= $namedItem('tanpa-tajuk', 'Untitled', '?p=2');
+$similarItems .= $namedItem('tanpa-tajuk', 'Untitled', '?p=2');
+// An older version stored this address in its encoded form.
+$pdo->exec(
+  "INSERT INTO posts (title,slug,content,status,author_id,created_at,updated_at) VALUES ('Older import','e6-96-b0-e9-97-bb','Kept','published',1,'2024-05-05 00:00:00','2024-05-05 00:00:00')",
+);
+$similarItems .= $namedItem('新闻', 'Renamed since');
+$similarRuns = [];
+$postCount = static fn(): int => (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn();
+$before = $postCount();
+for ($run = 0; $run < 2; $run++) {
+  $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+  file_put_contents($fixture . '/uploads/temp/' . $file, bridgeXml($similarItems));
+  $warnings = [];
+  for ($attempt = 0; $attempt < 20; $attempt++) {
+    $response = bridgeRequest($file, 5);
+    bridgeCheck(
+      ($response['success'] ?? false) && ($response['errors'] ?? []) === [],
+      'A non-Latin address stopped the import: ' . json_encode($response),
+    );
+    $warnings = array_merge($warnings, $response['warnings']);
+    if (!$response['has_more']) {
+      break;
+    }
+  }
+  $similarRuns[] = [
+    $response['imported_total'],
+    $response['skipped_total'],
+    $postCount() - $before,
+  ];
+}
+unset($postCount); // It holds the connection, which would keep the fixture file locked.
+bridgeCheck(
+  $similarRuns === [[10, 2, 10], [0, 12, 10]],
+  'Similar addresses lost or copied an article: ' . json_encode($similarRuns),
+);
+bridgeCheck(
+  $pdo->query("SELECT title FROM posts WHERE slug = 'pesta'")->fetchColumn() === 'Party',
+  'An article lost its own address to a similar one',
+);
+
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 file_put_contents(

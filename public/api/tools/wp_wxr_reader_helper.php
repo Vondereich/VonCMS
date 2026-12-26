@@ -71,11 +71,17 @@ function voncms_wp_item_is_protected(SimpleXMLElement $item): bool
 }
 
 /**
- * Every Post/Page address in the export, read only when an address has to change.
- * @return array<array-key, true>
+ * Every address in the export, read once per request and only when an address may have to change.
+ * True marks one that a Post or Page really has, false one that only results from conversion.
+ * @return array<array-key, bool>
  */
 function voncms_wp_source_slugs(string $path): array
 {
+  /** @var array<string, array<array-key, bool>> $cache */
+  static $cache = [];
+  if (isset($cache[$path])) {
+    return $cache[$path];
+  }
   $slugs = [];
   $reader = new XMLReader();
   if (!$reader->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
@@ -89,15 +95,16 @@ function voncms_wp_source_slugs(string $path): array
         continue;
       }
       $wp = voncms_wp_fields($item);
-      $slug = trim(sanitize_title((string) ($wp->post_name ?? '')), '-');
-      if ($slug === '') {
-        $slug = trim(sanitize_title((string) $item->title), '-');
-      }
-      $slugs[$slug] = true;
+      $name = (string) ($wp->post_name ?? '');
+      $address = voncms_wp_item_address($name !== '' ? $name : trim((string) $item->title));
+      $isContent = in_array((string) ($wp->post_type ?? 'post'), ['post', 'page'], true);
+      $slugs[$address['slug']] =
+        ($slugs[$address['slug']] ?? false) || ($address['exact'] && $isContent);
     }
   } finally {
     $reader->close();
   }
+  $cache[$path] = $slugs;
   return $slugs;
 }
 

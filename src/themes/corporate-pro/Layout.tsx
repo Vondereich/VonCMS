@@ -449,7 +449,8 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     </header>
   );
 
-  const HeaderAd = () =>
+  // An element, not a component: a component made during render would reload the ad every time.
+  const headerAd =
     settings.ads.adsEnabled && settings.ads.headerAd ? (
       <div className="pt-24 pb-4">
         <div className="max-w-7xl mx-auto px-5 ad-slot-flex">
@@ -627,7 +628,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   currentView={currentView}
                   selectedPost={selectedPost}
                 />
-                <HeaderAd />
+                {headerAd}
                 <main className="pt-32 pb-20 max-w-7xl mx-auto px-5">
                   <ThemeSkeleton
                     active={isPostRoutePending}
@@ -756,7 +757,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                   currentView={currentView}
                   selectedPage={selectedPage}
                 />
-                <HeaderAd />
+                {headerAd}
                 <div className="bg-slate-50 dark:bg-neutral-900 py-32 mt-0 text-center border-b border-slate-100 dark:border-neutral-800">
                   <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 dark:text-white">
                     {selectedPage.title}
@@ -803,7 +804,7 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
                 currentView={currentView}
                 selectedCategory={selectedCategory}
               />
-              <HeaderAd />
+              {headerAd}
               <main
                 className={selectedCategory || homeSectionIds[0] !== 'hero' ? 'pt-24' : undefined}
               >

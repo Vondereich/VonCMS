@@ -136,10 +136,19 @@ function voncms_collect_upload_references(string $text): array
   preg_match_all("/uploads\/(?:(?!uploads\/)$name)+$extension/i", $text, $adjacentMatches);
   $paths = [];
   foreach (array_merge($matches[0], $adjacentMatches[0]) as $match) {
-    $relativePath = voncms_resolve_upload_relative_path('/' . $match);
-    if ($relativePath !== null) {
-      $paths[$relativePath] = true;
-      $paths[rawurldecode($relativePath)] = true;
+    // A later number can look like an extension: url(hero.jpg);opacity:0.55. Keep every ending.
+    $candidates = [$match];
+    $start = substr($match, 0, 1024);
+    preg_match_all("/$extension(?![a-z0-9])/i", $start, $endings, PREG_OFFSET_CAPTURE);
+    foreach ($endings[0] as [$ending, $offset]) {
+      $candidates[] = substr($start, 0, $offset + strlen($ending));
+    }
+    foreach ($candidates as $candidate) {
+      $relativePath = voncms_resolve_upload_relative_path('/' . $candidate);
+      if ($relativePath !== null) {
+        $paths[$relativePath] = true;
+        $paths[rawurldecode($relativePath)] = true;
+      }
     }
   }
   return array_map('strval', array_keys($paths));

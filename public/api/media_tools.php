@@ -459,7 +459,9 @@ function previewResponsiveVariants(): void
 function rebuildResponsiveVariants(): void
 {
   global $pdo;
-  set_time_limit(0);
+  if (function_exists('set_time_limit')) {
+    set_time_limit(0);
+  }
 
   if (!ImageProcessor::isGdAvailable()) {
     echo json_encode([
@@ -569,7 +571,9 @@ function rebuildResponsiveVariants(): void
 function purgeResponsiveVariants(): void
 {
   global $pdo;
-  set_time_limit(0);
+  if (function_exists('set_time_limit')) {
+    set_time_limit(0);
+  }
 
   if (!isset($pdo)) {
     echo json_encode([
@@ -655,7 +659,9 @@ function purgeResponsiveVariants(): void
 function cleanupUnusedFiles(): void
 {
   global $pdo;
-  set_time_limit(0); // Prevent timeout for large libraries
+  if (function_exists('set_time_limit')) {
+    set_time_limit(0); // Prevent timeout for large libraries
+  }
 
   if (!isset($pdo)) {
     echo json_encode([
@@ -831,7 +837,9 @@ function cleanupUnusedFiles(): void
 function getMediaStats(): void
 {
   global $pdo;
-  set_time_limit(0); // Prevent timeout for large libraries
+  if (function_exists('set_time_limit')) {
+    set_time_limit(0); // Prevent timeout for large libraries
+  }
 
   $uploadsDir = dirname(__DIR__) . '/uploads/';
   $totalFiles = 0;

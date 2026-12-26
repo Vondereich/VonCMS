@@ -62,7 +62,9 @@ if ($file['size'] > 50 * 1024 * 1024) {
 }
 
 // Increase limits for large imports without leaving the request unbounded forever.
-set_time_limit(300);
+if (function_exists('set_time_limit')) {
+  set_time_limit(300);
+}
 ini_set('memory_limit', '512M'); // Increase memory
 
 function getImportMysqlBufferedQueryAttribute(): ?int
