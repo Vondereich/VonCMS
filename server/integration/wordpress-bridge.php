@@ -768,6 +768,40 @@ bridgeCheck(
   'An article skipped for its address must be named: ' . json_encode($response['warnings']),
 );
 
+// Two articles from the same second: the redirect of the old link tells them apart next time.
+foreach (
+  ['plain' => ['新年', 'xin-nian'], 'category' => ['春天', 'chun-tian']]
+  as $style => $names
+) {
+  $pdo->exec(
+    "UPDATE settings SET setting_value = '$style' WHERE setting_key = 'permalink_structure'",
+  );
+  $twins = bridgeXml(
+    $namedItem($names[0], 'Converted twin') .
+      str_replace('/01/02/', '/03/04/', $namedItem($names[1], 'Real twin')),
+  );
+  $twinRuns = [];
+  for ($run = 0; $run < 2; $run++) {
+    $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
+    file_put_contents($fixture . '/uploads/temp/' . $file, $twins);
+    $warnings = [];
+    do {
+      $response = bridgeRequest($file);
+      $warnings = array_merge($warnings, $response['warnings']);
+    } while ($response['has_more']);
+    $twinRuns[] = [
+      $response['imported_total'],
+      $response['skipped_total'],
+      count(preg_grep('/^Skipped/', $warnings) ?: []),
+    ];
+  }
+  bridgeCheck(
+    $twinRuns === [[2, 0, 0], [0, 2, 0]],
+    "Articles of the same second were mixed up ($style): " . json_encode($twinRuns),
+  );
+}
+$pdo->exec("UPDATE settings SET setting_value = 'plain' WHERE setting_key = 'permalink_structure'");
+
 $original = $pdo->query("SELECT content FROM posts WHERE slug = 'first-post'")->fetchColumn();
 $file = 'wp_import_' . bin2hex(random_bytes(16)) . '.xml';
 file_put_contents(

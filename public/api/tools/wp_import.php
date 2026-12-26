@@ -374,7 +374,7 @@ try {
       $title,
       $date,
       (string) $sxe->link,
-      voncms_wp_redirected_name($conn, (string) $sxe->link, $targetSiteUrl),
+      voncms_wp_imported_slug($conn, $postType, (string) $sxe->link, $targetSiteUrl),
       $state['inspection']['addresses'],
       $state['records'],
     );

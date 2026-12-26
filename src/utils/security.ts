@@ -281,8 +281,8 @@ const keepInlineLineBreaks = (doc: Document) => {
     if (!/^\s*\n\s*$/.test(text.data)) {
       codeText = pre ? text : null;
     } else if (pre) {
-      // Preformatted text keeps the break itself, joined to the text before it.
-      if (codeText && pre.contains(codeText)) {
+      // Preformatted text keeps the break itself, joined to the text just before it.
+      if (codeText && pre.contains(codeText) && isInline(beside(text, 'previousSibling'))) {
         codeText.data += text.data;
         text.remove();
       }
