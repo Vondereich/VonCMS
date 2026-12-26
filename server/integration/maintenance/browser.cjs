@@ -8,6 +8,7 @@ import {BrowserRouter} from 'react-router';
 import {Toaster} from 'react-hot-toast';
 import ContactSubmissions from '/src/pages/admin/contact/ContactSubmissions.tsx';
 import {CategorySettings} from '/src/plugins/von-core/features/settings/components/CategorySettings.tsx';
+import SettingsView from '/src/plugins/von-core/features/settings/SettingsManager.tsx';
 import AdminLayout from '/src/components/layouts/AdminLayout.tsx';
 import {VpComments} from '/src/plugins/von-core/features/public/components/Comments.tsx';
 import {PromoBarPlugin} from '/src/plugins/von-core/features/plugins/built-in/promo-bar/index.tsx';
@@ -18,6 +19,7 @@ const area=new URLSearchParams(location.search).get('area');
 if(area==='nav')settings.activePlugins=['von-designer'];
 const categories=['Berita'];
 for(let index=2;index<=Number(new URLSearchParams(location.search).get('count')||1);index++)categories.push('Kategori '+index);
+if(new URLSearchParams(location.search).has('long'))categories[0]='Berita'+'A'.repeat(94);
 window.__maintenance={fail:false,requests:[],commentFail:true,pages:2};
 const qa=window.__maintenance;
 window.fetch=async(input,options={})=>{
@@ -46,7 +48,7 @@ function Shell(){
   window.__setPromo=patch=>setPromo(old=>({...old,...patch}));
   const submit=async()=>{if(qa.hold)await new Promise(resolve=>qa.release=resolve);if(qa.commentFail)throw Error('QA comment rejected');};
   return <BrowserRouter><VonProviders settings={settings}><main className="p-4">
-    {area==='nav'?<AdminLayout user={{id:'1',username:'QA Owner',role:'Root'}} settings={settings} onLogout={()=>{}} isDarkMode={false} toggleDarkMode={()=>{}}><p>Navigation QA</p></AdminLayout>:area==='categories'?<CategorySettings/>:area==='inbox'?(closed?<p>Forms QA</p>:<ContactSubmissions onBack={()=>setClosed(true)}/>):area==='comments'?<VpComments comments={[]} user={{id:'9',username:'QA Member',role:'Member'}} onAddComment={submit} onReplyComment={submit} onLikeComment={()=>true} onLogin={()=>{}} settings={settings}/>:<div id="qa-promo">{PromoBarPlugin.render('header_top',promo)}</div>}
+    {area==='nav'?<AdminLayout user={{id:'1',username:'QA Owner',role:'Root'}} settings={settings} onLogout={()=>{}} isDarkMode={false} toggleDarkMode={()=>{}}><p>Navigation QA</p></AdminLayout>:area==='settings'?<AdminLayout user={{id:'1',username:'QA Owner',role:'Root'}} settings={settings} onLogout={()=>{}} isDarkMode={false} toggleDarkMode={()=>{}}><SettingsView settings={settings} onUpdate={()=>true} notify={()=>{}}/></AdminLayout>:area==='categories'?<CategorySettings/>:area==='inbox'?(closed?<p>Forms QA</p>:<ContactSubmissions onBack={()=>setClosed(true)}/>):area==='comments'?<VpComments comments={[]} user={{id:'9',username:'QA Member',role:'Member'}} onAddComment={submit} onReplyComment={submit} onLikeComment={()=>true} onLogin={()=>{}} settings={settings}/>:<div id="qa-promo">{PromoBarPlugin.render('header_top',promo)}</div>}
   </main><Toaster/></VonProviders></BrowserRouter>;
 }
 localStorage.removeItem('voncms_promo_bar_dismissed');
@@ -140,6 +142,58 @@ async function verify({ send, evaluate, evaluateFunction, wait, metrics, port, e
           if (count === 40)
             check(layout.content > layout.list, 'Long category list must scroll, ' + label);
         }
+    }
+    // A long name must wrap instead of squeezing its own list.
+    await open('categories&long=1');
+    await wait(`document.body.innerText.includes('AAAA')`);
+    for (const width of [1366, 1024, 375]) {
+      await metrics(width, 800);
+      const names = await evaluate(`(()=>{
+        const heading=[...document.querySelectorAll('h4')].find(e=>e.textContent==='Existing Categories');
+        const card=heading.parentElement.parentElement,grid=card.parentElement.getBoundingClientRect();
+        return {share:card.getBoundingClientRect().width/grid.width,overflow:document.documentElement.scrollWidth-innerWidth,
+          clipped:[...card.parentElement.querySelectorAll('span,strong')].some(e=>e.getBoundingClientRect().right>grid.right+1)};
+      })()`);
+      check(
+        names.share > (width >= 1024 ? 0.5 : 0.95) && names.overflow <= 0 && !names.clipped,
+        `Long category name breaks the layout at ${width}px: ${JSON.stringify(names)}`
+      );
+    }
+    // Tab through the list in the real Settings page: the sticky Save bar must not cover the focused row.
+    await open('settings&tab=categories&count=40');
+    await wait(`document.body.innerText.includes('Kategori 40')`);
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 720],
+      [375, 812],
+    ]) {
+      await metrics(width, height);
+      await evaluate(`(()=>{
+        const rows=[...document.querySelectorAll('button')].filter(e=>/^(Berita|Kategori \\d+)0 posts$/.test(e.textContent));
+        window.__rows=rows;rows[0].parentElement.scrollTop=0;document.activeElement.blur();
+        rows[0].focus();
+      })()`);
+      const covered = [];
+      for (let index = 1; index < 40; index++) {
+        for (const kind of ['keyDown', 'keyUp'])
+          await send('Input.dispatchKeyEvent', {
+            type: kind,
+            key: 'Tab',
+            code: 'Tab',
+            windowsVirtualKeyCode: 9,
+          });
+        const row = await evaluate(`(()=>{
+          const save=[...document.querySelectorAll('button')].filter(e=>/save/i.test(e.textContent)).at(-1);
+          const bar=save.closest('.sticky').getBoundingClientRect(),box=document.activeElement.getBoundingClientRect();
+          return {index:window.__rows.indexOf(document.activeElement),covered:box.bottom>bar.top+1};
+        })()`);
+        check(row.index === index, `Tab left the category list at row ${index}, ${width}px`);
+        if (row.covered) covered.push(index);
+      }
+      check(
+        covered.length === 0,
+        `Save bar covers focused category rows at ${width}x${height}: ${covered.join()}`
+      );
     }
     await metrics(1440, 1000);
     await open('nav');

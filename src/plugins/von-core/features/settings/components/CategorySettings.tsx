@@ -133,7 +133,7 @@ export const CategorySettings: React.FC<CategorySettingsProps> = ({ onCategories
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-6">
         {/* From lg up the list fills the height of the action column and scrolls inside it. */}
         <div className="border border-slate-200 dark:border-admin-border rounded-xl overflow-hidden lg:flex lg:h-0 lg:min-h-full lg:flex-col">
           <div className="px-4 py-3 bg-slate-50 dark:bg-admin-canvas/50 border-b border-slate-200 dark:border-admin-border">
@@ -145,17 +145,17 @@ export const CategorySettings: React.FC<CategorySettingsProps> = ({ onCategories
                 type="button"
                 key={category.name}
                 onClick={() => setSelectedCategory(category.name)}
-                className={`w-full text-left px-4 py-3 transition-colors ${
+                className={`w-full scroll-mb-28 text-left px-4 py-3 transition-colors ${
                   selectedCategory === category.name
                     ? 'bg-emerald-50 dark:bg-emerald-900/20'
                     : 'hover:bg-slate-50 dark:hover:bg-admin-inset/40'
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium text-slate-800 dark:text-white">
+                  <span className="min-w-0 wrap-anywhere font-medium text-slate-800 dark:text-white">
                     {category.name}
                   </span>
-                  <span className="text-xs font-bold text-slate-500 bg-slate-100 dark:bg-admin-hover dark:text-slate-300 px-2 py-1 rounded-full">
+                  <span className="shrink-0 text-xs font-bold text-slate-500 bg-slate-100 dark:bg-admin-hover dark:text-slate-300 px-2 py-1 rounded-full">
                     {category.postCount} post{category.postCount === 1 ? '' : 's'}
                   </span>
                 </div>
@@ -261,7 +261,7 @@ export const CategorySettings: React.FC<CategorySettingsProps> = ({ onCategories
               Delete Category
             </button>
             {selectedSummary && (
-              <p className="text-xs text-rose-500 dark:text-rose-400">
+              <p className="wrap-anywhere text-xs text-rose-500 dark:text-rose-400">
                 Selected: <strong>{selectedSummary.name}</strong> ({selectedSummary.postCount} post
                 {selectedSummary.postCount === 1 ? '' : 's'})
               </p>
