@@ -2,7 +2,7 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.29.0.** This update brings Simple Lite Cache for public pages, wide featured images in all six themes, loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import and Gemini 4 models. An up-to-date v1.28.10 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
+**Upgrading to v1.29.0 (26 December 2026).** This update brings Simple Lite Cache for public pages, wide featured images in all six themes, loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import and Gemini 4 models. An up-to-date v1.28.10 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
 
 - **Apache and LiteSpeed:** the update keeps your `.htaccess`. Run **System Tools > Repair `.htaccess`** once to add the new rule that blocks hidden folders such as `.git`. `/.well-known/` stays open.
 - **Unused file:** `list_themes.php` is no longer part of VonCMS. The update leaves it in place; you can delete it.

@@ -2,7 +2,7 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.29.0] - In Development
+### [v1.29.0] - 2026-12-26
 
 The first **Banyan Root** release. It combines all work since v1.28.10, including v1.28.11 and v1.28.12, which were not published separately.
 
