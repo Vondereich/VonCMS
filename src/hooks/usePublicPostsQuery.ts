@@ -194,8 +194,12 @@ export function usePublicPostsQuery({
   );
   const [settledRequestScope, setSettledRequestScope] = useState<object | null>(null);
 
-  // Reset the listing without resetting the theme shell when coming from a content route.
-  if (previousDiscoveryResetKey !== discoveryResetKey) {
+  // Reset the listing without resetting the theme shell when coming from a content route,
+  // or when the search is cleared, so old results do not outlive it.
+  if (
+    previousDiscoveryResetKey !== discoveryResetKey ||
+    (rawSearch === '' && debouncedSearch !== '')
+  ) {
     setPreviousDiscoveryResetKey(discoveryResetKey);
     setDebouncedSearch(rawSearch);
     setPosts(fallbackPosts);

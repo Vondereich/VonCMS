@@ -96,13 +96,16 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     },
     [setSearchParams]
   );
-  const { query: publicSearchQuery, updateQuery: handlePublicSearchChange } =
-    usePublicSearchUrlState({
-      searchParams,
-      navigationKey: location.key,
-      navigationState: location.state,
-      writeSearchParams: writePublicSearchParams,
-    });
+  const {
+    query: publicSearchQuery,
+    updateQuery: handlePublicSearchChange,
+    cancelPendingUpdate: cancelPendingSearch,
+  } = usePublicSearchUrlState({
+    searchParams,
+    navigationKey: location.key,
+    navigationState: location.state,
+    writeSearchParams: writePublicSearchParams,
+  });
 
   // Reach the top together with the new view; scrolling on click shows the old one there first.
   // ScrollToTop covers path changes, this covers links that only change the query.
@@ -113,7 +116,9 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     normalizeDiscoveryQueryValue(publicSearchQuery, 120) ===
     normalizeDiscoveryQueryValue(searchParams.get('search'), 120);
   useLayoutEffect(() => {
-    if (!scrollTopOnNavigationRef.current || !isSearchSettled) return;
+    // Search text written to the address replaces the entry; the click itself is still to come.
+    if (!scrollTopOnNavigationRef.current || !isSearchSettled || navigationType === 'REPLACE')
+      return;
     scrollTopOnNavigationRef.current = false;
     // Back pressed before the new view appeared keeps its own scroll position.
     if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0 });
@@ -456,6 +461,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   const isCurrentHomePath = () => location.pathname === '/';
 
   const handleCategoryNavigation = (cat: string) => {
+    cancelPendingSearch();
     scrollTopOnNavigationRef.current = true;
     if (isCurrentHomePath()) {
       setSearchParams(cat ? { category: cat } : {}, { state: location.state });
@@ -472,6 +478,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   };
 
   const handleBackToHome = () => {
+    cancelPendingSearch();
     scrollTopOnNavigationRef.current = true;
     if (isCurrentHomePath()) {
       setSearchParams({});

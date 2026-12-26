@@ -102,5 +102,5 @@ export const usePublicSearchUrlState = ({
     [clearPendingUpdate, replaceUrlQuery]
   );
 
-  return { query, updateQuery };
+  return { query, updateQuery, cancelPendingUpdate: clearPendingUpdate };
 };
