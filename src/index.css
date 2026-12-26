@@ -775,6 +775,50 @@ body:has(.voncms-noscript) {
   margin-top: 1.5rem;
 }
 
+/* Tailwind's reset removes these; articles need them back when themes cannot run. */
+.voncms-noscript-content :is(h1, h2, h3, h4, h5, h6) {
+  max-width: none;
+  margin: 2rem 0 0.75rem;
+  color: #162033;
+  font-size: 1.125rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.voncms-noscript-content :is(h1, h2) {
+  font-size: 1.5rem;
+}
+
+.voncms-noscript-content h3 {
+  font-size: 1.25rem;
+}
+
+.voncms-noscript-content > :first-child {
+  margin-top: 0;
+}
+
+.voncms-noscript-content :is(ul, ol, blockquote) {
+  margin: 1.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.voncms-noscript-content ul {
+  list-style: disc;
+}
+
+.voncms-noscript-content ol {
+  list-style: decimal;
+}
+
+.voncms-noscript-content :is(li ul, li ol) {
+  margin: 0.25rem 0;
+}
+
+.voncms-noscript-content blockquote {
+  border-left: 3px solid #cbd5e1;
+}
+
 .voncms-noscript-header .voncms-noscript-meta {
   font-size: 0.9375rem;
 }
