@@ -757,6 +757,58 @@ async function browser() {
           }
         }
       }
+      // Slow rendering keeps the article on screen while the address is already the homepage.
+      await send('Emulation.setCPUThrottlingRate', { rate: 6 });
+      const homeLink = (
+        base
+      ) => `[...document.querySelectorAll(${JSON.stringify(home)})].find(e=>e.getClientRects().length&&
+        new URL(e.href,location.href).pathname===${JSON.stringify(base + '/')}&&!new URL(e.href,location.href).search)`;
+      const articleShown = 'document.body.innerText.includes("Public fixture body.")';
+      const late = [];
+      for (const [base, theme] of [
+        ['', 'default'],
+        ['/blog', 'techpress'],
+      ]) {
+        const landing = base + '/?theme=theme-' + theme;
+        const openArticle = async () => {
+          await navigate(landing);
+          await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+          await evaluate(
+            `(()=>{const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+              [...document.querySelectorAll('a[href*="${slug}"]')].find(e=>e.getClientRects().length).click();})()`
+          );
+          await wait(articleShown);
+          await evaluate('window.scrollTo({top:900,behavior:"instant"})');
+          await pause(150);
+        };
+        for (const gap of [0, 80]) {
+          await openArticle();
+          await evaluate(
+            `(async()=>{const link=${homeLink(base)};link.click();await new Promise(r=>setTimeout(r,${gap}));link.isConnected&&link.click();})()`
+          );
+          await pause(900);
+          const state = await evaluate(
+            `({url:location.pathname,article:${articleShown},top:scrollY})`
+          );
+          if (state.article || state.url !== base + '/' || state.top !== 0)
+            late.push(`double click ${gap}ms, ${theme}: ${JSON.stringify(state)}`);
+        }
+        for (const gap of [0, 20, 60]) {
+          await openArticle();
+          const state = await evaluate(`(async()=>{
+            const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+            ${homeLink(base)}.click();await sleep(${gap});history.back();await sleep(900);
+            const url=location.pathname,mark=document.createElement('a'),link=document.createElement('a');
+            mark.id='qa-late-scroll';mark.style.cssText='position:absolute;top:2000px';document.body.append(mark);
+            link.href='#qa-late-scroll';document.body.append(link);link.click();await sleep(400);
+            return {url,top:scrollY};
+          })()`);
+          if (!state.url.endsWith(slug) || state.top < 1500)
+            late.push(`logo then Back ${gap}ms, ${theme}: ${JSON.stringify(state)}`);
+        }
+      }
+      await send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      check(late.length === 0, 'Interrupted homepage navigation: ' + late.join('; '));
       console.log('Scroll flows covered: ' + JSON.stringify(covered));
       check(covered['article to home'] === 12, 'Every theme needs its home link exercised');
       check(covered['article to category'] > 0, 'No article category link was exercised');

@@ -7,11 +7,19 @@ import React, {
   useState,
   lazy,
 } from 'react';
-import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import {
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import toast from 'react-hot-toast';
 import { LayoutDashboard, Pencil, X } from 'lucide-react';
 import type { Page, Post, PostSaveOptions } from '../types';
-import { API, BASE_PATH } from '../config/site.config';
+import { API } from '../config/site.config';
 import {
   normalizePage,
   useComments,
@@ -83,12 +91,14 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
 
   // Reach the top together with the new view; scrolling on click shows the old one there first.
   // ScrollToTop covers path changes, this covers links that only change the query.
+  const navigationType = useNavigationType();
   const scrollTopOnNavigationRef = useRef(false);
   useLayoutEffect(() => {
     if (!scrollTopOnNavigationRef.current) return;
     scrollTopOnNavigationRef.current = false;
-    window.scrollTo({ top: 0, left: 0 });
-  }, [location.key]);
+    // Back pressed before the new view appeared keeps its own scroll position.
+    if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0 });
+  }, [location.key, navigationType]);
 
   const categoryParam = normalizeDiscoveryQueryValue(searchParams.get('category'), 100) || null;
   const writePublicSearchParams = React.useCallback(
@@ -438,8 +448,8 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     return saved;
   };
 
-  const isCurrentHomePath = () =>
-    window.location.pathname === '/' || window.location.pathname === BASE_PATH;
+  // The browser address changes before the new view renders, so ask the router instead.
+  const isCurrentHomePath = () => location.pathname === '/';
 
   const handleCategoryNavigation = (cat: string) => {
     scrollTopOnNavigationRef.current = true;
