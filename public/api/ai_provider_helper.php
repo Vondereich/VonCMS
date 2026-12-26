@@ -881,12 +881,16 @@ function voncms_ai_generate_with_fallback(
       CURLOPT_POST => true,
       CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . $apiKey],
       CURLOPT_POSTFIELDS => $encodedPayload,
+      CURLOPT_CONNECTTIMEOUT => 10,
       CURLOPT_TIMEOUT => $timeoutSeconds,
       CURLOPT_SSL_VERIFYPEER => true,
     ]);
     $response = curl_exec($ch);
     $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $curlError = curl_errno($ch);
+    // CURLE_OPERATION_TIMEDOUT also covers a host that never connected. Only the TLS time tells them
+    // apart on every libcurl: newer ones set the pretransfer time without a connection.
+    $answerTimedOut = $curlError === 28 && curl_getinfo($ch, CURLINFO_APPCONNECT_TIME) > 0;
     $curlFailed = $response === false || $curlError !== 0;
 
     $data = $curlFailed ? [] : json_decode((string) $response, true);
@@ -919,8 +923,7 @@ function voncms_ai_generate_with_fallback(
         'data' => [],
         'model' => $candidateModel,
         'fallback_used' => $index > 0,
-        // 28 is CURLE_OPERATION_TIMEDOUT.
-        'error_code' => $curlError === 28 ? 'AI_TIMEOUT' : 'AI_NETWORK_ERROR',
+        'error_code' => $answerTimedOut ? 'AI_TIMEOUT' : 'AI_NETWORK_ERROR',
       ];
     }
 

@@ -167,6 +167,7 @@ class RateLimiter
             'recovery',
             'recovery-trap',
             'login',
+            'login-recovery',
             'analytics',
             'verification-resend',
             'registration',
@@ -184,6 +185,7 @@ class RateLimiter
     $ledger = match ($namespace) {
       'login' => 'login-account-ledger:v1',
       'recovery-trap' => 'recovery-trap-ledger:v1',
+      'login-recovery' => 'login-recovery-ledger:v1',
       'analytics' => 'analytics-admission-ledger:v1',
       'verification-resend' => 'verification-resend-ledger:v1',
       'registration' => 'registration-ledger:v1',
@@ -493,13 +495,14 @@ class RateLimiter
   /**
    * A completed email reset proves account ownership, so a locked address gets one
    * sign-in try. A wrong password starts a lock of the same length again, and three grants a day keep
-   * repeated resets of an own account from buying guesses against other accounts.
+   * repeated resets of an own account from buying guesses against other accounts. The original end of
+   * the lock is kept, so the address has its normal tries again once the lock would have ended anyway.
    */
   public static function allowAttemptAfterRecovery(string $identifier): void
   {
     if (
       self::retryAfterSeconds($identifier) === 0 ||
-      !self::consumeFixedWindow('login-recovery:' . $identifier, 3, 86400)
+      !self::consumeFixedWindow('login-recovery:' . $identifier, 3, 86400, 'login-recovery')
     ) {
       return;
     }
@@ -524,6 +527,7 @@ class RateLimiter
         'attempts' => self::$maxAttempts - 1,
         'lockout_until' => 0,
         'penalty_level' => max(0, (is_numeric($penalty) ? (int) $penalty : 0) - 1),
+        'recovered_until' => (int) $lockoutUntil,
       ]);
       rewind($handle);
       if (
@@ -719,9 +723,12 @@ class RateLimiter
         // its reservation, retaining the old last allowance and active penalties.
       }
 
-      if ($lockoutUntil > 0) {
+      $recoveredUntil = $data['recovered_until'] ?? 0;
+      $recoveredUntil = is_numeric($recoveredUntil) ? (int) $recoveredUntil : 0;
+      if ($lockoutUntil > 0 || ($recoveredUntil > 0 && $recoveredUntil <= $now)) {
         $data['attempts'] = 0;
         $data['lockout_until'] = 0;
+        unset($data['recovered_until']);
       }
 
       $attempts = $data['attempts'] ?? 0;

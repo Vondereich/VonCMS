@@ -16,7 +16,8 @@ require_once __DIR__ . '/api/public_cache_helper.php';
 require_once __DIR__ . '/api/publication_time_helper.php';
 
 /**
- * Submit newly live articles after the visitor's response. IndexNow is optional and never blocks.
+ * Submit newly live articles after the visitor's response. IndexNow is optional and never stops
+ * publishing. PHP-FPM and LiteSpeed close the response first; elsewhere it stays open up to 3 seconds.
  * @param list<int> $postIds
  */
 function voncms_submit_published_posts(PDO $pdo, array $postIds): void

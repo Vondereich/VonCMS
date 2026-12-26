@@ -636,7 +636,12 @@ try {
     function curl_init($url) { $GLOBALS["gemini_calls"][] = ["url" => $url]; return count($GLOBALS["gemini_calls"]) - 1; }
     function curl_setopt_array($ch, $options) { $GLOBALS["gemini_calls"][$ch]["options"] = $options; return true; }
     function curl_exec($ch) { return $GLOBALS["gemini_responses"][$ch]["body"]; }
-    function curl_getinfo($ch, $option) { return $GLOBALS["gemini_responses"][$ch]["status"]; }
+    function curl_getinfo($ch, $option) {
+      return match ($option) {
+        CURLINFO_HTTP_CODE => $GLOBALS["gemini_responses"][$ch]["status"],
+        CURLINFO_APPCONNECT_TIME => $GLOBALS["gemini_responses"][$ch]["ready"],
+      };
+    }
     function curl_errno($ch) { return $GLOBALS["gemini_responses"][$ch]["error"] ?? 0; }
     function error_log($message) { $GLOBALS["gemini_logs"][] = $message; return true; }
   ' .
@@ -670,8 +675,9 @@ try {
       [503, '<html>Service Unavailable</html>', 'AI_PROVIDER_BUSY'],
       [504, ['status' => 'DEADLINE_EXCEEDED'], 'AI_TIMEOUT'],
       [200, '<html>Not JSON</html>', 'AI_INVALID_RESPONSE'],
-      // cURL 28 is our own time limit, 7 is a refused connection.
-      [0, null, 'AI_TIMEOUT', 28],
+      // cURL 28 is our own time limit, before or after the connection was ready. 7 is refused.
+      [0, null, 'AI_TIMEOUT', 28, 0.2],
+      [0, null, 'AI_NETWORK_ERROR', 28, 0.0],
       [0, null, 'AI_NETWORK_ERROR', 7],
     ]
     as $case
@@ -689,6 +695,7 @@ try {
           default => json_encode(['error' => $error]),
         },
         'error' => $curlError,
+        'ready' => $case[4] ?? 0.0,
       ],
       $success,
     ];
@@ -1514,21 +1521,45 @@ try {
   }
   RateLimiter::allowAttemptAfterRecovery($recovered);
   check(!RateLimiter::consumeAttempt($recovered), 'Repeated recovery bypasses the login lock.');
+  // Day-long grants must not use up the space that reset-link requests need.
+  $heldGrants = static fn(string $ledger): int => count(
+    array_intersect_key(
+      json_decode((string) @file_get_contents($temp . '/' . md5($ledger) . '.json'), true) ?? [],
+      [hash('sha256', 'login-recovery:' . $recovered) => true],
+    ),
+  );
+  check($heldGrants('fixed-window-ledger:v1') === 0, 'Sign-in grants fill the reset-link ledger.');
+  check($heldGrants('login-recovery-ledger:v1') === 1, 'Sign-in grants are not counted.');
   $signedIn = 'login:ip:recovered-sign-in';
   for ($i = 0; $i < 5; $i++) {
     RateLimiter::consumeAttempt($signedIn);
   }
+  $signedInFile = $temp . '/' . md5($signedIn) . '.json';
+  $originalEnd = json_decode(file_get_contents($signedInFile), true)['lockout_until'];
   RateLimiter::allowAttemptAfterRecovery($signedIn);
   RateLimiter::consumeAttempt($signedIn);
   RateLimiter::refundSuccessfulAttempt($signedIn);
+  $signedInState = json_decode(file_get_contents($signedInFile), true);
   check(
-    json_decode(file_get_contents($temp . '/' . md5($signedIn) . '.json'), true) === [
+    $signedInState === [
       'attempts' => 4,
       'lockout_until' => 0,
       'penalty_level' => 0,
+      'recovered_until' => $originalEnd,
     ],
     'Sign-in after recovery erased the earlier failures or kept the lifted lock.',
   );
+  // Once the lifted lock would have ended anyway, the address has its normal five tries again.
+  $signedInState['recovered_until'] = time() - 1;
+  file_put_contents($signedInFile, json_encode($signedInState));
+  for ($i = 0; $i < 4; $i++) {
+    RateLimiter::consumeAttempt($signedIn);
+  }
+  check(
+    RateLimiter::retryAfterSeconds($signedIn) === 0 && RateLimiter::consumeAttempt($signedIn),
+    'A typo long after a recovery locks the address.',
+  );
+  check(!RateLimiter::consumeAttempt($signedIn), 'An expired recovery removed the login limit.');
   require_once $root . '/public/api/security/SecurityLogger.php';
   $eventIdentifier = 'login:ip:security-events';
   $eventFile = $temp . '/' . md5($eventIdentifier) . '.json';
