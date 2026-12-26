@@ -168,6 +168,7 @@ export function usePublicPostsQuery({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previousDiscoveryResetKey, setPreviousDiscoveryResetKey] = useState(discoveryResetKey);
+  const [previousCategory, setPreviousCategory] = useState(normalizedCategory);
   // A route/query transition is pending before its Effect starts the fetch.
   // Keep settlement tied to that exact scope so a real empty/error result can finish.
   const requestScope = useMemo(
@@ -210,6 +211,17 @@ export function usePublicPostsQuery({
     setLoadingMore(false);
     setError(null);
     setSettledRequestScope(null);
+  }
+
+  // Swap a ready list together with the address; the Effect below would do it one frame later.
+  if (previousCategory !== normalizedCategory) {
+    setPreviousCategory(normalizedCategory);
+    if (!hasShortSearch && !hasPendingSearchDebounce && !preserveVisiblePostsDuringFetch) {
+      setPosts(settledFallbackPosts);
+      setMeta(null);
+      setPage(requestedPage);
+      setHasMore(false);
+    }
   }
 
   const fetchPage = useCallback(

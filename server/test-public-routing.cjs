@@ -354,7 +354,7 @@ async function browser() {
         if(['0','00','0002','+1','1e3'].includes(token))return reply({success:true,post:{...post,id:'702',slug:token,title:'Literal slug '+token,content:'<p>Literal slug body '+token+'</p>'}});
         return reply({success:true,post});
       }
-      if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:post],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
+      if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:u.searchParams.get('category')?{...post,id:'710',slug:'category-only-result',title:'Category only result'}:post],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_pages.php'){
         if(params.get('qaType')==='fallback'){
           const pages=u.searchParams.get('id')==='704'?[{id:'704',slug:'login',title:'Fallback login Page',content:'<p>Correct fallback Page body.</p>',status:'published'}]:[];
@@ -731,7 +731,7 @@ async function browser() {
             ['article to category', article, 'Public fixture body.', category],
             ['home to category', landing, headline, category],
             ['home to home', landing, headline, home],
-            ['category to home', landing + '&category=Business', headline, home],
+            ['category to home', landing + '&category=Business', 'Routing QA', home],
             ['search to home', landing + '&search=Public', 'Routing QA', home],
             [
               'page to home',
@@ -759,7 +759,7 @@ async function browser() {
               const native=window.scrollTo;native.call(window,{top:900,behavior:'instant'});await sleep(60);
               // Compare what a visitor can read, including the text in the search box.
               const started=scrollY,root=document.getElementById('root'),moves=[];
-              const results=()=>root.innerText.toLowerCase().includes('search only result'),searched=results();
+              const results=()=>/(search|category) only result/i.test(root.innerText),searched=results();
               const view=()=>root.innerText+[...root.querySelectorAll('input')].map(input=>input.value).join('|');
               const before=view();
               window.scrollTo=function(...args){
@@ -777,7 +777,7 @@ async function browser() {
             if (flow !== 'home to home' && !result.same)
               check(!result.early, 'The old page jumps to the top first, ' + label);
             covered[flow] = (covered[flow] || 0) + 1;
-            if (result.searched) covered.results = (covered.results || 0) + 1;
+            if (result.searched) covered[flow + ' results'] = (covered[flow + ' results'] || 0) + 1;
           }
         }
       }
@@ -859,8 +859,9 @@ async function browser() {
           'Every theme needs its home link from ' + flow
         );
       check(
-        covered.results >= bases.length * 4,
-        'Themes with search must show their results first'
+        Math.min(covered['search to home results'], covered['category to home results']) >=
+          bases.length * 4,
+        'Search and category must show their own list first'
       );
       check(covered['article to category'] > 0, 'No article category link was exercised');
       check(covered['home to category'] > 0, 'No homepage category link was exercised');

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Post, SiteSettings } from '../../../types';
 import { getPublicCategoryHref, getPublicHomeHref } from '../../../utils/siteUtils';
 import { handleCrawlableLinkClick } from '../../../utils/linkEvents';
@@ -40,11 +40,14 @@ const ProjectsSection = ({
   };
 
   // Category Filter State
-  const [activeCategory, setActiveCategory] = useState<string>('all');
+  const [activeCategory, setActiveCategory] = useState<string>(selectedCategory || 'all');
+  const [previousSelectedCategory, setPreviousSelectedCategory] = useState(selectedCategory);
 
-  useEffect(() => {
+  // Follow the address in the same render, so the old projects do not outlive it.
+  if (previousSelectedCategory !== selectedCategory) {
+    setPreviousSelectedCategory(selectedCategory);
     setActiveCategory(selectedCategory || 'all');
-  }, [selectedCategory]);
+  }
 
   // Get unique categories from projects
   const categories = useMemo(() => {
