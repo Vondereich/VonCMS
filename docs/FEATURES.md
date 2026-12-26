@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.29.0 feature baseline for the Banyan Root line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.29.1 feature baseline for the Banyan Root line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.29.0 "Banyan Root"
+## Introduction to VonCMS v1.29.1 "Banyan Root"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -49,7 +49,7 @@ It's not trying to be everything. It's trying to be **the right thing** for peop
 - **Your data. Your server. Your rules.** VonCMS keeps your content on your hosting and under your control instead of pushing you into someone else's platform model.
 - **Built for publishers first.** From the admin dashboard to the editor to the theme system, the product is meant to reduce friction for the people doing the publishing work.
 
-### VonCMS v1.29.0 "Banyan Root"
+### VonCMS v1.29.1 "Banyan Root"
 
 _"Banyan Root" - the v1.29.x series, following v1.28.x "The BluePrint"._
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.29.0 "Banyan Root"`                   |
+| Package version | `v1.29.1 "Banyan Root"`                   |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |

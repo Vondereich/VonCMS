@@ -2,6 +2,16 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.29.1] - Unreleased
+
+#### Public pages and themes
+
+- **Less repeated work in the browser.** Titles without HTML entities are shown directly instead of being parsed each time, and dates reuse one formatter for each format and time zone. The displayed text is unchanged, and titles with entities, article content and comments go through the same sanitizing as before.
+
+#### Admin
+
+- **Categories list.** In Settings > Categories on desktop, the list fills the height beside the action forms instead of ending above an empty strip. The Save bar no longer covers the category reached with the Tab key, and a very long category name wraps instead of squeezing the list.
+
 ### [v1.29.0] - 2026-12-26
 
 The first **Banyan Root** release. It combines all work since v1.28.10, including v1.28.11 and v1.28.12, which were not published separately.
