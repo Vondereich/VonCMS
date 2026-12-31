@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { MediaOffloadSettings, type R2Storage } from './MediaOffloadSettings';
 import toast from 'react-hot-toast';
 import { SiteSettings, MediaConfig } from '../../../../../types';
@@ -50,8 +50,9 @@ const describeStorage = (r2: R2Storage, cdnUrl?: string) => {
     case 'only':
       return 'New images are moved to Cloudflare R2 and shown from there. If R2 does not accept an image, it stays on this server.';
     case 'off':
+    case 'unconfirmed':
       return cdnUrl
-        ? 'New images are stored on this server and shown from the CDN address below.'
+        ? 'New images are stored on this server and shown from your CDN.'
         : 'New images are stored on this server and shown from it.';
     default:
       return 'New images are uploaded to this server. If Cloudflare R2 is on, they are also sent there.';
@@ -94,6 +95,8 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
   } | null>(null);
   const canManageR2 = settings._canManageSecrets === true;
   const [r2Storage, setR2Storage] = useState<R2Storage>('loading');
+  const [storageChoice, setStorageChoice] = useState<'server' | 'cdn' | 'r2' | null>(null);
+  const [previousCdnUrl, setPreviousCdnUrl] = useState('');
   const media: MediaConfig = {
     optimization: settings.media?.optimization || {
       enabled: false,
@@ -123,6 +126,34 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
       },
     };
     onChange('media', updatedMedia);
+  };
+
+  // A saved CDN address decides between server and CDN, also after Cancel restores it.
+  const shownStorage =
+    storageChoice === 'cdn' || storageChoice === 'r2'
+      ? storageChoice
+      : media.storage.cdnUrl
+        ? 'cdn'
+        : 'server';
+  const r2InUse = canManageR2 && (r2Storage === 'on' || r2Storage === 'only');
+  const showR2 =
+    r2InUse || shownStorage === 'r2' || r2Storage === 'unconfirmed' || r2Storage === 'unknown';
+
+  const handleR2StorageChange = useCallback((storage: R2Storage) => {
+    setR2Storage(storage);
+    if (storage === 'on' || storage === 'only' || storage === 'unconfirmed') setStorageChoice('r2');
+  }, []);
+
+  const chooseStorage = (choice: 'server' | 'cdn' | 'r2') => {
+    setStorageChoice(choice);
+    const cdnUrl = media.storage.cdnUrl || '';
+    if (choice === 'server' && cdnUrl) {
+      setPreviousCdnUrl(cdnUrl);
+      updateMedia('storage', 'cdnUrl', '');
+    }
+    if (choice === 'cdn' && !cdnUrl && previousCdnUrl) {
+      updateMedia('storage', 'cdnUrl', previousCdnUrl);
+    }
   };
 
   const handleRebuildResponsiveVariants = async () => {
@@ -536,15 +567,39 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
               <div className="space-y-6">
                 <div>
-                  <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                  <label
+                    htmlFor="media-storage-choice"
+                    className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2"
+                  >
                     Image storage
-                  </span>
+                  </label>
+                  <select
+                    id="media-storage-choice"
+                    name="media-storage-choice"
+                    aria-describedby="media-storage-status"
+                    value={shownStorage}
+                    onChange={(e) => chooseStorage(e.target.value as 'server' | 'cdn' | 'r2')}
+                    className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
+                  >
+                    <option value="server">This server only</option>
+                    <option value="cdn">This server with a CDN</option>
+                    {canManageR2 && <option value="r2">Cloudflare R2 (Experimental)</option>}
+                  </select>
                   <p
                     id="media-storage-status"
-                    className="text-sm text-slate-600 dark:text-slate-300"
+                    className="mt-2 text-sm text-slate-600 dark:text-slate-300"
                   >
                     {describeStorage(canManageR2 ? r2Storage : 'unknown', media.storage.cdnUrl)}
                   </p>
+                  {r2InUse && shownStorage !== 'r2' && (
+                    <p
+                      id="media-r2-still-on"
+                      className="mt-2 text-sm text-amber-700 dark:text-amber-400"
+                    >
+                      Cloudflare R2 is still on. Press Turn off R2 below to stop sending new images
+                      there.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
@@ -568,68 +623,73 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                     <option value="flat">Flat (All in one folder)</option>
                   </select>
                 </div>
-                <div>
-                  <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                    CDN Base URL (Optional)
-                  </span>
-                  <input
-                    id="mediasettings-487"
-                    name="mediasettings487"
-                    aria-label="CDN Base URL (Optional)"
-                    type="url"
-                    value={media.storage.cdnUrl || ''}
-                    onChange={(e) => updateMedia('storage', 'cdnUrl', e.target.value)}
-                    className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
-                    placeholder="https://cdn.example.com or https://cdn.example.com/uploads"
-                  />
-                  <p className="text-xs text-slate-500 mt-1 dark:text-gray-400">
-                    Files still upload to this site. Leave blank unless your CDN is already pointed
-                    at the VonCMS uploads folder.
-                  </p>
-                </div>
-                {canManageR2 && <MediaOffloadSettings onStorageChange={setR2Storage} />}
+                {shownStorage === 'cdn' && (
+                  <div>
+                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                      CDN Base URL
+                    </span>
+                    <input
+                      id="mediasettings-487"
+                      name="mediasettings487"
+                      aria-label="CDN Base URL"
+                      type="url"
+                      value={media.storage.cdnUrl || ''}
+                      onChange={(e) => {
+                        setStorageChoice('cdn');
+                        updateMedia('storage', 'cdnUrl', e.target.value);
+                      }}
+                      className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
+                      placeholder="https://cdn.example.com or https://cdn.example.com/uploads"
+                    />
+                    <p className="text-xs text-slate-500 mt-1 dark:text-gray-400">
+                      Files still upload to this site. Your CDN must already point at the VonCMS
+                      uploads folder.
+                    </p>
+                  </div>
+                )}
+                {canManageR2 && (
+                  <div id="media-r2-settings" hidden={!showR2}>
+                    <MediaOffloadSettings onStorageChange={handleR2StorageChange} />
+                  </div>
+                )}
               </div>
 
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 space-y-4 dark:border-white/10 dark:bg-admin-canvas/50">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <Info size={14} className="text-blue-500" />
-                  <span>CDN URL guide</span>
+              {shownStorage === 'cdn' && (
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 space-y-4 dark:border-white/10 dark:bg-admin-canvas/50">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                    <Info size={14} className="text-blue-500" />
+                    <span>CDN URL guide</span>
+                  </div>
+                  <ul className="text-[11px] text-slate-500 dark:text-gray-400 space-y-3">
+                    <li className="flex gap-3 items-start">
+                      <div>
+                        <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
+                          When to use
+                        </strong>
+                        Fill this only after a CDN or custom media domain is already serving the
+                        VonCMS uploads folder.
+                      </div>
+                    </li>
+                    <li className="flex gap-3 items-start">
+                      <div>
+                        <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
+                          Benefit
+                        </strong>
+                        Visitors load images from the CDN domain while uploads still stay managed by
+                        this site.
+                      </div>
+                    </li>
+                    <li className="flex gap-3 items-start">
+                      <div>
+                        <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
+                          Accepted format
+                        </strong>
+                        Use a CDN root URL or a CDN /uploads URL.
+                      </div>
+                    </li>
+                  </ul>
                 </div>
-                <ul className="text-[11px] text-slate-500 dark:text-gray-400 space-y-3">
-                  <li className="flex gap-3 items-start">
-                    <div>
-                      <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                        When to use
-                      </strong>
-                      Fill this only after a CDN or custom media domain is already serving the
-                      VonCMS uploads folder.
-                    </div>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                    <div>
-                      <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                        Benefit
-                      </strong>
-                      Visitors load images from the CDN domain while uploads still stay managed by
-                      this site.
-                    </div>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                    <div>
-                      <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                        Accepted format
-                      </strong>
-                      Use a CDN root URL or a CDN /uploads URL.
-                    </div>
-                  </li>
-                </ul>
-                <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                  <span>
-                    Leave blank for normal local uploads or if the CDN is not configured yet.
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
           )}
 

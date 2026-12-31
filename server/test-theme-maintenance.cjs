@@ -4926,7 +4926,7 @@ async function checkMediaSettingsRuntime() {
   assert.match(storageStatus(), /^Checking/);
   const reportR2 = walk(draw(), (node) => node.props?.onStorageChange)[0].props.onStorageChange;
   reportR2('off');
-  assert.match(storageStatus(), /stored on this server and shown from the CDN address below/);
+  assert.match(storageStatus(), /stored on this server and shown from your CDN/);
   fixture.media = { ...savedMedia, storage: { ...savedMedia.storage, cdnUrl: '' } };
   assert.match(storageStatus(), /stored on this server and shown from it/);
   fixture.media = savedMedia;
@@ -4936,6 +4936,55 @@ async function checkMediaSettingsRuntime() {
   assert.match(storageStatus(), /moved to Cloudflare R2/);
   reportR2('unknown');
   assert.match(storageStatus(), /uploaded to this server\. If Cloudflare R2 is on/);
+  // One choice decides which fields are on screen; R2 that is still in use never hides.
+  const byId = (id) => walk(draw(), (node) => node.props?.id === id)[0];
+  const r2Hidden = () =>
+    walk(draw(), (node) => node.props?.id === 'media-r2-settings')[0].props.hidden;
+  const choose = (value) => byId('media-storage-choice').props.onChange({ target: { value } });
+  reportR2('off');
+  choose('cdn');
+  assert.equal(byId('media-storage-choice').props.value, 'cdn');
+  assert.ok(byId('mediasettings-487'), 'CDN choice shows the CDN address');
+  assert.equal(r2Hidden(), true, 'CDN choice hides the R2 form');
+  choose('server');
+  assert.equal(changes.pop().value.storage.cdnUrl, '', 'server choice stops using the CDN');
+  assert.equal(
+    byId('media-storage-choice').props.value,
+    'cdn',
+    'a cancelled change shows the CDN that is still saved'
+  );
+  fixture.media = { ...savedMedia, storage: { ...savedMedia.storage, cdnUrl: '' } };
+  assert.equal(byId('media-storage-choice').props.value, 'server');
+  assert.equal(byId('mediasettings-487'), undefined, 'server choice shows no CDN field');
+  assert.equal(r2Hidden(), true, 'server choice hides the R2 form');
+  choose('cdn');
+  assert.equal(
+    changes.pop().value.storage.cdnUrl,
+    'https://cdn.qa.test',
+    'going back to the CDN restores its address'
+  );
+  fixture.media = savedMedia;
+  choose('r2');
+  assert.equal(r2Hidden(), false, 'R2 choice shows the R2 form');
+  assert.equal(byId('mediasettings-487'), undefined, 'R2 choice shows no CDN field');
+  assert.equal(changes.length, 0, 'looking at R2 changes no saved setting');
+  for (const state of ['on', 'only', 'unconfirmed', 'unknown']) {
+    choose('cdn');
+    reportR2(state);
+    assert.equal(r2Hidden(), false, 'R2 stays visible while it is ' + state);
+  }
+  reportR2('on');
+  assert.equal(byId('media-storage-choice').props.value, 'r2', 'R2 in use is the shown choice');
+  choose('server');
+  changes.pop();
+  assert.ok(byId('media-r2-still-on'), 'leaving R2 while it is on says how to stop it');
+  reportR2('off');
+  assert.equal(byId('media-r2-still-on'), undefined);
+  fixture._canManageSecrets = false;
+  assert.ok(!text(byId('media-storage-choice')).includes('R2'), 'only the owner can choose R2');
+  fixture._canManageSecrets = true;
+  choose('cdn');
+  changes.length = 0;
   if (_canManageSecrets === undefined) delete fixture._canManageSecrets;
   else fixture._canManageSecrets = _canManageSecrets;
   const button = (view, label) =>

@@ -47,11 +47,15 @@ interface StorageResponse {
   batch?: SendBatch | CheckBatch;
 }
 
-/** Where new images go according to the saved R2 settings; 'only' keeps no server copy. */
-export type R2Storage = 'loading' | 'unknown' | 'off' | 'on' | 'only';
+/**
+ * Where new images go according to the saved R2 settings. 'only' keeps no server copy;
+ * 'unconfirmed' waits for the owner to confirm the site after a move or restore.
+ */
+export type R2Storage = 'loading' | 'unknown' | 'unconfirmed' | 'off' | 'on' | 'only';
 
 const savedStorage = (saved: OffloadConfiguration): R2Storage => {
-  if (!saved.enabled || !saved.connected) return 'off';
+  if (!saved.connected) return 'unconfirmed';
+  if (!saved.enabled) return 'off';
   return saved.removeLocal ? 'only' : 'on';
 };
 

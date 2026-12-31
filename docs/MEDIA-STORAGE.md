@@ -10,7 +10,7 @@ R2 is optional and off by default. When it is on, new images are also stored in 
 2. Connect a custom domain to the bucket, such as `media.example.com`. The domain must be in the same Cloudflare account. Cloudflare limits `r2.dev` addresses and does not cache them, so use one for testing only.
 3. Create an R2 API token with **Object Read & Write** access to this bucket only.
 4. After upgrading from an older version, run **Database Repair** in VonCMS.
-5. Sign in as the Primary Admin and open **Settings > Media > Storage**. Fill in the Account ID, bucket name, public image address and both keys. If the bucket was created with EU jurisdiction, tick that option.
+5. Sign in as the Primary Admin and open **Settings > Media > Storage**. Choose **Cloudflare R2** under **Image storage**, then fill in the Account ID, bucket name, public image address and both keys. If the bucket was created with EU jurisdiction, tick that option.
 6. Select **Test and turn on R2**. VonCMS stores a small test image, opens it at the public address and removes it. If a step fails, the message says which one.
 
 Keys are stored encrypted. Leave their fields empty to keep the saved keys.
