@@ -384,7 +384,7 @@ export function MediaOffloadSettings() {
               type="button"
               disabled={busy}
               onClick={() => void save(true)}
-              className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
               {busy && !task
                 ? 'Checking...'
@@ -473,7 +473,7 @@ export function MediaOffloadSettings() {
       {error && !configuration && (
         <button
           type="button"
-          className="text-sm font-semibold text-primary-600 dark:text-primary-400"
+          className="text-sm font-semibold text-blue-600 dark:text-blue-400"
           onClick={() => setReload((value) => value + 1)}
         >
           Reload settings
