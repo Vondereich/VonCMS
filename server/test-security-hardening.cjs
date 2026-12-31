@@ -795,7 +795,7 @@ $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $plain=static fn($text)=>strtr(strtolower($text),['é'=>'e']);
 $pdo->sqliteCreateCollation('LIBRARY',static fn($a,$b)=>strcmp($plain($a),$plain($b)));
 $pdo->exec('CREATE TABLE media(id INTEGER PRIMARY KEY,filename TEXT,filepath TEXT COLLATE LIBRARY,filetype TEXT,filesize INT,uploaded_by INT,uploaded_at TEXT,created_at TEXT)');
-$pdo->exec('CREATE TABLE posts(image_url TEXT)');
+$pdo->exec('CREATE TABLE posts(id INTEGER PRIMARY KEY,image_url TEXT)');
 $synced=$skipped=$skippedVariants=0; $errors=[];
 $uploads=str_replace('\\\\','/',realpath(__DIR__.'/../uploads'));
 foreach(['cafe','upper'] as $name) copy($probeSource,$uploads.'/'.$name.'.png');
@@ -811,17 +811,17 @@ if(!in_array('uploads/cafe.png',$listed,true)) throw new RuntimeException('Sync 
 if(in_array('uploads/upper.png',$listed,true)===is_file($uploads.'/Upper.png')) throw new RuntimeException('Sync did not follow the file system for upper.png');
 $again=0; scanAndSync($uploads,$uploads,$pdo,['png','webp'],1,$again,$skipped,$skippedVariants,$errors);
 if($again!==0) throw new RuntimeException('A second sync added rows');
-$pdo->exec("INSERT INTO posts VALUES ('/uploads/linked/outside.png')");
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/linked/outside.png')");
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
 if(!$response['success']) throw new RuntimeException('Rebuild fixture failed');
 if(count(glob($argv[1].'/*'))!==1) throw new RuntimeException('Rebuild wrote outside uploads through a directory link');
 // Images of other websites are not missing files, also when their address contains /uploads/.
 $_SERVER['HTTP_HOST']='news.example.test:8080';
 $before=$response['stats'];
-$pdo->exec("INSERT INTO posts VALUES ('https://other.example.org/wp-content/uploads/a.jpg'),('//img.example.org/b.jpg'),('https://www.News.example.test/uploads/gone.jpg'),('/uploads/lost.jpg'),('images/plain.jpg')");
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('https://other.example.org/wp-content/uploads/a.jpg'),('//img.example.org/b.jpg'),('https://www.News.example.test/uploads/gone.jpg'),('/uploads/lost.jpg'),('images/plain.jpg')");
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
-$added=[]; foreach(['external','errors','skipped','skippedWebP'] as $key) $added[$key]=$response['stats'][$key]-($before[$key]??0);
-if($added!==['external'=>2,'errors'=>2,'skipped'=>1,'skippedWebP'=>0]) throw new RuntimeException('Rebuild miscounted images: '.json_encode($added));
+$added=[]; foreach(['external','errors','skipped'] as $key) $added[$key]=$response['stats'][$key]-($before[$key]??0);
+if($added!==['external'=>2,'errors'=>2,'skipped'=>1]) throw new RuntimeException('Rebuild miscounted images: '.json_encode($added));
 if(array_diff(['gone.jpg','lost.jpg'],$response['failed'])!==[] || in_array('wp-content/uploads/a.jpg',$response['failed'],true)) throw new RuntimeException('Rebuild did not name the missing files: '.json_encode($response['failed']));
 // The CDN, the Domain URL and either spelling of a host are this site. A file that exists is not missing.
 $own=['//news.example.test:8080','https://cdn.example.net/uploads','https://www.münchen.example'];
@@ -837,11 +837,39 @@ if(!is_dir(dirname($settingsFile))) mkdir(dirname($settingsFile));
 file_put_contents($settingsFile,json_encode(['domainUrl'=>'https://public.example.test','media'=>['storage'=>['cdnUrl'=>'https://cdn.example.net']]]));
 copy($probeSource,$uploads.'/my photo.png');
 $before=$response['stats'];
-$pdo->exec("INSERT INTO posts VALUES ('https://cdn.example.net/uploads/cdn-gone.jpg'),('https://public.example.test/uploads/domain-gone.jpg'),('/uploads/my%20photo.png')");
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('https://cdn.example.net/uploads/cdn-gone.jpg'),('https://public.example.test/uploads/domain-gone.jpg'),('/uploads/my%20photo.png')");
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
 $added=[]; foreach(['external','errors','skipped'] as $key) $added[$key]=$response['stats'][$key]-$before[$key];
 if($added!==['external'=>0,'errors'=>2,'skipped'=>1] || array_diff(['cdn-gone.jpg','domain-gone.jpg'],$response['failed'])!==[]) throw new RuntimeException('Rebuild hid a missing file of this site: '.json_encode([$added,$response['failed']]));
 $savedSettings===null?unlink($settingsFile):file_put_contents($settingsFile,$savedSettings);
+// WebP images get their small copies back. An animated one keeps its only version, so it stays animated.
+$pdo->exec('DELETE FROM posts');
+$picture=imagecreatetruecolor(1000,500); imagefilledrectangle($picture,0,0,500,500,0x3366cc);
+foreach(['one','two'] as $name) imagewebp($picture,$uploads.'/'.$name.'.webp',80);
+file_put_contents($uploads.'/moving.webp',base64_decode('UklGRkwFAABXRUJQVlA4WAoAAAACAAAAVwIAKwEAQU5JTQYAAAAAAAAAAABBTk1GjgIAAAAAAAAAAFcCACsBAGQAAAJWUDggdgIAAPBEAJ0BKlgCLAE+bTaaSaQjIqEgCACADYlpbuF2dgjgH2A/QCR99fRAfgAC7SD9JegJLIqymmyKsppsirKabIqymmyJITNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlMvAAP7/KRb//8guWF1yNf//yA/5Af8gP/4/FpN6EkHbxKKFExoVNacOYZRRw/lvmm2JX604cwyijh/LfNNsSv1pw5TJQIAAAEFOTUaKAgAAAAAAAAAAVwIAKwEAZAAAAFZQOCByAgAA9EMAnQEqWAIsAT5tNJNJggAAANiWlu4XZ2COAfYD9AJH319EAC3SD64xxPMh4cTzIeHE8yHhxPMh4cTzIjUd+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfHoAAP7/n27//+QH/+QH/+QH/8gP//ELvZDMflzMUSO7fAyiRVGGZiiR3b4GUSKowzMUSO7fAyiRVGGZiiR3b4GUSKowzMUSO1AAAAA='));
+file_put_contents($uploads.'/broken.webp',substr(file_get_contents($uploads.'/one.webp'),0,60));
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/one.webp'),('/uploads/moving.webp'),('/uploads/broken.webp'),('/uploads/one.webp'),('/uploads/two.webp')");
+$original=sha1_file($uploads.'/one.webp');
+// A picture that only has the name of a small copy is not one. An older copy without a record is.
+$own=imagecreatetruecolor(700,700); imagewebp($own,$uploads.'/one_768w.webp',80); $ownHash=sha1_file($uploads.'/one_768w.webp');
+$older=imagecreatetruecolor(480,240); imagewebp($older,$uploads.'/two_480w.webp',80); $olderHash=sha1_file($uploads.'/two_480w.webp');
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
+if($response['stats']['processed']!==2 || $response['stats']['skipped']!==2 || $response['next']!==null) throw new RuntimeException('WebP rebuild: '.json_encode($response));
+if((getimagesize($uploads.'/one_480w.webp')[0]??0)!==480 || !voncms_is_registered_generated_media_variant('two_768w.webp',$uploads.'/')) throw new RuntimeException('WebP copies were not made and registered');
+if(is_file($uploads.'/moving_480w.webp') || sha1_file($uploads.'/one.webp')!==$original) throw new RuntimeException('Rebuild changed an original or stilled an animation');
+if(sha1_file($uploads.'/one_768w.webp')!==$ownHash || voncms_is_registered_generated_media_variant('one_768w.webp',$uploads.'/')) throw new RuntimeException('Rebuild replaced a picture that is not a small copy');
+if(sha1_file($uploads.'/two_480w.webp')===$olderHash) throw new RuntimeException('Rebuild did not refresh an older copy');
+// Its own copies follow a picture that was replaced by one of another shape, and an empty copy is filled.
+$taller=imagecreatetruecolor(1000,800); imagewebp($taller,$uploads.'/two.webp',80); file_put_contents($uploads.'/one_480w.webp','');
+clearstatcache(); ob_start(); rebuildResponsiveVariants(); ob_end_clean(); clearstatcache();
+if((getimagesize($uploads.'/two_480w.webp')[1]??0)!==384) throw new RuntimeException('Rebuild kept the copy of a replaced picture');
+if((@getimagesize($uploads.'/one_480w.webp')[0]??0)!==480) throw new RuntimeException('Rebuild kept an empty copy');
+if(sha1_file($uploads.'/one_768w.webp')!==$ownHash) throw new RuntimeException('A second rebuild replaced a picture that is not a small copy');
+// A long rebuild continues where it stopped, without missing or repeating an image.
+$parts=[]; $after=0;
+do { $_POST['after']=(string)$after; ob_start(); rebuildResponsiveVariants(0.0); $part=json_decode(ob_get_clean(),true); $parts[]=$part['stats']['processed']+$part['stats']['skipped']; $next=$part['next']; if($next!==null && $next<=$after) throw new RuntimeException('Rebuild did not advance'); $after=$next; } while($after!==null && count($parts)<9);
+unset($_POST['after']);
+if($parts!==[1,1,1,1,0]) throw new RuntimeException('Rebuild parts: '.json_encode($parts));
 ob_start(); purgeResponsiveVariants(); $purge=json_decode(ob_get_clean(),true);
 if(!$purge['success'] || ($argv[3]==='1' && $purge['stats']['failedCount']<1) || $purge['stats']['deletedCount']<1) throw new RuntimeException('Purge did not distinguish outside links from ordinary registered variants');
 if(!is_file($argv[2].'/source_480w.png') || !is_file($argv[2].'/source.png')) throw new RuntimeException('Purge deleted an outside linked file');

@@ -60,7 +60,6 @@ interface MediaToolResult {
   stats?: {
     processed?: number;
     skipped?: number;
-    skippedWebP?: number;
     external?: number;
     skippedVariants?: number;
     errors?: number;
@@ -77,15 +76,16 @@ interface MediaToolResult {
   previewToken?: string | null;
   orphaned?: MediaCleanupEntry[];
   failedPaths?: string[];
+  running?: boolean;
 }
 
 /** The outcome of a tool in the words used on the screen. */
-const describeToolResult = ({ type, message, stats }: MediaToolResult) => {
+const describeToolResult = ({ type, message, stats, running }: MediaToolResult) => {
   const count = stats?.count ?? 0;
   const summary =
     {
       sync: `${countOf(stats?.processed ?? 0, 'image')} added to the Gallery. Already there: ${stats?.skipped ?? 0}.`,
-      rebuild: `${countOf(stats?.processed ?? 0, 'image')} rebuilt. Skipped: ${stats?.skippedWebP ?? 0} WebP, ${stats?.external ?? 0} on other websites, ${stats?.skipped ?? 0} unchanged.`,
+      rebuild: `${countOf(stats?.processed ?? 0, 'image')} rebuilt${running ? ' so far' : ''}. Skipped: ${stats?.external ?? 0} on other websites, ${stats?.skipped ?? 0} unchanged.`,
       'cleanup-variant-rows': `${countOf(stats?.deleted ?? 0, 'duplicate entry', 'duplicate entries')} removed. No file was deleted.`,
       cleanup: stats?.isExecuted
         ? `${countOf(stats.deletedCount ?? 0, 'file')} deleted (${stats.deletedSizeFormatted ?? '0 KB'} freed).`
@@ -217,20 +217,47 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
     setIsRebuildingVariants(true);
     setToolResult(null);
     try {
-      const formData = new FormData();
-      formData.append('action', 'rebuild_responsive_variants');
-      const res = await vonFetch(API.mediaTools, {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
+      // The server works in short parts, so a large site does not run into a time limit.
+      const total = { processed: 0, skipped: 0, external: 0, errors: 0 };
+      const failedPaths: string[] = [];
+      let after = 0;
+      let data;
+      do {
+        const formData = new FormData();
+        formData.append('action', 'rebuild_responsive_variants');
+        formData.append('after', String(after));
+        const res = await vonFetch(API.mediaTools, {
+          method: 'POST',
+          body: formData,
+        });
+        data = await res.json();
+        if (!data.success) break;
+        for (const key of Object.keys(total) as (keyof typeof total)[]) {
+          total[key] += data.stats?.[key] ?? 0;
+        }
+        for (const path of Array.isArray(data.failed) ? data.failed : []) {
+          if (!failedPaths.includes(path)) failedPaths.push(path);
+        }
+        const next = Number(data.next);
+        after = next > after ? next : 0;
+        if (after) {
+          setToolResult({
+            tool: 'rebuild',
+            type: 'rebuild',
+            message: data.message,
+            stats: { ...total },
+            failedPaths: [...failedPaths],
+            running: true,
+          });
+        }
+      } while (after);
       if (data.success) {
         showToolResult({
           tool: 'rebuild',
           type: 'rebuild',
           message: data.message,
-          stats: data.stats,
-          failedPaths: Array.isArray(data.failed) ? data.failed : [],
+          stats: total,
+          failedPaths,
         });
       } else {
         toast.error(data.error || 'Could not rebuild the image sizes');
@@ -378,7 +405,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
     if (
       executeDelete &&
       !window.confirm(
-        'Delete the small copies? Your original images stay, but pages load larger images until you rebuild. Rebuild does not bring back copies of WebP images.'
+        'Delete the small copies? Your original images stay, but pages load larger images until you rebuild. Rebuild brings back copies of featured images only.'
       )
     ) {
       return;
@@ -574,8 +601,8 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
           {problem && <p className="font-medium text-red-700 dark:text-red-300">{problem}</p>}
           {review && type === 'variants-preview' && (
             <p>
-              If you delete them, pages load larger images until you rebuild. Rebuild does not bring
-              back copies of WebP images.
+              If you delete them, pages load larger images until you rebuild. Rebuild brings back
+              copies of featured images only.
             </p>
           )}
           {review && orphaned && orphaned.length > 0 && (

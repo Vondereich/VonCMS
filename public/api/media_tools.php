@@ -485,10 +485,13 @@ function isOtherWebsiteImage(string $imageUrl, array $ownAddresses): bool
 
 /**
  * Rebuild responsive width variants for featured images referenced by posts.
+ *
+ * A large site needs several requests: after $seconds the reply names the post to continue after.
  */
-function rebuildResponsiveVariants(): void
+function rebuildResponsiveVariants(float $seconds = 15.0): void
 {
   global $pdo;
+  $deadline = microtime(true) + $seconds;
   if (function_exists('set_time_limit')) {
     set_time_limit(0);
   }
@@ -528,12 +531,15 @@ function rebuildResponsiveVariants(): void
       'responsiveWidths' => $responsiveWidths,
     ]);
 
+    $after = is_numeric($_POST['after'] ?? null) ? max(0, (int) $_POST['after']) : 0;
     $stmt = $pdo->query(
-      "SELECT DISTINCT image_url FROM posts WHERE image_url IS NOT NULL AND image_url <> ''",
+      "SELECT MIN(id) AS first_id, image_url FROM posts
+       WHERE image_url IS NOT NULL AND image_url <> ''
+       GROUP BY image_url HAVING MIN(id) > $after ORDER BY first_id",
     );
+    $next = null;
     $processed = 0;
     $skipped = 0;
-    $skippedWebP = 0;
     $external = 0;
     $errors = 0;
     $failed = [];
@@ -573,15 +579,6 @@ function rebuildResponsiveVariants(): void
         continue;
       }
 
-      // Skip WebP images — GD's WebP decoder can crash with buffer allocation errors
-      // on certain encoded WebP files (especially from WordPress imports).
-      // WebP is already compressed, variants provide minimal benefit.
-      $ext = strtolower(pathinfo($sourcePath, PATHINFO_EXTENSION));
-      if ($ext === 'webp') {
-        $skippedWebP++;
-        continue;
-      }
-
       try {
         $generated = $processor->generateResponsiveVariants($sourcePath, $responsiveWidths);
         if (!empty($generated)) {
@@ -598,18 +595,22 @@ function rebuildResponsiveVariants(): void
         $errors++;
         $failed[] = $relativePath;
       }
+      if (microtime(true) >= $deadline) {
+        $next = (int) $row['first_id'];
+        break;
+      }
     }
 
     echo json_encode([
       'success' => true,
-      'message' => "Responsive variant rebuild complete: $processed updated, $skippedWebP WebP skipped, $external on other websites, $skipped unchanged, $errors errors",
+      'message' => "Responsive variant rebuild complete: $processed updated, $external on other websites, $skipped unchanged, $errors errors",
       'stats' => [
         'processed' => $processed,
         'skipped' => $skipped,
-        'skippedWebP' => $skippedWebP,
         'external' => $external,
         'errors' => $errors,
       ],
+      'next' => $next,
       'failed' => array_slice(array_values(array_unique($failed)), 0, 50),
       'results' => array_slice($results, 0, 20),
     ]);

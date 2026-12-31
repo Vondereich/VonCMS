@@ -449,6 +449,11 @@ class ImageProcessor
       return [];
     }
 
+    // GD keeps one frame at most, so a small copy would lose the animation.
+    if ($mimeType === 'image/webp' && self::isAnimatedWebP($sourcePath)) {
+      return [];
+    }
+
     // WebP images from WordPress imports can be very large — GD needs ~3× file size
     // in temporary memory. Skip WebP files over 10MB to prevent fatal OOM crashes.
     if ($mimeType === 'image/webp') {
@@ -503,11 +508,14 @@ class ImageProcessor
         $targetWidth .
         'w.' .
         ($pathInfo['extension'] ?? '');
-      if (is_link($variantPath)) {
+      $targetHeight = max(1, (int) round($sourceHeight * ($targetWidth / $sourceWidth)));
+      if (
+        is_link($variantPath) ||
+        self::isOtherPicture($variantPath, $targetWidth, $targetHeight)
+      ) {
         continue;
       }
 
-      $targetHeight = max(1, (int) round($sourceHeight * ($targetWidth / $sourceWidth)));
       $variantImage = $this->resizeImage(
         $sourceImage,
         $sourceWidth,
@@ -539,6 +547,27 @@ class ImageProcessor
     }
 
     return $generated;
+  }
+
+  /** Whether a file only has the name of a small copy, so its own picture must stay. */
+  private static function isOtherPicture(string $path, int $width, int $height): bool
+  {
+    if (!file_exists($path) || filesize($path) === 0) {
+      return false;
+    }
+    $size = @getimagesize($path);
+    $fits = $size !== false && $size[0] === $width && abs($size[1] - $height) <= 1;
+    // A registered copy of another shape is outdated, for example after its original was replaced.
+    return !$fits && !voncms_is_registered_generated_media_variant($path);
+  }
+
+  /** The animation flag in the extended WebP header. */
+  private static function isAnimatedWebP(string $path): bool
+  {
+    $header = (string) @file_get_contents($path, false, null, 0, 21);
+    return strlen($header) === 21 &&
+      substr($header, 12, 4) === 'VP8X' &&
+      (ord($header[20]) & 2) !== 0;
   }
 
   private static function hasProcessingMemoryBudget(

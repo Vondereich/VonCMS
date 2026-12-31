@@ -5300,6 +5300,7 @@ async function checkMediaSettingsRuntime() {
     requests = [],
     errors = [],
     notices = [],
+    replies = [],
     questions = [];
   let cursor = 0,
     confirmation = false,
@@ -5332,7 +5333,8 @@ async function checkMediaSettingsRuntime() {
         vonFetch: async (url, options) => {
           requests.push({ url, options });
           if (response instanceof Error) throw response;
-          return { json: async () => response };
+          const reply = replies.shift() ?? response;
+          return { json: async () => reply };
         },
       },
       'react-hot-toast': {
@@ -5554,8 +5556,8 @@ async function checkMediaSettingsRuntime() {
     ],
     [
       'Rebuild',
-      { stats: { processed: 36, skipped: 3, skippedWebP: 12, external: 70, errors: 0 } },
-      '36 images rebuilt. Skipped: 12 WebP, 70 on other websites, 3 unchanged.',
+      { stats: { processed: 36, skipped: 3, external: 70, errors: 0 } },
+      '36 images rebuilt. Skipped: 70 on other websites, 3 unchanged.',
     ],
     ['Scan Files', { stats: { count: 0, isExecuted: false } }, 'No extra files found.'],
     ['Check Sizes', { stats: { count: 0, isExecuted: false } }, 'No small copies found.'],
@@ -5585,6 +5587,45 @@ async function checkMediaSettingsRuntime() {
   response = { success: true, stats: { processed: 1, errors: 1 }, failed: ['2026/01/lost.jpg'] };
   await button(changeTab('tools'), 'Rebuild').props.onClick();
   assert.ok(outcomes()[1].includes('2026/01/lost.jpg'), 'a missing image file is named');
+  // A long rebuild continues by itself and shows one total.
+  const started = requests.length;
+  const parts = [
+    {
+      success: true,
+      stats: { processed: 20, external: 1, errors: 1 },
+      failed: ['a.jpg'],
+      next: 41,
+    },
+    {
+      success: true,
+      stats: { processed: 5, skipped: 2, errors: 1 },
+      failed: ['a.jpg', 'b.jpg'],
+      next: null,
+    },
+  ];
+  replies.push(...parts);
+  await button(draw(), 'Rebuild').props.onClick();
+  assert.equal(requests.length, started + 2);
+  assert.equal(requests.at(-1).options.body.get('after'), '41');
+  assert.ok(
+    outcomes()[1].startsWith('25 images rebuilt. Skipped: 1 on other websites, 2 unchanged.')
+  );
+  assert.equal(outcomes()[1].split('a.jpg').length, 2, 'a file is named once');
+  assert.ok(outcomes()[1].includes('b.jpg'));
+  // While it runs, the count says that it is not finished yet.
+  let duringRebuild = '';
+  replies.push(parts[0], {
+    get success() {
+      duringRebuild ||= outcomes()[1];
+      return true;
+    },
+    // A faulty reply that does not move on must not repeat forever.
+    next: 41,
+  });
+  const repeated = requests.length;
+  await button(draw(), 'Rebuild').props.onClick();
+  assert.equal(requests.length, repeated + 2);
+  assert.ok(duringRebuild.startsWith('20 images rebuilt so far.'), duringRebuild);
   const count = requests.length;
   confirmation = false;
   await button(changeTab('tools'), 'Clean Up').props.onClick();
@@ -5618,7 +5659,7 @@ async function checkMediaSettingsRuntime() {
   await button(draw(), 'Delete 210 Small Copies').props.onClick();
   assert.equal(requests.length, reviewed, 'cancel must not delete small copies');
   assert.match(questions.at(-1), /small copies/);
-  assert.match(questions.at(-1), /does not bring back copies of WebP images/);
+  assert.match(questions.at(-1), /brings back copies of featured images only/);
   confirmation = true;
   response = {
     success: true,
