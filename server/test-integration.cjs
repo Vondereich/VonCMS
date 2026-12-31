@@ -18240,11 +18240,17 @@ if (
 }
 
 const hardenedMediaToolsContent = read('public/api/media_tools.php');
-const mediaReferenceScanner = sliceBetween(
-  hardenedMediaToolsContent,
-  'function getReferencedUploadRelativePaths()',
-  'function buildMediaReferenceBases'
-);
+const mediaReferenceScanner =
+  sliceBetween(
+    hardenedMediaToolsContent,
+    'function getReferencedUploadRelativePaths()',
+    'function buildMediaReferenceBases'
+  ) +
+  sliceBetween(
+    read('public/api/media_library_filter_helper.php'),
+    'function voncms_used_upload_paths(',
+    'function voncms_unused_media_paths('
+  );
 assertIncludes(
   'Media Cleanup Fail-Closed Reference Contract',
   mediaReferenceScanner,

@@ -53,6 +53,16 @@ $isRegisteredGeneratedVariant = voncms_is_registered_generated_media_variant(
 $generatedVariantRelativePaths = $isRegisteredGeneratedVariant
   ? []
   : voncms_get_registered_generated_media_variants_for_source($cleanRelativePath, $uploadsDir);
+try {
+  // A copy that something else uses directly stays when its original goes.
+  $generatedVariantRelativePaths = voncms_unused_media_paths(
+    DataBoundary::database($pdo ?? null),
+    $generatedVariantRelativePaths,
+  );
+} catch (Throwable $usageError) {
+  error_log('Media reference check failed: ' . $usageError->getMessage());
+  ResponseHelper::sendError('Could not check media usage. Retry after Database Repair.', 503);
+}
 $targetRelativePaths = array_values(
   array_unique(array_merge($generatedVariantRelativePaths, [$cleanRelativePath])),
 );

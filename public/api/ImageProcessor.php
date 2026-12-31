@@ -433,6 +433,8 @@ class ImageProcessor
    *
    * @param string $sourcePath Path to the canonical processed image
    * @param array<int> $widths Width candidates to generate
+   * @param null|Closure(string): bool $mayClaim Whether an identical file without a record may count
+   *   as VonCMS's own copy; without this check it never does
    * @param bool $record False when the caller records the copies of several images at once
    * @return array<int, string>
    */
@@ -440,6 +442,7 @@ class ImageProcessor
     string $sourcePath,
     array $widths = [],
     bool $record = true,
+    ?Closure $mayClaim = null,
   ): array {
     $this->failedCopies = 0;
     $imageInfo = @getimagesize($sourcePath);
@@ -558,7 +561,9 @@ class ImageProcessor
         continue;
       }
       $isOwnCopy = $unproven
-        ? $bytes === @file_get_contents($variantPath)
+        ? $mayClaim !== null &&
+          $bytes === @file_get_contents($variantPath) &&
+          $mayClaim($variantPath)
         : self::replaceFile($variantPath, $bytes);
       if ($isOwnCopy) {
         $generated[$targetWidth] = $variantPath;

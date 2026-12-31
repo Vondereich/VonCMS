@@ -46,6 +46,7 @@ try {
   $rows = $stmt ? DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC)) : [];
 
   $variantIds = [];
+  $variantPaths = [];
   foreach ($rows as $row) {
     $filepath = (string) ($row['filepath'] ?? '');
     $relative = voncms_normalize_media_library_path($filepath);
@@ -59,9 +60,12 @@ try {
       (!file_exists($uploadsDir . $relative) &&
         voncms_is_legacy_generated_media_variant_path($relative, $uploadsDir))
     ) {
-      $variantIds[] = (int) ($row['id'] ?? 0);
+      $variantPaths[(int) ($row['id'] ?? 0)] = $relative;
     }
   }
+  // A copy that a post, page or setting uses stays in the Gallery.
+  $unusedPaths = voncms_unused_media_paths($pdo, array_values($variantPaths));
+  $variantIds = array_keys(array_intersect($variantPaths, $unusedPaths));
 
   if (empty($variantIds)) {
     echo json_encode([

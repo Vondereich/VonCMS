@@ -133,7 +133,10 @@ function voncms_collect_upload_references(string $text): array
   preg_match_all('/uploads\//i', $text, $starts, PREG_OFFSET_CAPTURE);
   foreach ($starts[0] as [, $start]) {
     $link = substr($text, $start, 1024);
-    $link = substr($link, 0, strcspn($link, " \t\r\n\v\f\"'<>\\"));
+    // A name may hold spaces and single quotes, so neither ends the link. The next address does,
+    // or every srcset would add long texts that are no file names.
+    $link = substr($link, 0, strcspn($link, "\t\r\n\v\f\"<>\\"));
+    $link = preg_split('~\s(?:https?:/)?/~i', $link, 2)[0] ?? $link;
     // Unquoted CSS runs on, and a later number can look like an extension:
     // url(hero.jpg);opacity:0.55. Every possible ending counts, so no used file is missed.
     preg_match_all('/\.[a-z0-9]{2,5}(?![a-z0-9])/i', $link, $endings, PREG_OFFSET_CAPTURE);
@@ -685,6 +688,7 @@ function voncms_unregister_generated_media_variant_paths(
   }
 }
 
+/** @return list<string> */
 function voncms_get_registered_generated_media_variants_for_source(
   string $sourcePath,
   ?string $uploadsDir = null,
@@ -699,7 +703,7 @@ function voncms_get_registered_generated_media_variants_for_source(
   $uploads = voncms_normalize_generated_media_variant_uploads_dir($uploadsDir);
   // A file that changed since it was recorded is no longer VonCMS's own copy.
   $variantPaths = array_filter(
-    array_keys(is_array($variantEntries) ? $variantEntries : []),
+    array_map('strval', array_keys(is_array($variantEntries) ? $variantEntries : [])),
     static fn(string $path): bool => !is_file($uploads . $path) ||
       voncms_is_registered_generated_media_variant($path, $uploads),
   );

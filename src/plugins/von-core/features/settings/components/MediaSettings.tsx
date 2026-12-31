@@ -64,6 +64,7 @@ interface MediaToolResult {
     skippedVariants?: number;
     errors?: number;
     count?: number;
+    keptCount?: number;
     sourceCount?: number;
     deleted?: number;
     scanned?: number;
@@ -82,6 +83,7 @@ interface MediaToolResult {
 /** The outcome of a tool in the words used on the screen. */
 const describeToolResult = ({ type, message, stats, running }: MediaToolResult) => {
   const count = stats?.count ?? 0;
+  const kept = stats?.keptCount ? ` Kept because your site links to them: ${stats.keptCount}.` : '';
   const summary =
     {
       sync: `${countOf(stats?.processed ?? 0, 'image')} added to the Gallery. Already there: ${stats?.skipped ?? 0}.`,
@@ -94,9 +96,11 @@ const describeToolResult = ({ type, message, stats, running }: MediaToolResult) 
           : 'No extra files found.',
       'variants-preview':
         count > 0
-          ? `${countOf(count, 'small copy', 'small copies')} found (${stats?.totalSizeFormatted ?? ''}). Nothing has been deleted.`
-          : 'No small copies found.',
-      'variants-purge': `${countOf(stats?.deletedCount ?? 0, 'small copy', 'small copies')} deleted (${stats?.deletedSizeFormatted ?? '0 KB'} freed). Your original images are untouched.`,
+          ? `${countOf(count, 'small copy', 'small copies')} found (${stats?.totalSizeFormatted ?? ''}). Nothing has been deleted.${kept}`
+          : kept
+            ? `No small copies to delete.${kept}`
+            : 'No small copies found.',
+      'variants-purge': `${countOf(stats?.deletedCount ?? 0, 'small copy', 'small copies')} deleted (${stats?.deletedSizeFormatted ?? '0 KB'} freed). Your original images are untouched.${kept}`,
     }[type] ?? message;
   const problems = stats?.errors || stats?.failedCount || 0;
   return {

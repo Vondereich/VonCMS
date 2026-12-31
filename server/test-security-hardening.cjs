@@ -796,6 +796,7 @@ $wasted=fn()=>opcache_get_status(false)['memory_usage']['wasted_memory']; $befor
       'media_tools.php',
       'media_library_filter_helper.php',
       'cleanup_media_variant_rows.php',
+      'delete_media.php',
     ])
       fs.copyFileSync(path.join(root, 'public/api', file), path.join(api, file));
     const pathProbe = path.join(api, 'qa-paths.php');
@@ -827,13 +828,22 @@ $reviewPayload['orphaned'][0]['size']=[];
 file_put_contents($reviewPath,json_encode($reviewPayload));
 if(loadMediaCleanupPreview($reviewToken)!==null) throw new RuntimeException('Malformed media review admitted for deletion');
 if(!is_file($probeSource)) throw new RuntimeException('Rejected media review touched an image');
-$pdo=new PDO('sqlite::memory:');
+// SQLite has no SHOW TABLES, which the media tools use to look for the media table.
+class MediaToolsPdo extends PDO {
+  public function query(string $query, ?int $fetchMode=null, mixed ...$args): PDOStatement|false {
+    return parent::query($query==="SHOW TABLES LIKE 'media'" ? "SELECT name FROM sqlite_master WHERE name='media'" : $query);
+  }
+}
+$pdo=new MediaToolsPdo('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 // As MySQL, the library ignores capitals and accents.
 $plain=static fn($text)=>strtr(strtolower($text),['é'=>'e']);
 $pdo->sqliteCreateCollation('LIBRARY',static fn($a,$b)=>strcmp($plain($a),$plain($b)));
 $pdo->exec('CREATE TABLE media(id INTEGER PRIMARY KEY,filename TEXT,filepath TEXT COLLATE LIBRARY,filetype TEXT,filesize INT,uploaded_by INT,uploaded_at TEXT,created_at TEXT)');
-$pdo->exec('CREATE TABLE posts(id INTEGER PRIMARY KEY,image_url TEXT)');
+$pdo->exec('CREATE TABLE posts(id INTEGER PRIMARY KEY,image_url TEXT,content TEXT)');
+$pdo->exec('CREATE TABLE pages(id INTEGER PRIMARY KEY,content TEXT)');
+$pdo->exec('CREATE TABLE settings(setting_value TEXT)');
+$pdo->exec('CREATE TABLE users(avatar TEXT)');
 $synced=$skipped=$skippedVariants=0; $errors=[];
 $uploads=str_replace('\\\\','/',realpath(__DIR__.'/../uploads'));
 foreach(['cafe','upper'] as $name) copy($probeSource,$uploads.'/'.$name.'.png');
@@ -914,11 +924,63 @@ if($response['success']!==false || !str_contains($response['error'],'could not b
 unset($GLOBALS['voncms_generated_media_variant_registry_cache']);
 ob_start(); rebuildResponsiveVariants(); ob_end_clean();
 if(!voncms_is_registered_generated_media_variant('one_480w.webp',$uploads.'/') || voncms_is_registered_generated_media_variant('two_480w.webp',$uploads.'/')) throw new RuntimeException('Rebuild did not tell its own copies apart');
+// A file that something uses directly stays, also when it is exactly what Rebuild would write.
+$run=function(string $tool) { ob_start(); $tool(); return json_decode(ob_get_clean(),true); };
+$forget=function() use($record) { unlink($record); unset($GLOBALS['voncms_generated_media_variant_registry_cache']); };
+$isCopy=fn($name)=>voncms_is_registered_generated_media_variant($name,$uploads.'/');
+$uses=[
+  "INSERT INTO posts(id,image_url) VALUES (900,'https://news.example.test/uploads/one_480w.webp')"=>'DELETE FROM posts WHERE id=900',
+  "INSERT INTO posts(id,content) VALUES (900,'<img src=\\"/uploads/ONE_480w.webp\\">')"=>'DELETE FROM posts WHERE id=900',
+  "INSERT INTO pages(content) VALUES ('<img src=\\"/uploads/one_480w.webp\\">')"=>'DELETE FROM pages',
+  "INSERT INTO settings(setting_value) VALUES ('{\\"logo\\":\\"\\\\/uploads\\\\/one_480w.webp\\"}')"=>'DELETE FROM settings',
+  "INSERT INTO users(avatar) VALUES ('/uploads/one_480w.webp')"=>'DELETE FROM users',
+  "INSERT INTO media(id,filepath) VALUES (900,'uploads/one_480w.webp')"=>'DELETE FROM media WHERE id=900',
+];
+$deleteFile=file_get_contents(__DIR__.'/delete_media.php'); $from=strpos($deleteFile,'$generatedVariantRelativePaths = $isRegistered');
+$deleteCopies=substr($deleteFile,$from,strpos($deleteFile,'$targetRelativePaths = array_values(')-$from);
+foreach($uses as $use=>$undo) {
+  $pdo->exec($use); $forget(); $run('rebuildResponsiveVariants');
+  if($isCopy('one_480w.webp') || !$isCopy('one_960w.webp')) $faults[]='Rebuild claimed a file in use: '.$use;
+  $run('purgeResponsiveVariants');
+  if(!is_file($uploads.'/one_480w.webp')) $faults[]='Delete removed an unclaimed file in use: '.$use;
+  $pdo->exec($undo); $forget(); $run('rebuildResponsiveVariants');
+  if(!$isCopy('one_480w.webp')) $faults[]='an unused copy is not recognized';
+  if(str_contains($use,'INTO media')) continue;
+  // The same for a real copy that an article or setting links to later.
+  $pdo->exec($use); $seen=$run('previewResponsiveVariants')['stats']; $gone=$run('purgeResponsiveVariants')['stats'];
+  if(!is_file($uploads.'/one_480w.webp') || is_file($uploads.'/one_960w.webp')) $faults[]='Delete removed a copy in use: '.$use;
+  if($seen['keptCount']!==1 || $gone['keptCount']!==1 || $gone['deletedCount']!==$seen['count']) $faults[]='kept copies are not counted: '.json_encode([$seen,$gone]);
+  if(voncms_unused_media_paths($pdo,['one_480w.webp','one_960w.webp'])!==['one_960w.webp']) $faults[]='use is not recognized: '.$use;
+  $cleanRelativePath='one.webp'; $uploadsDir=$uploads.'/'; $isRegisteredGeneratedVariant=false; $run('rebuildResponsiveVariants');
+  eval($deleteCopies);
+  if($generatedVariantRelativePaths!==['one_960w.webp']) $faults[]='deleting the original takes a copy in use along: '.json_encode($generatedVariantRelativePaths);
+  $pdo->exec($undo); $run('rebuildResponsiveVariants');
+}
+// The same file can be written in many ways: encoded, with a space, a quote, an accent or other capitals.
+$name="Ali's \u{fc} & 5%_480w.webp"; $slash='/uploads/'; $put=$pdo->prepare('INSERT INTO posts(id,image_url,content) VALUES (900,?,?)');
+$html=htmlspecialchars($slash.$name,ENT_QUOTES); $encoded=$slash.rawurlencode($name);
+$ways=['encoded featured image'=>[$encoded.'?v=2',''],'featured image as written'=>[$slash.$name,''],'content as written'=>['','<img src="'.$slash.$name.'" alt="x">'],
+  'content as HTML'=>['','<img src="'.$html.'">'],'encoded content'=>['','<img srcset="'.$encoded.' 480w, /uploads/x.webp 768w">'],'capitals'=>['','<img src="'.strtoupper($encoded).'">']];
+foreach($ways as $way=>$values) { $put->execute($values); if(voncms_unused_media_paths($pdo,[$name])!==[]) $faults[]='not seen as used: '.$way; $pdo->exec('DELETE FROM posts WHERE id=900'); }
+foreach(['settings(setting_value)'=>[json_encode(['a'=>['logo'=>$slash.$name]]),json_encode(['css'=>'<i style="background:url('.$encoded.')">']),$slash.$name,$encoded,json_encode($slash.$name),json_encode(['theme'=>json_encode(['logo'=>$slash.$name])]),json_encode([$slash.$name=>1])],'users(avatar)'=>[$slash.$name,$encoded],'pages(content)'=>['<img src="'.$html.'">']] as $place=>$values) foreach($values as $value) {
+  $pdo->prepare("INSERT INTO $place VALUES (?)")->execute([$value]);
+  if(voncms_unused_media_paths($pdo,[$name])!==[]) $faults[]='not seen as used: '.$place.' '.$value;
+  $pdo->exec('DELETE FROM '.strstr($place,'(',true));
+}
+if(voncms_unused_media_paths($pdo,[$name])!==[$name]) $faults[]='an unused file is seen as used';
+// Scan Files ignores capitals as well, because some disks do.
+$pdo->exec("INSERT INTO posts(id,image_url) VALUES (900,'/uploads/ONE_480W.WEBP')"); $used=getReferencedUploadRelativePaths(); $pdo->exec('DELETE FROM posts WHERE id=900');
+if(!isMediaPathReferenced('one_480w.webp',$used,[])) $faults[]='Scan Files offers a file in use because of its capitals';
+$pdo->exec('ALTER TABLE pages RENAME TO pages_away'); $failed=$run('purgeResponsiveVariants'); $pdo->exec('ALTER TABLE pages_away RENAME TO pages');
+if($failed['success']!==false || !is_file($uploads.'/one_480w.webp')) $faults[]='Delete went on without knowing what is in use';
 // Clean Up takes only real copies out of the Gallery list.
 $cleanUp=file_get_contents(__DIR__.'/cleanup_media_variant_rows.php'); $uploadsDir=$uploads.'/';
 $rows=[['id'=>1,'filepath'=>'uploads/one.webp'],['id'=>2,'filepath'=>'uploads/one_480w.webp'],['id'=>3,'filepath'=>'uploads/two_480w.webp'],['id'=>4,'filepath'=>'uploads/one_320w.webp']];
 eval(substr($cleanUp,$from=strpos($cleanUp,'  $variantIds = [];'),strpos($cleanUp,'  if (empty($variantIds))')-$from));
 if($variantIds!==[2,4]) $faults[]='Clean Up picked '.json_encode($variantIds);
+$pdo->exec("INSERT INTO posts(id,image_url) VALUES (900,'/uploads/one_480w.webp')");
+eval(substr($cleanUp,$from,strpos($cleanUp,'  if (empty($variantIds))')-$from)); $pdo->exec('DELETE FROM posts WHERE id=900');
+if($variantIds!==[4]) $faults[]='Clean Up took a picture in use out of the Gallery: '.json_encode($variantIds);
 // A copy that cannot be written is reported, and the others are still made and recorded.
 unlink($uploads.'/one_480w.webp'); mkdir($uploads.'/one_480w.webp');
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true); rmdir($uploads.'/one_480w.webp');

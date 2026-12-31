@@ -5561,6 +5561,11 @@ async function checkMediaSettingsRuntime() {
     ],
     ['Scan Files', { stats: { count: 0, isExecuted: false } }, 'No extra files found.'],
     ['Check Sizes', { stats: { count: 0, isExecuted: false } }, 'No small copies found.'],
+    [
+      'Check Sizes',
+      { stats: { count: 0, keptCount: 1, isExecuted: false } },
+      'No small copies to delete. Kept because your site links to them: 1.',
+    ],
     ['Clean Up', { deleted: 7, scanned: 139 }, '7 duplicate entries removed. No file was deleted.'],
   ]) {
     response = { success: true, message: 'Server wording', ...reply };
@@ -5665,6 +5670,7 @@ async function checkMediaSettingsRuntime() {
     success: true,
     stats: {
       count: 210,
+      keptCount: 3,
       deletedCount: 208,
       deletedSizeFormatted: '17 MB',
       failedCount: 2,
@@ -5675,7 +5681,7 @@ async function checkMediaSettingsRuntime() {
   assert.equal(requests.at(-1).options.body.get('action'), 'purge_responsive_variants');
   assert.equal(
     outcomes()[3],
-    '208 small copies deleted (17 MB freed). Your original images are untouched.2 items could not be processed.'
+    '208 small copies deleted (17 MB freed). Your original images are untouched. Kept because your site links to them: 3.2 items could not be processed.'
   );
   assert.equal(button(draw(), 'Small Copies'), undefined, 'a finished deletion offers no button');
   const resultBox = () =>
