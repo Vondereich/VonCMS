@@ -24,7 +24,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 
 #### Development
 
-- **Dependency refresh.** Updates Lucide React to 1.98.0, the Inter font to 6.0.2, TypeScript ESLint to 8.79.0 and supporting packages, including the ProseMirror editor engine. The CI workflow uses version 7 of `actions/checkout` and `actions/setup-node`.
+- **Dependency refresh.** Updates TipTap to 3.35.4, DOMPurify to 3.5.3, Lucide React to 1.98.0, the Inter font to 6.0.2, TypeScript ESLint to 8.79.0 and supporting packages, including the ProseMirror editor engine. The CI workflow uses version 7 of `actions/checkout` and `actions/setup-node`.
 
 ### [v1.29.0] - 2026-12-26
 
