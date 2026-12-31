@@ -815,6 +815,33 @@ $pdo->exec("INSERT INTO posts VALUES ('/uploads/linked/outside.png')");
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
 if(!$response['success']) throw new RuntimeException('Rebuild fixture failed');
 if(count(glob($argv[1].'/*'))!==1) throw new RuntimeException('Rebuild wrote outside uploads through a directory link');
+// Images of other websites are not missing files, also when their address contains /uploads/.
+$_SERVER['HTTP_HOST']='news.example.test:8080';
+$before=$response['stats'];
+$pdo->exec("INSERT INTO posts VALUES ('https://other.example.org/wp-content/uploads/a.jpg'),('//img.example.org/b.jpg'),('https://www.News.example.test/uploads/gone.jpg'),('/uploads/lost.jpg'),('images/plain.jpg')");
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
+$added=[]; foreach(['external','errors','skipped','skippedWebP'] as $key) $added[$key]=$response['stats'][$key]-($before[$key]??0);
+if($added!==['external'=>2,'errors'=>2,'skipped'=>1,'skippedWebP'=>0]) throw new RuntimeException('Rebuild miscounted images: '.json_encode($added));
+if(array_diff(['gone.jpg','lost.jpg'],$response['failed'])!==[] || in_array('wp-content/uploads/a.jpg',$response['failed'],true)) throw new RuntimeException('Rebuild did not name the missing files: '.json_encode($response['failed']));
+// The CDN, the Domain URL and either spelling of a host are this site. A file that exists is not missing.
+$own=['//news.example.test:8080','https://cdn.example.net/uploads','https://www.münchen.example'];
+foreach([
+  'https://cdn.example.net/uploads/gone.jpg'=>false,'https://news.example.test./uploads/gone.jpg'=>false,
+  'https://other.example.org/uploads/a.jpg'=>true,'/uploads/lost.jpg'=>false,'https://münchen.example/uploads/a.jpg'=>false,
+] + (function_exists('idn_to_ascii') ? ['https://xn--mnchen-3ya.example/uploads/a.jpg'=>false] : []) as $address=>$other)
+  if(isOtherWebsiteImage($address,$own)!==$other) throw new RuntimeException('Wrong website for '.$address);
+if(isOtherWebsiteImage('https://news.example.test/uploads/gone.jpg',['//','https://cdn.example.net'])) throw new RuntimeException('An unreadable host hid a missing file');
+$settingsFile=dirname(__DIR__).'/data/site_settings.json';
+$savedSettings=is_file($settingsFile)?file_get_contents($settingsFile):null;
+if(!is_dir(dirname($settingsFile))) mkdir(dirname($settingsFile));
+file_put_contents($settingsFile,json_encode(['domainUrl'=>'https://public.example.test','media'=>['storage'=>['cdnUrl'=>'https://cdn.example.net']]]));
+copy($probeSource,$uploads.'/my photo.png');
+$before=$response['stats'];
+$pdo->exec("INSERT INTO posts VALUES ('https://cdn.example.net/uploads/cdn-gone.jpg'),('https://public.example.test/uploads/domain-gone.jpg'),('/uploads/my%20photo.png')");
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
+$added=[]; foreach(['external','errors','skipped'] as $key) $added[$key]=$response['stats'][$key]-$before[$key];
+if($added!==['external'=>0,'errors'=>2,'skipped'=>1] || array_diff(['cdn-gone.jpg','domain-gone.jpg'],$response['failed'])!==[]) throw new RuntimeException('Rebuild hid a missing file of this site: '.json_encode([$added,$response['failed']]));
+$savedSettings===null?unlink($settingsFile):file_put_contents($settingsFile,$savedSettings);
 ob_start(); purgeResponsiveVariants(); $purge=json_decode(ob_get_clean(),true);
 if(!$purge['success'] || ($argv[3]==='1' && $purge['stats']['failedCount']<1) || $purge['stats']['deletedCount']<1) throw new RuntimeException('Purge did not distinguish outside links from ordinary registered variants');
 if(!is_file($argv[2].'/source_480w.png') || !is_file($argv[2].'/source.png')) throw new RuntimeException('Purge deleted an outside linked file');

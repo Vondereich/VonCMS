@@ -61,6 +61,7 @@ interface MediaToolResult {
     processed?: number;
     skipped?: number;
     skippedWebP?: number;
+    external?: number;
     skippedVariants?: number;
     errors?: number;
     count?: number;
@@ -75,7 +76,7 @@ interface MediaToolResult {
   };
   previewToken?: string | null;
   orphaned?: MediaCleanupEntry[];
-  failedDeletions?: string[];
+  failedPaths?: string[];
 }
 
 /** The outcome of a tool in the words used on the screen. */
@@ -84,7 +85,7 @@ const describeToolResult = ({ type, message, stats }: MediaToolResult) => {
   const summary =
     {
       sync: `${countOf(stats?.processed ?? 0, 'image')} added to the Gallery. Already there: ${stats?.skipped ?? 0}.`,
-      rebuild: `${countOf(stats?.processed ?? 0, 'image')} rebuilt. ${countOf(stats?.skippedWebP ?? 0, 'WebP image')} skipped, ${stats?.skipped ?? 0} unchanged.`,
+      rebuild: `${countOf(stats?.processed ?? 0, 'image')} rebuilt. Skipped: ${stats?.skippedWebP ?? 0} WebP, ${stats?.external ?? 0} on other websites, ${stats?.skipped ?? 0} unchanged.`,
       'cleanup-variant-rows': `${countOf(stats?.deleted ?? 0, 'duplicate entry', 'duplicate entries')} removed. No file was deleted.`,
       cleanup: stats?.isExecuted
         ? `${countOf(stats.deletedCount ?? 0, 'file')} deleted (${stats.deletedSizeFormatted ?? '0 KB'} freed).`
@@ -229,6 +230,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
           type: 'rebuild',
           message: data.message,
           stats: data.stats,
+          failedPaths: Array.isArray(data.failed) ? data.failed : [],
         });
       } else {
         toast.error(data.error || 'Could not rebuild the image sizes');
@@ -454,7 +456,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
           stats: data.stats,
           previewToken: data.previewToken ?? null,
           orphaned: Array.isArray(data.orphaned) ? data.orphaned : [],
-          failedDeletions: Array.isArray(data.failedDeletions) ? data.failedDeletions : [],
+          failedPaths: Array.isArray(data.failedDeletions) ? data.failedDeletions : [],
         });
       } else {
         toast.error(data.error || 'Failed to scan files');
@@ -551,7 +553,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
   /** The outcome of a tool, shown under that tool. */
   const renderToolResult = (tool: MediaToolId) => {
     if (!toolResult || toolResult.tool !== tool) return null;
-    const { type, stats, orphaned, failedDeletions } = toolResult;
+    const { type, stats, orphaned, failedPaths } = toolResult;
     const count = stats?.count ?? 0;
     const failed = type === 'error';
     const review =
@@ -604,9 +606,9 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
                 : `Delete ${countOf(count, 'Small Copy', 'Small Copies')}`}
             </button>
           )}
-          {failedDeletions && failedDeletions.length > 0 && (
+          {failedPaths && failedPaths.length > 0 && (
             <ul className="max-h-48 overflow-auto break-all">
-              {failedDeletions.map((path) => (
+              {failedPaths.map((path) => (
                 <li key={path}>{path}</li>
               ))}
             </ul>

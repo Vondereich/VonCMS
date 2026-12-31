@@ -5554,8 +5554,8 @@ async function checkMediaSettingsRuntime() {
     ],
     [
       'Rebuild',
-      { stats: { processed: 36, skipped: 3, skippedWebP: 12, errors: 0 } },
-      '36 images rebuilt. 12 WebP images skipped, 3 unchanged.',
+      { stats: { processed: 36, skipped: 3, skippedWebP: 12, external: 70, errors: 0 } },
+      '36 images rebuilt. Skipped: 12 WebP, 70 on other websites, 3 unchanged.',
     ],
     ['Scan Files', { stats: { count: 0, isExecuted: false } }, 'No extra files found.'],
     ['Check Sizes', { stats: { count: 0, isExecuted: false } }, 'No small copies found.'],
@@ -5582,6 +5582,9 @@ async function checkMediaSettingsRuntime() {
       'a problem is not announced as a success'
     );
   }
+  response = { success: true, stats: { processed: 1, errors: 1 }, failed: ['2026/01/lost.jpg'] };
+  await button(changeTab('tools'), 'Rebuild').props.onClick();
+  assert.ok(outcomes()[1].includes('2026/01/lost.jpg'), 'a missing image file is named');
   const count = requests.length;
   confirmation = false;
   await button(changeTab('tools'), 'Clean Up').props.onClick();

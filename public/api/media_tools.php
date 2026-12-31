@@ -71,17 +71,19 @@ function formatMediaToolBytes(int $bytes): string
   return number_format($bytes / 1024, 2) . ' KB';
 }
 
-/** @return array{maxWidth: int, quality: int, responsiveWidths: array<int,int>} */
+/** @return array{maxWidth: int, quality: int, ownAddresses: list<string>, responsiveWidths: array<int,int>} */
 function getResponsiveVariantConfig(): array
 {
   $maxWidth = 1920;
   $quality = 85;
+  $ownAddresses = ['//' . DataBoundary::serverString('HTTP_HOST', '')];
   $settingsFile = dirname(__DIR__) . '/data/site_settings.json';
 
   if (file_exists($settingsFile)) {
     $rawSettings = file_get_contents($settingsFile);
     $settings = is_string($rawSettings) ? json_decode($rawSettings, true) : null;
-    $media = is_array($settings) && is_array($settings['media'] ?? null) ? $settings['media'] : [];
+    $settings = is_array($settings) ? $settings : [];
+    $media = is_array($settings['media'] ?? null) ? $settings['media'] : [];
     $optimization = is_array($media['optimization'] ?? null) ? $media['optimization'] : [];
     $maxWidth = is_numeric($optimization['maxWidth'] ?? null)
       ? (int) $optimization['maxWidth']
@@ -91,11 +93,18 @@ function getResponsiveVariantConfig(): array
       : 'medium';
     $qualityMap = ['low' => 90, 'medium' => 75, 'high' => 60];
     $quality = (int) ($qualityMap[$compressionLevel] ?? 85);
+    $storage = is_array($media['storage'] ?? null) ? $media['storage'] : [];
+    foreach ([$settings['domainUrl'] ?? '', $storage['cdnUrl'] ?? ''] as $address) {
+      if (is_string($address)) {
+        $ownAddresses[] = $address;
+      }
+    }
   }
 
   return [
     'maxWidth' => $maxWidth,
     'quality' => $quality,
+    'ownAddresses' => $ownAddresses,
     'responsiveWidths' => voncms_get_responsive_widths($maxWidth),
   ];
 }
@@ -455,6 +464,26 @@ function previewResponsiveVariants(): void
 }
 
 /**
+ * Whether an image address belongs to another website.
+ *
+ * @param list<string> $ownAddresses Addresses of this site; the first is the one in use now.
+ */
+function isOtherWebsiteImage(string $imageUrl, array $ownAddresses): bool
+{
+  $hostOf = static function (string $address): string {
+    $host = strtolower(rtrim((string) parse_url($address, PHP_URL_HOST), '.'));
+    if ($host !== '' && function_exists('idn_to_ascii')) {
+      $host = idn_to_ascii($host) ?: $host;
+    }
+    return (string) preg_replace('/^www\./', '', $host);
+  };
+  $host = $hostOf($imageUrl);
+  $own = array_map($hostOf, $ownAddresses);
+  // Without a readable own host, a missing file is reported instead of being hidden.
+  return $host !== '' && ($own[0] ?? '') !== '' && !in_array($host, $own, true);
+}
+
+/**
  * Rebuild responsive width variants for featured images referenced by posts.
  */
 function rebuildResponsiveVariants(): void
@@ -505,7 +534,9 @@ function rebuildResponsiveVariants(): void
     $processed = 0;
     $skipped = 0;
     $skippedWebP = 0;
+    $external = 0;
     $errors = 0;
+    $failed = [];
     $results = [];
 
     while ($row = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC))) {
@@ -517,16 +548,27 @@ function rebuildResponsiveVariants(): void
 
       $relativePath = voncms_resolve_upload_relative_path($imageUrl);
       if ($relativePath === null) {
-        $skipped++;
+        isOtherWebsiteImage($imageUrl, $config['ownAddresses']) ? $external++ : $skipped++;
         continue;
       }
 
       $sourcePath = voncms_resolve_media_path_within_uploads($relativePath, $uploadsDir);
       if ($sourcePath === null || !is_file($sourcePath)) {
-        if (VonCmsMediaOffloadService::hasRecord($pdo, $relativePath)) {
+        // A file can exist while its address is written in URL form, such as my%20photo.jpg.
+        $decodedPath = voncms_resolve_media_path_within_uploads(
+          rawurldecode($relativePath),
+          $uploadsDir,
+        );
+        if (
+          ($decodedPath !== null && is_file($decodedPath)) ||
+          VonCmsMediaOffloadService::hasRecord($pdo, $relativePath)
+        ) {
           $skipped++;
+        } elseif (isOtherWebsiteImage($imageUrl, $config['ownAddresses'])) {
+          $external++;
         } else {
           $errors++;
+          $failed[] = $relativePath;
         }
         continue;
       }
@@ -554,18 +596,21 @@ function rebuildResponsiveVariants(): void
         }
       } catch (Throwable $e) {
         $errors++;
+        $failed[] = $relativePath;
       }
     }
 
     echo json_encode([
       'success' => true,
-      'message' => "Responsive variant rebuild complete: $processed updated, $skippedWebP WebP skipped, $skipped unchanged, $errors errors",
+      'message' => "Responsive variant rebuild complete: $processed updated, $skippedWebP WebP skipped, $external on other websites, $skipped unchanged, $errors errors",
       'stats' => [
         'processed' => $processed,
         'skipped' => $skipped,
         'skippedWebP' => $skippedWebP,
+        'external' => $external,
         'errors' => $errors,
       ],
+      'failed' => array_slice(array_values(array_unique($failed)), 0, 50),
       'results' => array_slice($results, 0, 20),
     ]);
   } finally {
