@@ -13,6 +13,10 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 
 - **Categories list.** In Settings > Categories on desktop, the list fills the height beside the action forms instead of ending above an empty strip. The Save bar no longer covers the category reached with the Tab key, and a very long category name wraps instead of squeezing the list.
 
+#### Development
+
+- **Dependency refresh.** Updates Lucide React to 1.97.0, the Inter font to 6.0.2, TypeScript ESLint to 8.79.0 and supporting packages, including the ProseMirror editor engine. The CI workflow uses version 7 of `actions/checkout` and `actions/setup-node`.
+
 ### [v1.29.0] - 2026-12-26
 
 The first **Banyan Root** release. It combines all work since v1.28.10, including v1.28.11 and v1.28.12, which were not published separately.

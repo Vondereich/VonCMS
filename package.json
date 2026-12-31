@@ -49,7 +49,7 @@
     "express-rate-limit": "^8.7.6",
     "fflate": "^0.8.4",
     "fs-extra": "^11.4.1",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.97.0",
     "multer": "^2.5.0",
     "nprogress": "^0.2.0",
     "prop-types": "^15.8.1",
@@ -64,7 +64,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.2",
     "@prettier/plugin-php": "^0.26.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
@@ -81,7 +81,7 @@
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "8.77.0",
+    "typescript-eslint": "8.79.0",
     "vite": "^8.4.6"
   },
   "overrides": {
