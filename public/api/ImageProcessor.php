@@ -43,6 +43,9 @@ class ImageProcessor
 
   private const MAX_PROCESSING_PIXELS = 50000000;
 
+  /** Copies that the last generateResponsiveVariants() call could not write. */
+  public int $failedCopies = 0;
+
   /** @var Settings Default settings */
   private array $settings;
 
@@ -396,8 +399,12 @@ class ImageProcessor
    * @param int $quality Quality (1-100)
    * @return bool
    */
-  private function saveImage(GdImage $image, string $filePath, string $mimeType, int $quality): bool
-  {
+  private function saveImage(
+    GdImage $image,
+    ?string $filePath,
+    string $mimeType,
+    int $quality,
+  ): bool {
     // Clamp quality to valid range
     $quality = max(1, min(100, $quality));
 
@@ -414,7 +421,9 @@ class ImageProcessor
     };
 
     // Ensure saved image is world-readable (Apache needs 0644, not 0600 from restrictive umask)
-    @chmod($filePath, 0644);
+    if ($filePath !== null) {
+      @chmod($filePath, 0644);
+    }
 
     return $result;
   }
@@ -432,6 +441,7 @@ class ImageProcessor
     array $widths = [],
     bool $record = true,
   ): array {
+    $this->failedCopies = 0;
     $imageInfo = @getimagesize($sourcePath);
     if ($imageInfo === false) {
       return [];
@@ -513,10 +523,15 @@ class ImageProcessor
         'w.' .
         ($pathInfo['extension'] ?? '');
       $targetHeight = max(1, (int) round($sourceHeight * ($targetWidth / $sourceWidth)));
-      if (
-        is_link($variantPath) ||
-        self::isOtherPicture($variantPath, $targetWidth, $targetHeight)
-      ) {
+      if (is_link($variantPath)) {
+        continue;
+      }
+      // Without a record, only the content can show that a file is VonCMS's own copy.
+      $unproven =
+        is_file($variantPath) &&
+        filesize($variantPath) > 0 &&
+        !voncms_is_registered_generated_media_variant($variantPath);
+      if ($unproven && !self::hasImageSize($variantPath, $targetWidth, $targetHeight)) {
         continue;
       }
 
@@ -529,18 +544,26 @@ class ImageProcessor
       );
 
       if ($variantImage === null) {
+        $this->failedCopies++;
         continue;
       }
 
-      $saved = $this->saveImage(
-        $variantImage,
-        $variantPath,
-        $mimeType,
-        (int) $this->settings['quality'],
-      );
+      $quality = (int) $this->settings['quality'];
+      ob_start();
+      $encoded = $this->saveImage($variantImage, null, $mimeType, $quality);
+      $bytes = (string) ob_get_clean();
       unset($variantImage);
-      if ($saved) {
+      if (!$encoded || $bytes === '') {
+        $this->failedCopies++;
+        continue;
+      }
+      $isOwnCopy = $unproven
+        ? $bytes === @file_get_contents($variantPath)
+        : self::replaceFile($variantPath, $bytes);
+      if ($isOwnCopy) {
         $generated[$targetWidth] = $variantPath;
+      } elseif (!$unproven) {
+        $this->failedCopies++;
       }
     }
 
@@ -553,16 +576,22 @@ class ImageProcessor
     return $generated;
   }
 
-  /** Whether a file only has the name of a small copy, so its own picture must stay. */
-  private static function isOtherPicture(string $path, int $width, int $height): bool
+  private static function hasImageSize(string $path, int $width, int $height): bool
   {
-    if (!file_exists($path) || filesize($path) === 0) {
+    $size = @getimagesize($path);
+    return $size !== false && $size[0] === $width && $size[1] === $height;
+  }
+
+  /** Puts a finished file in place, so a stop halfway never leaves half an image. */
+  private static function replaceFile(string $path, string $bytes): bool
+  {
+    $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+    if (@file_put_contents($temporary, $bytes) !== strlen($bytes) || !@rename($temporary, $path)) {
+      @unlink($temporary);
       return false;
     }
-    $size = @getimagesize($path);
-    $fits = $size !== false && $size[0] === $width && abs($size[1] - $height) <= 1;
-    // A registered copy of another shape is outdated, for example after its original was replaced.
-    return !$fits && !voncms_is_registered_generated_media_variant($path);
+    @chmod($path, 0644);
+    return true;
   }
 
   /** The animation flag in the extended WebP header. */

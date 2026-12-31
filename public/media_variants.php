@@ -696,7 +696,13 @@ function voncms_get_registered_generated_media_variants_for_source(
 
   $registry = voncms_load_generated_media_variant_registry($uploadsDir);
   $variantEntries = $registry['sources'][$sourceRelativePath]['variants'] ?? [];
-  $variantPaths = array_keys(is_array($variantEntries) ? $variantEntries : []);
+  $uploads = voncms_normalize_generated_media_variant_uploads_dir($uploadsDir);
+  // A file that changed since it was recorded is no longer VonCMS's own copy.
+  $variantPaths = array_filter(
+    array_keys(is_array($variantEntries) ? $variantEntries : []),
+    static fn(string $path): bool => !is_file($uploads . $path) ||
+      voncms_is_registered_generated_media_variant($path, $uploads),
+  );
   sort($variantPaths, SORT_STRING);
 
   return $variantPaths;

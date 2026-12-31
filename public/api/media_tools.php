@@ -583,7 +583,12 @@ function rebuildResponsiveVariants(float $seconds = 15.0): void
       try {
         $generated = $processor->generateResponsiveVariants($sourcePath, $responsiveWidths, false);
         if (!empty($generated)) {
-          $copies[$relativePath] = $generated;
+          $copies[$sourcePath] = $generated;
+        }
+        if ($processor->failedCopies > 0) {
+          $errors++;
+          $failed[] = $relativePath;
+        } elseif (!empty($generated)) {
           $processed++;
           $results[] = [
             'file' => $relativePath,
@@ -604,8 +609,13 @@ function rebuildResponsiveVariants(float $seconds = 15.0): void
     }
 
     // One save for the whole part: the record of a large site is too big to rewrite per image.
-    if ($copies !== []) {
-      voncms_record_generated_media_variant_sets($copies, $uploadsDir);
+    if ($copies !== [] && !voncms_record_generated_media_variant_sets($copies, $uploadsDir)) {
+      echo json_encode([
+        'success' => false,
+        'error' =>
+          'Small copies were made, but the list of them could not be saved. Check that the data folder is writable, then press Rebuild again.',
+      ]);
+      return;
     }
 
     echo json_encode([

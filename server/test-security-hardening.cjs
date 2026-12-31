@@ -791,7 +791,12 @@ $wasted=fn()=>opcache_get_status(false)['memory_usage']['wasted_memory']; $befor
     );
     assert.equal(changedRecord.status, 0, changedRecord.stderr);
     fs.appendFileSync(path.join(changed, 'source_480w.png'), 'CHANGED AFTER REGISTRATION');
-    for (const file of ['sync_media.php', 'media_tools.php', 'media_library_filter_helper.php'])
+    for (const file of [
+      'sync_media.php',
+      'media_tools.php',
+      'media_library_filter_helper.php',
+      'cleanup_media_variant_rows.php',
+    ])
       fs.copyFileSync(path.join(root, 'public/api', file), path.join(api, file));
     const pathProbe = path.join(api, 'qa-paths.php');
     fs.writeFileSync(
@@ -875,6 +880,10 @@ ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),tr
 $added=[]; foreach(['external','errors','skipped'] as $key) $added[$key]=$response['stats'][$key]-$before[$key];
 if($added!==['external'=>0,'errors'=>2,'skipped'=>1] || array_diff(['cdn-gone.jpg','domain-gone.jpg'],$response['failed'])!==[]) throw new RuntimeException('Rebuild hid a missing file of this site: '.json_encode([$added,$response['failed']]));
 $savedSettings===null?unlink($settingsFile):file_put_contents($settingsFile,$savedSettings);
+ob_start(); purgeResponsiveVariants(); $purge=json_decode(ob_get_clean(),true);
+if(!$purge['success'] || ($argv[3]==='1' && $purge['stats']['failedCount']<1) || $purge['stats']['deletedCount']<1) throw new RuntimeException('Purge did not distinguish outside links from ordinary registered variants');
+if(!is_file($argv[2].'/source_480w.png') || !is_file($argv[2].'/source.png')) throw new RuntimeException('Purge deleted an outside linked file');
+if(!is_file(__DIR__.'/../uploads/changed/source_480w.png')) throw new RuntimeException('Purge deleted a variant whose content hash changed');
 // WebP images get their small copies back. An animated one keeps its only version, so it stays animated.
 $pdo->exec('DELETE FROM posts');
 $picture=imagecreatetruecolor(1000,500); imagefilledrectangle($picture,0,0,500,500,0x3366cc);
@@ -883,30 +892,65 @@ file_put_contents($uploads.'/moving.webp',base64_decode('UklGRkwFAABXRUJQVlA4WAo
 file_put_contents($uploads.'/broken.webp',substr(file_get_contents($uploads.'/one.webp'),0,60));
 $pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/one.webp'),('/uploads/moving.webp'),('/uploads/broken.webp'),('/uploads/one.webp'),('/uploads/two.webp')");
 $original=sha1_file($uploads.'/one.webp');
-// A picture that only has the name of a small copy is not one. An older copy without a record is.
+$faults=[];
+// A picture with the name of a small copy is not one, even when its size fits too.
 $own=imagecreatetruecolor(700,700); imagewebp($own,$uploads.'/one_768w.webp',80); $ownHash=sha1_file($uploads.'/one_768w.webp');
-$older=imagecreatetruecolor(480,240); imagewebp($older,$uploads.'/two_480w.webp',80); $olderHash=sha1_file($uploads.'/two_480w.webp');
+$fits=imagecreatetruecolor(480,240); imagewebp($fits,$uploads.'/two_480w.webp',80); $fitsHash=sha1_file($uploads.'/two_480w.webp');
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
 if($response['stats']['processed']!==2 || $response['stats']['skipped']!==2 || $response['next']!==null) throw new RuntimeException('WebP rebuild: '.json_encode($response));
 if((getimagesize($uploads.'/one_480w.webp')[0]??0)!==480 || !voncms_is_registered_generated_media_variant('two_768w.webp',$uploads.'/')) throw new RuntimeException('WebP copies were not made and registered');
 if(is_file($uploads.'/moving_480w.webp') || sha1_file($uploads.'/one.webp')!==$original) throw new RuntimeException('Rebuild changed an original or stilled an animation');
 if(sha1_file($uploads.'/one_768w.webp')!==$ownHash || voncms_is_registered_generated_media_variant('one_768w.webp',$uploads.'/')) throw new RuntimeException('Rebuild replaced a picture that is not a small copy');
-if(sha1_file($uploads.'/two_480w.webp')===$olderHash) throw new RuntimeException('Rebuild did not refresh an older copy');
+if(sha1_file($uploads.'/two_480w.webp')!==$fitsHash || voncms_is_registered_generated_media_variant('two_480w.webp',$uploads.'/')) throw new RuntimeException('Rebuild replaced a picture that has the name and size of a small copy');
+ob_start(); purgeResponsiveVariants(); ob_end_clean();
+if(!is_file($uploads.'/two_480w.webp') || !is_file($uploads.'/one_768w.webp')) throw new RuntimeException('Delete Small Copies removed a picture that is not one');
+if(is_file($uploads.'/one_480w.webp')) throw new RuntimeException('Delete Small Copies left its own copy');
+ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+// VonCMS recognizes its own copies without a record, and says when it cannot save the record.
+$record=voncms_get_generated_media_variant_registry_path($uploads.'/'); $recordLock=voncms_get_generated_media_variant_registry_lock_path($uploads.'/');
+unlink($record); unlink($recordLock); mkdir($recordLock);
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true); rmdir($recordLock);
+if($response['success']!==false || !str_contains($response['error'],'could not be saved')) throw new RuntimeException('Rebuild hid that the record was not saved: '.json_encode($response));
+unset($GLOBALS['voncms_generated_media_variant_registry_cache']);
+ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+if(!voncms_is_registered_generated_media_variant('one_480w.webp',$uploads.'/') || voncms_is_registered_generated_media_variant('two_480w.webp',$uploads.'/')) throw new RuntimeException('Rebuild did not tell its own copies apart');
+// Clean Up takes only real copies out of the Gallery list.
+$cleanUp=file_get_contents(__DIR__.'/cleanup_media_variant_rows.php'); $uploadsDir=$uploads.'/';
+$rows=[['id'=>1,'filepath'=>'uploads/one.webp'],['id'=>2,'filepath'=>'uploads/one_480w.webp'],['id'=>3,'filepath'=>'uploads/two_480w.webp'],['id'=>4,'filepath'=>'uploads/one_320w.webp']];
+eval(substr($cleanUp,$from=strpos($cleanUp,'  $variantIds = [];'),strpos($cleanUp,'  if (empty($variantIds))')-$from));
+if($variantIds!==[2,4]) $faults[]='Clean Up picked '.json_encode($variantIds);
+// A copy that cannot be written is reported, and the others are still made and recorded.
+unlink($uploads.'/one_480w.webp'); mkdir($uploads.'/one_480w.webp');
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true); rmdir($uploads.'/one_480w.webp');
+if($response['stats']['errors']!==1 || $response['failed']!==['one.webp']) $faults[]='a copy that was not written is hidden: '.json_encode($response['stats']);
+ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+// Deleting an original takes its own copies along, not a picture that was placed over one.
+$copy=file_get_contents($uploads.'/one_480w.webp'); copy($uploads.'/one_768w.webp',$uploads.'/one_480w.webp');
+if(voncms_get_registered_generated_media_variants_for_source('one.webp',$uploads.'/')!==['one_960w.webp']) $faults[]='a replaced copy still counts as a copy';
+file_put_contents($uploads.'/one_480w.webp',$copy);
+if(voncms_get_registered_generated_media_variants_for_source('one.webp',$uploads.'/')!==['one_480w.webp','one_960w.webp']) $faults[]='a real copy is not listed';
+// Where capitals do not matter, the record still uses the name on disk.
+if(is_file($uploads.'/ONE.webp')) {
+  $pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/ONE.webp')"); ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+  if(voncms_get_registered_generated_media_variants_for_source('one.webp',$uploads.'/')!==['one_480w.webp','one_960w.webp']) $faults[]='the record uses other capitals than the file';
+  $pdo->exec("DELETE FROM posts WHERE image_url='/uploads/ONE.webp'");
+}
+// A finished file takes the place of the old copy, so a stop halfway cannot leave half a copy.
+link($uploads.'/two_768w.webp',$uploads.'/linked-copy.webp'); $linkedHash=sha1_file($uploads.'/linked-copy.webp');
 // Its own copies follow a picture that was replaced by one of another shape, and an empty copy is filled.
 $taller=imagecreatetruecolor(1000,800); imagewebp($taller,$uploads.'/two.webp',80); file_put_contents($uploads.'/one_480w.webp','');
 clearstatcache(); ob_start(); rebuildResponsiveVariants(); ob_end_clean(); clearstatcache();
-if((getimagesize($uploads.'/two_480w.webp')[1]??0)!==384) throw new RuntimeException('Rebuild kept the copy of a replaced picture');
+if((getimagesize($uploads.'/two_768w.webp')[1]??0)!==614) throw new RuntimeException('Rebuild kept the copy of a replaced picture');
 if((@getimagesize($uploads.'/one_480w.webp')[0]??0)!==480) throw new RuntimeException('Rebuild kept an empty copy');
 if(sha1_file($uploads.'/one_768w.webp')!==$ownHash) throw new RuntimeException('A second rebuild replaced a picture that is not a small copy');
+if(sha1_file($uploads.'/linked-copy.webp')!==$linkedHash) $faults[]='a copy is written in place';
+if(glob($uploads.'/*.tmp')) $faults[]='temporary files stay behind';
+if($faults) throw new RuntimeException('Small copies: '.implode('; ',$faults));
 // A long rebuild continues where it stopped, without missing or repeating an image.
 $parts=[]; $after=0;
 do { $_POST['after']=(string)$after; ob_start(); rebuildResponsiveVariants(0.0); $part=json_decode(ob_get_clean(),true); $parts[]=$part['stats']['processed']+$part['stats']['skipped']; $next=$part['next']; if($next!==null && $next<=$after) throw new RuntimeException('Rebuild did not advance'); $after=$next; } while($after!==null && count($parts)<9);
 unset($_POST['after']);
 if($parts!==[1,1,1,1,0]) throw new RuntimeException('Rebuild parts: '.json_encode($parts));
-ob_start(); purgeResponsiveVariants(); $purge=json_decode(ob_get_clean(),true);
-if(!$purge['success'] || ($argv[3]==='1' && $purge['stats']['failedCount']<1) || $purge['stats']['deletedCount']<1) throw new RuntimeException('Purge did not distinguish outside links from ordinary registered variants');
-if(!is_file($argv[2].'/source_480w.png') || !is_file($argv[2].'/source.png')) throw new RuntimeException('Purge deleted an outside linked file');
-if(!is_file(__DIR__.'/../uploads/changed/source_480w.png')) throw new RuntimeException('Purge deleted a variant whose content hash changed');
 echo 'PASS changed-hash preservation and actual variant-skip branch (link predicate simulated), real SQLite/GD.';
 if($argv[3]==='1') echo "\nPASS Sync/Rebuild/Purge OS directory-link containment.";
 `

@@ -52,7 +52,13 @@ try {
     if (VonCmsMediaOffloadService::hasRecord($pdo, $relative)) {
       continue;
     }
-    if (voncms_is_generated_media_variant_path($filepath, $uploadsDir)) {
+    // A name alone does not show that a picture is a copy, so only recorded copies leave the list,
+    // and entries of copies that no longer exist.
+    if (
+      voncms_is_registered_generated_media_variant($relative, $uploadsDir) ||
+      (!file_exists($uploadsDir . $relative) &&
+        voncms_is_legacy_generated_media_variant_path($relative, $uploadsDir))
+    ) {
       $variantIds[] = (int) ($row['id'] ?? 0);
     }
   }
