@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
 import toast from 'react-hot-toast';
+import { cdnAddressChanged, checkCdnChange } from './cdnAddress';
 import {
   Settings,
   Link as LinkIcon,
@@ -135,6 +136,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   const settingsSnapshotRef = useRef(settings);
   const settingsReadVersionRef = useRef(0);
   const savePendingRef = useRef(false);
+  const isOpenRef = useRef(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRotatingKey, setIsRotatingKey] = useState(false);
   const [expiredAiKeyNotice, setExpiredAiKeyNotice] = useState(false);
@@ -181,7 +183,9 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   const loadInitialSettings = React.useEffectEvent(() => fetchSettings());
   useEffect(() => {
     loadInitialSettings();
+    isOpenRef.current = true;
     return () => {
+      isOpenRef.current = false;
       settingsReadVersionRef.current += 1;
     };
   }, []);
@@ -303,16 +307,35 @@ const SettingsView: React.FC<SettingsViewProps> = ({
     settingsReadVersionRef.current += 1;
     setIsSubmitting(true);
     const submittedDraft = tempSettings;
-    const settingsAtSubmit = settingsSnapshotRef.current;
+    const settingsAtStart = settingsSnapshotRef.current;
     let savedSuccessfully = false;
     try {
-      const mergedDraft = mergeSettingsDraft(settings, draftBaselineRef.current, tempSettings);
+      // The baseline, not `settings`: the form may hold a newer read than the app.
+      const savedCdn = draftBaselineRef.current.media?.storage?.cdnUrl;
+      const nextCdn = tempSettings.media?.storage?.cdnUrl;
+      if (canManageSecrets && cdnAddressChanged(savedCdn, nextCdn)) {
+        const problem = await checkCdnChange(savedCdn, nextCdn);
+        if (!isOpenRef.current) {
+          notify('Settings were not saved because the page was left during the CDN test.');
+          return;
+        }
+        if (problem) notify(problem);
+        if (problem !== null) return;
+      }
+
+      // Another screen may have saved while the CDN was tested, so merge into the latest settings.
+      const settingsAtSubmit = settingsSnapshotRef.current;
+      const mergedDraft = mergeSettingsDraft(
+        settingsAtSubmit,
+        draftBaselineRef.current,
+        submittedDraft
+      );
       const rawAiModel = tempSettings.api?.aiModel?.trim() || '';
       const settingsToSave: SiteSettings = canManageSecrets
         ? {
             ...mergedDraft,
             api: {
-              ...tempSettings.api,
+              ...submittedDraft.api,
               aiProvider: 'gemini',
               aiModel: supportedAiModels.includes(rawAiModel) ? rawAiModel : defaultAiModel,
               ...(tempSettings.api?.aiKeyStorage === 'legacy' ? { encryptStoredAiKey: true } : {}),
@@ -322,7 +345,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
             ...mergedDraft,
             // Keep the owner-only API group equal to the latest canonical state. This lets the
             // top-level patch omit it when an appointed admin saves delegated settings.
-            api: settings.api,
+            api: settingsAtSubmit.api,
           };
 
       const saved = await onUpdate(settingsToSave);
@@ -346,7 +369,10 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       notify('Unexpected error: ' + String(err));
     } finally {
       savePendingRef.current = false;
-      if (!savedSuccessfully) reconcileSettingsDraft(settingsSnapshotRef.current);
+      // Without a newer value the form keeps its own read, which may be newer than the app's.
+      if (!savedSuccessfully && settingsSnapshotRef.current !== settingsAtStart) {
+        reconcileSettingsDraft(settingsSnapshotRef.current);
+      }
       setIsSubmitting(false);
     }
   };
@@ -609,6 +635,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       {activeTab === 'media' && canManageSecrets && (
         <MediaSettings
           settings={tempSettings}
+          savedCdnUrl={draftBaselineRef.current.media?.storage?.cdnUrl}
           onChange={(key, value) => setTempSettings((prev) => ({ ...prev, [key]: value }))}
         />
       )}

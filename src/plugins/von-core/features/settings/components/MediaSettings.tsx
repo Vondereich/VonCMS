@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { MediaOffloadSettings, type R2Storage } from './MediaOffloadSettings';
+import { cdnAddressChanged } from '../cdnAddress';
+import { MediaStorageGuide, type StorageChoice } from './MediaStorageGuide';
 import toast from 'react-hot-toast';
 import { SiteSettings, MediaConfig } from '../../../../../types';
 import { API } from '../../../../../config/site.config';
@@ -15,11 +17,12 @@ import {
   List as ListIcon,
   CheckCircle,
   AlertCircle,
-  Info,
 } from 'lucide-react';
 
 interface MediaSettingsProps {
   settings: SiteSettings;
+  /** The CDN address in use now; `settings` holds the unsaved draft. */
+  savedCdnUrl?: string;
   onChange: import('../../../../../types').SettingsFieldChange<SiteSettings>;
 }
 
@@ -59,7 +62,11 @@ const describeStorage = (r2: R2Storage, cdnUrl?: string) => {
   }
 };
 
-export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange }) => {
+export const MediaSettings: React.FC<MediaSettingsProps> = ({
+  settings,
+  savedCdnUrl = '',
+  onChange,
+}) => {
   const [activeTab, setActiveTab] = useState<
     'optimization' | 'sizes' | 'storage' | 'performance' | 'tools' | 'gallery'
   >('optimization');
@@ -95,8 +102,9 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
   } | null>(null);
   const canManageR2 = settings._canManageSecrets === true;
   const [r2Storage, setR2Storage] = useState<R2Storage>('loading');
-  const [storageChoice, setStorageChoice] = useState<'server' | 'cdn' | 'r2' | null>(null);
+  const [storageChoice, setStorageChoice] = useState<StorageChoice | null>(null);
   const [previousCdnUrl, setPreviousCdnUrl] = useState('');
+  const [storageTouched, setStorageTouched] = useState(false);
   const media: MediaConfig = {
     optimization: settings.media?.optimization || {
       enabled: false,
@@ -128,32 +136,35 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
     onChange('media', updatedMedia);
   };
 
-  // A saved CDN address decides between server and CDN, also after Cancel restores it.
-  const shownStorage =
-    storageChoice === 'cdn' || storageChoice === 'r2'
-      ? storageChoice
-      : media.storage.cdnUrl
-        ? 'cdn'
-        : 'server';
+  const draftCdnUrl = media.storage.cdnUrl || '';
+  const cdnUnsaved = cdnAddressChanged(savedCdnUrl, draftCdnUrl);
+  // Reopening the screen with an unsaved CDN change shows that change, not R2.
+  const chosen = !storageTouched && cdnUnsaved ? null : storageChoice;
+  // Otherwise the CDN address decides between server and CDN, also after Cancel restores it.
+  const shownStorage: StorageChoice =
+    chosen === 'cdn' || chosen === 'r2' ? chosen : draftCdnUrl ? 'cdn' : 'server';
   const r2InUse = canManageR2 && (r2Storage === 'on' || r2Storage === 'only');
   const showR2 =
     r2InUse || shownStorage === 'r2' || r2Storage === 'unconfirmed' || r2Storage === 'unknown';
 
   const handleR2StorageChange = useCallback((storage: R2Storage) => {
     setR2Storage(storage);
-    if (storage === 'on' || storage === 'only' || storage === 'unconfirmed') setStorageChoice('r2');
+    if (storage === 'on' || storage === 'only' || storage === 'unconfirmed') {
+      setStorageChoice((choice) => choice ?? 'r2');
+    }
   }, []);
 
-  const chooseStorage = (choice: 'server' | 'cdn' | 'r2') => {
+  const chooseStorage = (choice: StorageChoice) => {
     setStorageChoice(choice);
-    const cdnUrl = media.storage.cdnUrl || '';
-    if (choice === 'server' && cdnUrl) {
-      setPreviousCdnUrl(cdnUrl);
-      updateMedia('storage', 'cdnUrl', '');
-    }
-    if (choice === 'cdn' && !cdnUrl && previousCdnUrl) {
-      updateMedia('storage', 'cdnUrl', previousCdnUrl);
-    }
+    setStorageTouched(true);
+    if (draftCdnUrl) setPreviousCdnUrl(draftCdnUrl);
+    // The CDN field is hidden for R2, so that choice must not carry an unsaved CDN change.
+    const cdnUrl = {
+      server: '',
+      cdn: draftCdnUrl || previousCdnUrl || savedCdnUrl,
+      r2: savedCdnUrl,
+    }[choice];
+    if (cdnUrl !== draftCdnUrl) updateMedia('storage', 'cdnUrl', cdnUrl);
   };
 
   const handleRebuildResponsiveVariants = async () => {
@@ -578,7 +589,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                     name="media-storage-choice"
                     aria-describedby="media-storage-status"
                     value={shownStorage}
-                    onChange={(e) => chooseStorage(e.target.value as 'server' | 'cdn' | 'r2')}
+                    onChange={(e) => chooseStorage(e.target.value as StorageChoice)}
                     className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
                   >
                     <option value="server">This server only</option>
@@ -589,8 +600,35 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                     id="media-storage-status"
                     className="mt-2 text-sm text-slate-600 dark:text-slate-300"
                   >
-                    {describeStorage(canManageR2 ? r2Storage : 'unknown', media.storage.cdnUrl)}
+                    {describeStorage(canManageR2 ? r2Storage : 'unknown', savedCdnUrl)}
                   </p>
+                  {cdnUnsaved && (
+                    <p
+                      id="media-storage-unsaved"
+                      className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      Your new choice is not in use yet. Press Save Changes to apply it.
+                    </p>
+                  )}
+                  {canManageR2 && shownStorage === 'r2' && r2Storage === 'off' && (
+                    <p
+                      id="media-r2-not-on"
+                      className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      R2 is not on yet. Fill in the form below and press Test and turn on R2. Save
+                      Changes does not turn it on.
+                    </p>
+                  )}
+                  {storageTouched && (
+                    <p
+                      id="media-storage-change"
+                      role="status"
+                      className="mt-2 text-sm text-amber-700 dark:text-amber-400"
+                    >
+                      Switching changes new images only. Older images keep their current address, so
+                      do not close a CDN or R2 bucket that they still use.
+                    </p>
+                  )}
                   {r2InUse && shownStorage !== 'r2' && (
                     <p
                       id="media-r2-still-on"
@@ -636,6 +674,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                       value={media.storage.cdnUrl || ''}
                       onChange={(e) => {
                         setStorageChoice('cdn');
+                        setStorageTouched(true);
                         updateMedia('storage', 'cdnUrl', e.target.value);
                       }}
                       className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
@@ -654,42 +693,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                 )}
               </div>
 
-              {shownStorage === 'cdn' && (
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 space-y-4 dark:border-white/10 dark:bg-admin-canvas/50">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <Info size={14} className="text-blue-500" />
-                    <span>CDN URL guide</span>
-                  </div>
-                  <ul className="text-[11px] text-slate-500 dark:text-gray-400 space-y-3">
-                    <li className="flex gap-3 items-start">
-                      <div>
-                        <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                          When to use
-                        </strong>
-                        Fill this only after a CDN or custom media domain is already serving the
-                        VonCMS uploads folder.
-                      </div>
-                    </li>
-                    <li className="flex gap-3 items-start">
-                      <div>
-                        <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                          Benefit
-                        </strong>
-                        Visitors load images from the CDN domain while uploads still stay managed by
-                        this site.
-                      </div>
-                    </li>
-                    <li className="flex gap-3 items-start">
-                      <div>
-                        <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                          Accepted format
-                        </strong>
-                        Use a CDN root URL or a CDN /uploads URL.
-                      </div>
-                    </li>
-                  </ul>
-                </div>
-              )}
+              <MediaStorageGuide storage={shownStorage} />
             </div>
           )}
 

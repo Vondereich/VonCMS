@@ -6259,11 +6259,12 @@ if (
 
 if (
   settingsManagerContent.includes('const saved = await onUpdate(settingsToSave);') &&
-  settingsManagerContent.includes(
-    'mergeSettingsDraft(settings, draftBaselineRef.current, tempSettings)'
+  settingsManagerContent.includes('const settingsAtSubmit = settingsSnapshotRef.current;') &&
+  /mergeSettingsDraft\(\s*settingsAtSubmit,\s*draftBaselineRef\.current,\s*submittedDraft\s*\)/.test(
+    settingsManagerContent
   ) &&
   settingsManagerContent.includes('const settingsToSave: SiteSettings = canManageSecrets') &&
-  settingsManagerContent.includes('api: settings.api,') &&
+  settingsManagerContent.includes('api: settingsAtSubmit.api,') &&
   !settingsManagerContent.includes("formData.append('action', 'save_settings')") &&
   !settingsManagerContent.includes('vonFetch(API.api')
 ) {
@@ -12745,7 +12746,9 @@ assertIncludes(
   'Media CDN URL Helper Contract',
   uploadFileContent +
     '\n' +
-    read('src/plugins/von-core/features/settings/components/MediaSettings.tsx'),
+    read('src/plugins/von-core/features/settings/components/MediaSettings.tsx') +
+    '\n' +
+    read('src/plugins/von-core/features/settings/components/MediaStorageGuide.tsx'),
   [
     'function voncms_build_cdn_media_url',
     "preg_match('#/uploads$#i',",

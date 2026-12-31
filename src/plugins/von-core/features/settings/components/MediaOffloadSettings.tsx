@@ -91,6 +91,7 @@ export function MediaOffloadSettings({
   const [error, setError] = useState('');
   const stopTask = useRef(false);
   const continueAfter = useRef(0);
+  const savedWithoutCopies = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,6 +107,7 @@ export function MediaOffloadSettings({
         if (!response.ok || !data.success || !data.configuration) throw new Error(data.error);
         if (controller.signal.aborted) return;
         setConfiguration(data.configuration);
+        savedWithoutCopies.current = savedStorage(data.configuration) === 'only';
         onStorageChange(savedStorage(data.configuration));
         setImages(data.images);
       })
@@ -135,6 +137,7 @@ export function MediaOffloadSettings({
     }
     if (data.configuration) {
       setConfiguration(data.configuration);
+      savedWithoutCopies.current = savedStorage(data.configuration) === 'only';
       onStorageChange(savedStorage(data.configuration));
     }
     if (data.images) setImages(data.images);
@@ -159,6 +162,25 @@ export function MediaOffloadSettings({
   const save = (enabled: boolean) =>
     run(async () => {
       if (!configuration) return '';
+      if (
+        !enabled &&
+        configuration.enabled &&
+        !window.confirm(
+          'New images will stay on this server. Images already in R2 still load from there, so keep the bucket and its public address active. Turn off R2?'
+        )
+      ) {
+        return '';
+      }
+      if (
+        enabled &&
+        configuration.removeLocal &&
+        !savedWithoutCopies.current &&
+        !window.confirm(
+          'New images will be stored in R2 only, with no copy on this server. If the bucket is deleted, those images are lost, so keep your own backup of it. Continue?'
+        )
+      ) {
+        return '';
+      }
       if (configuration.removeLocal && !(await missingImagesReachVonCms())) {
         throw new Error(
           'This server does not pass missing images to VonCMS yet, so keep the server copies. On Apache, run Repair .htaccess. On Nginx, use the upload rules in docs/VPS.md.'
