@@ -277,7 +277,7 @@ export function MediaOffloadSettings({
         </h3>
         <p className={`mt-1 ${helpClass}`}>
           Optional. New images can be shown from your own Cloudflare R2 bucket. While R2 is off,
-          images are stored and shown from this server.
+          nothing is sent to Cloudflare.
         </p>
         <p className={`mt-1 ${helpClass}`}>
           Not yet confirmed with a live Cloudflare account. Try it with a test bucket first and keep
