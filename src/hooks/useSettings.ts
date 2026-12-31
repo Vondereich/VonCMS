@@ -393,6 +393,14 @@ export function useSettings() {
             delete canonicalSettings.api!.replaceAiKey;
             hasCredentialProjection = true;
           }
+          if (settingsPatch.smtpPass !== undefined) {
+            canonicalSettings = {
+              ...canonicalSettings,
+              _smtpPassSaved: settingsPatch.smtpPass !== '',
+            };
+            delete canonicalSettings.smtpPass;
+            hasCredentialProjection = true;
+          }
         }
 
         if (!optimistic || hasCredentialProjection) {

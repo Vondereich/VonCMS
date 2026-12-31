@@ -2242,6 +2242,8 @@ function actionSettingsChecks(): void
         'json',
       ],
       ['smtp', 'smtp_password', 'PRIVATE_SMTP', 'string'],
+      ['smtp', 'smtpPass', 'PRIVATE_SMTP', 'string'],
+      ['general', 'smtp_pass', 'PRIVATE_SMTP', 'string'],
       ['contact', 'forms', '[{"id":"private-form"}]', 'json'],
     ]
     as $row
@@ -2328,10 +2330,15 @@ function actionSettingsChecks(): void
       !str_contains($response['output'], 'PRIVATE_API'),
       'Settings leaked provider credential.',
     );
+    actionCheck(
+      !str_contains($response['output'], 'PRIVATE_SMTP') &&
+        !array_key_exists('smtpPass', $settings) &&
+        ($settings['_smtpPassSaved'] ?? null) === ($role === 'Root' ? true : null),
+      'The SMTP password reached ' . $role . ', or its saved state is wrong.',
+    );
     if ($role !== 'Root') {
       actionCheck(
-        !str_contains($response['output'], 'PRIVATE_SMTP') &&
-          !str_contains($response['output'], 'PRIVATE_PROFILE'),
+        !str_contains($response['output'], 'PRIVATE_PROFILE'),
         'Settings masking failed.',
       );
     }
@@ -2407,6 +2414,15 @@ function actionSettingsChecks(): void
       'Canonical empty configuration revived a legacy alias for ' . ($actor['role'] ?? 'Guest'),
     );
   }
+
+  // A removed password is stored as an empty row.
+  $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key IN ('smtpPass','smtp_pass')");
+  $owner = ['id' => '1', 'role' => 'Root'];
+  $response = actionRun($directory, [['endpoint' => 'get_settings.php', 'actor' => $owner]])[0];
+  actionCheck(
+    $response['body']['_smtpPassSaved'] === false,
+    'A removed SMTP password is still shown as saved.',
+  );
 }
 
 /** Execute actual rollback, partial media and migration controllers in owned fixtures. */

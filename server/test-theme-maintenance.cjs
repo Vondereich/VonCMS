@@ -3151,6 +3151,7 @@ async function checkSettingsDraftLifecycle() {
       effects = [],
       tree,
       canonical = copy(fixture),
+      appRef,
       resolveSave;
     const hooks = {
       ...React,
@@ -3216,7 +3217,10 @@ async function checkSettingsDraftLifecycle() {
           ...React,
           useCallback: (callback) => callback,
           useEffect: noop,
-          useRef: (initial) => ({ current: initial?.siteName ? canonical : initial }),
+          useRef: (initial) => {
+            if (!initial?.siteName) return { current: initial };
+            return (appRef = { current: canonical });
+          },
           useState: (initial) => [
             initial?.siteName ? canonical : initial,
             (value) =>
@@ -3288,6 +3292,11 @@ async function checkSettingsDraftLifecycle() {
       notifications,
       draft: () => slots[1].value,
       refresh: (value) => {
+        canonical = value;
+        draw();
+      },
+      publish: (value) => {
+        appRef.current = value;
         canonical = value;
         draw();
       },
@@ -3493,6 +3502,47 @@ async function checkSettingsDraftLifecycle() {
     assert.equal(run.writes[0].api.aiApiKey, '******** (PROTECTED)');
     run.finishSave(true);
     await request;
+    cases++;
+  }
+  // The server never returns the SMTP password; only a typed or removed one is sent.
+  for (const [saved, typed, sent, after] of [
+    [true, [], undefined, true],
+    [true, ['new-pass'], 'new-pass', true],
+    [false, ['new-pass'], 'new-pass', true],
+    [true, ['new-pass', undefined], undefined, true],
+    [true, [''], '', false],
+  ]) {
+    const run = setup(undefined, () => ({ ok: true, json: async () => ({ success: true }) }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await run.flush();
+    // The app reads settings before the form is used, so both start from the same answer.
+    run.publish({ ...fixture, _smtpPassSaved: saved });
+    typed.forEach((value) => run.edit('smtpPass', value));
+    run.edit('siteName', 'Saved with the mail settings');
+    await run.button('Save').props.onClick();
+    await settle();
+    run.draw();
+    const label = JSON.stringify([saved, typed]);
+    assert.equal(run.writes.length, 1, label);
+    assert.equal('smtpPass' in run.writes[0], sent !== undefined, 'only a change is sent ' + label);
+    assert.equal(run.writes[0].smtpPass, sent, label);
+    assert.equal('_smtpPassSaved' in run.writes[0], false, 'the saved flag is read-only ' + label);
+    assert.equal(run.draft().smtpPass, undefined, 'the browser forgets the password ' + label);
+    assert.equal(run.draft()._smtpPassSaved, after, label);
+    assert.equal(run.button('Save').props.disabled, false, label);
+    cases++;
+  }
+  // A refused save keeps the typed password, so it can be sent again.
+  {
+    const run = setup(undefined, () => ({ ok: false, status: 500, json: async () => ({}) }));
+    await run.flush();
+    run.publish({ ...fixture, _smtpPassSaved: true });
+    run.edit('smtpPass', 'typed-pass');
+    await run.button('Save').props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    run.draw();
+    assert.equal(run.draft().smtpPass, 'typed-pass');
+    assert.equal(run.draft()._smtpPassSaved, true);
     cases++;
   }
   // A save the server refuses keeps what was typed, and pressing Save again sends it.

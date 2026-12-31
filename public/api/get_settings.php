@@ -220,6 +220,12 @@ try {
   }
 
   $settings['_canManageSecrets'] = $isPrimaryAdmin;
+  // The SMTP password never goes back to a browser. The owner only learns that one is saved.
+  $hasSmtpPassword = !in_array($settings['smtpPass'] ?? '', ['', null], true);
+  unset($settings['smtpPass'], $settings['smtpPassword']);
+  if ($isPrimaryAdmin) {
+    $settings['_smtpPassSaved'] = $hasSmtpPassword;
+  }
   if ($isPrimaryAdmin && is_array($settings['api'] ?? null)) {
     $settings['api'] = voncms_ai_owner_projection($settings['api']);
   }

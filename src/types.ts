@@ -522,6 +522,7 @@ export interface SiteSettings {
   smtpHost?: string;
   smtpPort?: number;
   smtpUser?: string;
+  /** Only what is typed now: undefined keeps the saved password, an empty string removes it. */
   smtpPass?: string;
   smtpEncryption?: string;
   smtpFromName?: string;
@@ -592,6 +593,7 @@ export interface SiteSettings {
     rateLimitStorageMessage?: string;
   };
   _canManageSecrets?: boolean;
+  _smtpPassSaved?: boolean;
 }
 
 export type SettingsFieldChange<T> = <K extends keyof T>(key: K, value: T[K]) => void;
