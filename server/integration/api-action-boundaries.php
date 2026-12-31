@@ -5677,7 +5677,7 @@ try {
   }
   require $root . '/public/core/ResponseHelper.php';
   require $root . '/public/seo_schema_helper.php';
-  require $root . '/public/media_variants.php';
+  require_once $root . '/public/media_variants.php';
   require $root . '/public/content_metrics_helper.php';
   $source = file_get_contents($root . '/public/api/get_posts.php');
   actionCheck(

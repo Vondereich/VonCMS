@@ -128,14 +128,20 @@ echo json_encode(['public'=>voncms_project_public_navigation_hrefs($pdo,$nav),'a
   checks += 4;
   // Actual media delete, not a reimplemented path predicate; never a real installation.
   const site = path.join(temp, 'site');
-  for (const dir of ['api/activity', 'core', 'uploads/temp'])
+  for (const dir of ['api/activity', 'core/media-storage', 'uploads/temp'])
     fs.mkdirSync(path.join(site, dir), { recursive: true });
   for (const file of [
     'api/delete_media.php',
     'api/media_library_filter_helper.php',
     'api/role_capability_helper.php',
+    'api/ai_provider_helper.php',
     'media_variants.php',
+    'core/CredentialStore.php',
     'core/DataBoundary.php',
+    'core/media-storage/MediaObjectStorage.php',
+    'core/media-storage/MediaOffloadConfig.php',
+    'core/media-storage/MediaOffloadRegistry.php',
+    'core/media-storage/MediaOffloadService.php',
     'core/ResponseHelper.php',
   ]) {
     fs.copyFileSync(path.join(root, 'public', file), path.join(site, file));

@@ -310,6 +310,8 @@ export function MediaOffloadSettings() {
               <label key={field.name} className={labelClass}>
                 <span>{field.label}</span>
                 <input
+                  id={`r2-${field.name}`}
+                  name={`r2-${field.name}`}
                   className={fieldClass}
                   value={configuration[field.name]}
                   type={field.type}
@@ -333,6 +335,8 @@ export function MediaOffloadSettings() {
             <label className={labelClass}>
               <span>Access Key ID</span>
               <input
+                id="r2-access-key"
+                name="r2-access-key"
                 className={fieldClass}
                 type="password"
                 autoComplete="new-password"
@@ -346,6 +350,8 @@ export function MediaOffloadSettings() {
             <label className={labelClass}>
               <span>Secret Access Key</span>
               <input
+                id="r2-secret-key"
+                name="r2-secret-key"
                 className={fieldClass}
                 type="password"
                 autoComplete="new-password"
@@ -361,6 +367,8 @@ export function MediaOffloadSettings() {
             )}
             <label className={checkboxClass}>
               <input
+                id="r2-eu-jurisdiction"
+                name="r2-eu-jurisdiction"
                 type="checkbox"
                 className="mt-0.5"
                 checked={configuration.euJurisdiction}
@@ -372,6 +380,8 @@ export function MediaOffloadSettings() {
             </label>
             <label className={checkboxClass}>
               <input
+                id="r2-remove-local"
+                name="r2-remove-local"
                 type="checkbox"
                 className="mt-0.5"
                 checked={configuration.removeLocal}
