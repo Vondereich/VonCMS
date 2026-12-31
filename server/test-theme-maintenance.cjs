@@ -5298,7 +5298,9 @@ async function checkMediaSettingsRuntime() {
   const slots = [],
     changes = [],
     requests = [],
-    errors = [];
+    errors = [],
+    notices = [],
+    questions = [];
   let cursor = 0,
     confirmation = false,
     response = { success: false, error: 'Fixture operation failed' };
@@ -5335,10 +5337,24 @@ async function checkMediaSettingsRuntime() {
       },
       'react-hot-toast': {
         __esModule: true,
-        default: { success: noop, error: (value) => errors.push(value) },
+        default: {
+          success: (value) => notices.push(value),
+          error: (value) => {
+            errors.push(value);
+            notices.push(value);
+          },
+        },
       },
     },
-    { FormData, window: { confirm: () => confirmation } }
+    {
+      FormData,
+      window: {
+        confirm: (question) => {
+          questions.push(question);
+          return confirmation;
+        },
+      },
+    }
   );
   let savedCdnUrl = fixture.media.storage.cdnUrl;
   const draw = () => {
@@ -5499,11 +5515,11 @@ async function checkMediaSettingsRuntime() {
   button(changeTab('gallery'), 'List View').props.onClick();
   assert.equal(changes.pop().value.defaultView, 'list');
   for (const [label, endpoint, action] of [
-    ['Start Media Sync', 'sync-fixture', undefined],
-    ['Start Rebuild', 'media-tools-fixture', 'rebuild_responsive_variants'],
-    ['Preview Generated Variants Only', 'media-tools-fixture', 'preview_responsive_variants'],
-    ['Scan Untracked Files', 'media-tools-fixture', 'cleanup_unused'],
-    ['Clean Old Variant Rows', 'rows-fixture', undefined],
+    ['Find Images', 'sync-fixture', undefined],
+    ['Rebuild', 'media-tools-fixture', 'rebuild_responsive_variants'],
+    ['Check Sizes', 'media-tools-fixture', 'preview_responsive_variants'],
+    ['Scan Files', 'media-tools-fixture', 'cleanup_unused'],
+    ['Clean Up', 'rows-fixture', undefined],
   ]) {
     confirmation = true;
     for (const outcome of [
@@ -5526,10 +5542,51 @@ async function checkMediaSettingsRuntime() {
       );
     }
   }
+  // Each outcome is shown under its own tool, in plain words, and one tool runs at a time.
+  const toolNames = ['Find Images', 'Rebuild', 'Scan Files', 'Check Sizes', 'Clean Up'];
+  const outcomes = () =>
+    walk(draw(), (node) => /^media-result-/.test(node.props?.id ?? '')).map((node) => text(node));
+  for (const [label, reply, sentence] of [
+    [
+      'Find Images',
+      { synced: 4, skipped: 128, errors: ['QA'] },
+      '4 images added to the Gallery. Already there: 128.1 item could not be processed.',
+    ],
+    [
+      'Rebuild',
+      { stats: { processed: 36, skipped: 3, skippedWebP: 12, errors: 0 } },
+      '36 images rebuilt. 12 WebP images skipped, 3 unchanged.',
+    ],
+    ['Scan Files', { stats: { count: 0, isExecuted: false } }, 'No extra files found.'],
+    ['Check Sizes', { stats: { count: 0, isExecuted: false } }, 'No small copies found.'],
+    ['Clean Up', { deleted: 7, scanned: 139 }, '7 duplicate entries removed. No file was deleted.'],
+  ]) {
+    response = { success: true, message: 'Server wording', ...reply };
+    const running = button(changeTab('tools'), label).props.onClick();
+    assert.equal(
+      walk(draw(), (node) => node.type === 'button' && node.props.disabled).length,
+      toolNames.length,
+      'no second tool can start while one runs'
+    );
+    await running;
+    const shown = outcomes();
+    assert.equal(shown.length, toolNames.length);
+    shown.forEach((value, index) =>
+      assert.equal(value, toolNames[index] === label ? sentence : '', label + ' outcome')
+    );
+    // The notice is what a screen reader announces: the outcome only, in the same words.
+    assert.equal(notices.at(-1).replace('. 1 item', '.1 item'), sentence);
+    assert.equal(
+      errors.includes(notices.at(-1)),
+      sentence.includes('could not'),
+      'a problem is not announced as a success'
+    );
+  }
   const count = requests.length;
   confirmation = false;
-  await button(changeTab('tools'), 'Clean Old Variant Rows').props.onClick();
+  await button(changeTab('tools'), 'Clean Up').props.onClick();
   assert.equal(requests.length, count, 'cancel must not request a row deletion');
+  assert.match(questions.at(-1), /duplicate entries/);
   response = {
     success: true,
     message: 'Review fixture',
@@ -5537,15 +5594,52 @@ async function checkMediaSettingsRuntime() {
     previewToken: 'qa-review-token',
     orphaned: [{ path: 'qa.webp', size: 12, modified: 'QA' }],
   };
-  await button(draw(), 'Scan Untracked Files').props.onClick();
-  await button(draw(), 'Delete Reviewed Files').props.onClick();
+  await button(draw(), 'Scan Files').props.onClick();
+  assert.ok(outcomes()[2].includes('qa.webp'), 'the reviewed file list is shown');
+  await button(draw(), 'Delete 1 File').props.onClick();
   assert.equal(requests.length, count + 1, 'cancel must not delete reviewed files');
+  assert.match(questions.at(-1), /files in this list\? This cannot be undone/);
+  assert.equal(notices.at(-1).includes('qa.webp'), false, 'the notice leaves out the file list');
   confirmation = true;
   response = { success: false, error: 'Review expired; scan again' };
-  await button(draw(), 'Delete Reviewed Files').props.onClick();
+  await button(draw(), 'Delete 1 File').props.onClick();
   assert.equal(requests.at(-1).options.body.get('preview_token'), 'qa-review-token');
   assert.equal(requests.at(-1).options.body.get('execute_cleanup'), 'true');
   assert.ok(text(draw()).includes('Review expired; scan again'));
+  // Small copies: the count is reviewed first, and Cancel deletes nothing.
+  response = { success: true, stats: { count: 210, totalSizeFormatted: '18 MB' } };
+  await button(draw(), 'Check Sizes').props.onClick();
+  assert.equal(requests.at(-1).options.body.get('action'), 'preview_responsive_variants');
+  const reviewed = requests.length;
+  confirmation = false;
+  await button(draw(), 'Delete 210 Small Copies').props.onClick();
+  assert.equal(requests.length, reviewed, 'cancel must not delete small copies');
+  assert.match(questions.at(-1), /small copies/);
+  assert.match(questions.at(-1), /does not bring back copies of WebP images/);
+  confirmation = true;
+  response = {
+    success: true,
+    stats: {
+      count: 210,
+      deletedCount: 208,
+      deletedSizeFormatted: '17 MB',
+      failedCount: 2,
+      isExecuted: true,
+    },
+  };
+  await button(draw(), 'Delete 210 Small Copies').props.onClick();
+  assert.equal(requests.at(-1).options.body.get('action'), 'purge_responsive_variants');
+  assert.equal(
+    outcomes()[3],
+    '208 small copies deleted (17 MB freed). Your original images are untouched.2 items could not be processed.'
+  );
+  assert.equal(button(draw(), 'Small Copies'), undefined, 'a finished deletion offers no button');
+  const resultBox = () =>
+    walk(draw(), (node) => /rounded-lg border p-4 text-sm/.test(node.props?.className ?? ''))[0];
+  assert.doesNotMatch(resultBox().props.className, /bg-green-50/, 'a partial failure is not green');
+  response = { success: true, stats: { count: 0, isExecuted: false } };
+  await button(draw(), 'Check Sizes').props.onClick();
+  assert.match(resultBox().props.className, /bg-green-50/);
   assert.equal(
     JSON.stringify(fixture),
     before,

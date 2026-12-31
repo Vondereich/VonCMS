@@ -212,9 +212,9 @@ You shouldn't need an SEO degree to make your site visible. VonCMS handles the t
 - **Image upload pipeline** - drag and drop, multi-upload, progress tracking.
 - **WebP support** - smaller files, faster pages, automatic conversion.
 - **Responsive image variants** - auto-generates widths for srcset. Mobile gets small images, desktop gets large ones.
-- **Untracked media cleanup** - preview and remove files in the uploads folder that are not registered in the Media Library. Unused but registered media is not targeted.
+- **Files not in your Gallery** - preview and remove files in the uploads folder that are not registered in the Media Library. Unused but registered media is not targeted.
 - **CDN URL support** - show new images from your CDN without changing the upload workflow. A new CDN address is tested before it is saved.
-- **Media sync tool** - scans the `uploads/` folder and indexes FTP/file manager uploads into the database.
+- **Find missing images** - scans the `uploads/` folder and indexes FTP/file manager uploads into the database.
 - **OTA updater** - one-click updates from the dashboard. No FTP. No manual file replacement.
 - **Integrity Check** - checks the managed routing rules and Uploads Shield. It does not verify every core file.
 - **Repair .htaccess** - one-click fix for broken rewrite rules.

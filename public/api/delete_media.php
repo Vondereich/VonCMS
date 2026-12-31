@@ -201,7 +201,7 @@ if (isset($pdo) && !empty($lookupPaths)) {
       ],
     );
     ResponseHelper::sendError(
-      'The files were removed, but the media database could not be updated. Run Media Sync/Repair.',
+      'The files were removed, but the image is still listed in the Gallery. Delete it again to remove it from the list.',
       500,
     );
   }

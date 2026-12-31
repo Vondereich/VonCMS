@@ -2679,11 +2679,9 @@ createRoot(document.getElementById('root')).render(<>${toasters[0]}</>);`,
                       ['button', 'EXECUTE_SAVE'],
                       ['p', 'Enable/Disable global glowing effects and animations.'],
                     ]
-                  : [
-                      'Clean Old Variant Rows',
-                      'Preview Generated Variants Only',
-                      'Scan Untracked Files',
-                    ].map((label) => ['button', label]);
+                  : ['Find Images', 'Rebuild', 'Scan Files', 'Check Sizes', 'Clean Up'].map(
+                      (label) => ['button', label]
+                    );
             for (const [tag, label] of targets) {
               await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
               await pause(200);

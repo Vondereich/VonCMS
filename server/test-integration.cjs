@@ -17458,9 +17458,9 @@ if (
   mediaToolsContent.includes('reviewed untracked files') &&
   mediaSettingsContent.includes("const reviewedPreviewToken = toolResult?.previewToken ?? '';") &&
   mediaSettingsContent.includes("formData.append('preview_token', reviewedPreviewToken);") &&
-  mediaSettingsContent.includes('Delete Reviewed Files') &&
-  mediaSettingsContent.includes('Scan Untracked Files') &&
-  mediaSettingsContent.includes('Indexed library items stay protected')
+  mediaSettingsContent.includes("`Delete ${countOf(count, 'File')}`") &&
+  mediaSettingsContent.includes("action: 'Scan Files'") &&
+  mediaSettingsContent.includes('Gallery images stay protected.')
 ) {
   pass(
     'Media Cleanup Review Flow: untracked cleanup uses a locked review token, current-reference recheck, and scan-first admin copy.'
