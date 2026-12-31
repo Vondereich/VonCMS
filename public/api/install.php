@@ -634,6 +634,11 @@ if (writeInstallerFileAtomically($configFile, $configContent, 0600)) {
     # Hidden folders such as .git stay private when a site is deployed with Git.
     RewriteRule (?:^|/)\.(?!well-known(?:/|$)) - [F,L]
 
+    # Redirect only absent, canonical raster upload files through the active offload registry.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^uploads/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|gif|webp|ico))$ api/resolve_media.php?path=$1 [L]
+
     # =====================================================
     # PRIORITY 1 - VVIP LANE FOR SOCIAL CRAWLERS
     # =====================================================

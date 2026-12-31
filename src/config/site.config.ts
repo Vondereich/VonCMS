@@ -64,6 +64,7 @@ export const API = {
   deleteMedia: `${BASE_PATH}api/delete_media.php`,
   syncMedia: `${BASE_PATH}api/sync_media.php`,
   cleanupMediaVariantRows: `${BASE_PATH}api/cleanup_media_variant_rows.php`,
+  mediaOffload: `${BASE_PATH}api/media_offload.php`,
   mediaTools: `${BASE_PATH}api/media_tools.php`,
   updateMedia: `${BASE_PATH}api/update_media.php`,
 

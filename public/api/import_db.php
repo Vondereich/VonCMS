@@ -37,6 +37,7 @@ CSRFProtection::requireToken();
 // Owner-only: database imports can overwrite the whole CMS state.
 SessionManager::requirePrimaryAdmin();
 require_once __DIR__ . '/../core/DatabaseBackup.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 
 // Check for uploaded file
 $file = $_FILES['sqlfile'] ?? null;
@@ -922,6 +923,16 @@ try {
   }
 
   $archiveRepairRequired = RelatedPostIndex::isConfigured();
+  // Remote images stay visible after a restore, also a partial one. Nothing is sent or deleted
+  // until the Primary Admin confirms the storage again.
+  register_shutdown_function(static function () use ($pdo): void {
+    try {
+      VonCmsMediaOffloadConfig::disconnect($pdo);
+      VonCmsMediaOffloadService::relink($pdo);
+    } catch (Throwable $error) {
+      error_log('VonCMS SQL restore: remote media records need Database Repair.');
+    }
+  });
   $archiveRestoreGuard = RelatedPostIndex::beforeRestore($pdo);
   register_shutdown_function(static function () use ($archiveRestoreGuard): void {
     RelatedPostIndex::afterRestore($archiveRestoreGuard);
@@ -965,6 +976,10 @@ try {
   if ($pdo->inTransaction()) {
     $pdo->commit();
   }
+  $remoteNotice =
+    VonCmsMediaOffloadConfig::tableExists($pdo) && VonCmsMediaOffloadConfig::read($pdo) !== null
+      ? ' Remote image storage is paused. Confirm it in Settings > Media > Storage.'
+      : '';
   $repairRequired = false;
   if ($destructiveSummary['count'] > 0) {
     try {
@@ -988,7 +1003,7 @@ try {
 
   echo json_encode([
     'success' => true,
-    'message' => "Import complete. Executed $executed statements.",
+    'message' => "Import complete. Executed $executed statements." . $remoteNotice,
     'executed' => $executed,
     'safetyBackup' => $safetyBackup,
     'repairRequired' => $repairRequired,

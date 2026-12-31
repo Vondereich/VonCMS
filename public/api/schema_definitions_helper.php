@@ -18,6 +18,24 @@ require_once __DIR__ . '/activity/schema.php';
 function voncms_schema_runtime_index_specs(): array
 {
   return [
+    'media_offload_config' => [
+      ['name' => 'unique_offload_config_id', 'columns' => ['id'], 'unique' => true],
+    ],
+    'media_offload_objects' => [
+      [
+        'name' => 'unique_offload_batch_path',
+        'columns' => ['batch_id', 'logical_path'],
+        'unique' => true,
+      ],
+      ['name' => 'unique_offload_logical_path', 'columns' => ['logical_path'], 'unique' => true],
+      [
+        'name' => 'unique_offload_object_key',
+        'columns' => ['storage_id', 'object_key'],
+        'unique' => true,
+      ],
+      ['name' => 'idx_offload_media', 'columns' => ['media_id'], 'unique' => false],
+      ['name' => 'idx_offload_source', 'columns' => ['source_path'], 'unique' => false],
+    ],
     'staff_activity_log' => [
       ['name' => 'unique_activity_request', 'columns' => ['request_key'], 'unique' => true],
       ['name' => 'idx_activity_date', 'columns' => ['created_at', 'id'], 'unique' => false],
@@ -82,6 +100,15 @@ function voncms_schema_runtime_index_specs(): array
 function voncms_schema_runtime_foreign_key_specs(): array
 {
   return [
+    'media_offload_objects' => [
+      [
+        'name' => 'fk_offload_media',
+        'column' => 'media_id',
+        'referenced_table' => 'media',
+        'referenced_column' => 'id',
+        'delete_rule' => 'RESTRICT',
+      ],
+    ],
     'user_ai_keys' => [
       [
         'name' => 'fk_user_ai_key_user',
@@ -182,6 +209,45 @@ function voncms_schema_auth_column_specs(): array
 function voncms_schema_capability_manifest(): array
 {
   return [
+    'media_offload_config' => [
+      'table' => 'media_offload_config',
+      'columns' => [
+        'id',
+        'enabled',
+        'provider',
+        'endpoint',
+        'region',
+        'account_id',
+        'bucket',
+        'installation_id',
+        'site_binding',
+        'remove_local',
+        'delivery_origin',
+        'encrypted_credentials',
+        'revision',
+      ],
+    ],
+    'media_offload_objects' => [
+      'table' => 'media_offload_objects',
+      'columns' => [
+        'batch_id',
+        'media_id',
+        'logical_path',
+        'source_path',
+        'width',
+        'image_width',
+        'image_height',
+        'storage_id',
+        'object_key',
+        'delivery_url',
+        'bytes',
+        'mime',
+        'sha256',
+        'write_id',
+        'part_count',
+        'state',
+      ],
+    ],
     'staff_activity_log' => [
       'table' => 'staff_activity_log',
       'columns' => array_keys(voncms_activity_column_specs()),
@@ -585,6 +651,45 @@ function voncms_schema_core_foreign_key_specs(): array
 function voncms_schema_runtime_table_sql(): array
 {
   return [
+    'media_offload_config' => "CREATE TABLE IF NOT EXISTS media_offload_config (
+      id INT NOT NULL PRIMARY KEY,
+      enabled TINYINT(1) NOT NULL DEFAULT 0,
+      provider VARCHAR(16) NOT NULL DEFAULT 'r2',
+      endpoint VARCHAR(255) NOT NULL,
+      region VARCHAR(64) NOT NULL DEFAULT 'auto',
+      account_id CHAR(32) NOT NULL,
+      bucket VARCHAR(63) NOT NULL,
+      installation_id CHAR(32) NOT NULL,
+      site_binding CHAR(64) NOT NULL DEFAULT '',
+      remove_local TINYINT(1) NOT NULL DEFAULT 0,
+      delivery_origin VARCHAR(255) NOT NULL,
+      encrypted_credentials TEXT NOT NULL,
+      revision CHAR(32) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    'media_offload_objects' => "CREATE TABLE IF NOT EXISTS media_offload_objects (
+      batch_id CHAR(32) NOT NULL,
+      media_id INT NULL,
+      logical_path VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      source_path VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      width INT NOT NULL,
+      image_width INT NOT NULL DEFAULT 0,
+      image_height INT NOT NULL DEFAULT 0,
+      storage_id CHAR(64) NOT NULL,
+      object_key VARCHAR(240) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      delivery_url VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      bytes BIGINT NOT NULL,
+      mime VARCHAR(100) NOT NULL,
+      sha256 CHAR(64) NOT NULL,
+      write_id CHAR(32) NOT NULL,
+      part_count INT NOT NULL,
+      state VARCHAR(16) NOT NULL,
+      PRIMARY KEY (batch_id, logical_path),
+      UNIQUE KEY unique_offload_logical_path (logical_path),
+      UNIQUE KEY unique_offload_object_key (storage_id,object_key),
+      INDEX idx_offload_media (media_id),
+      INDEX idx_offload_source (source_path),
+      CONSTRAINT fk_offload_media FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     'staff_activity_log' => voncms_activity_schema_sql(),
     'user_ai_keys' => "CREATE TABLE IF NOT EXISTS user_ai_keys (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

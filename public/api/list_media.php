@@ -8,6 +8,7 @@ require_once __DIR__ . '/../core/DataBoundary.php';
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/../von_config.php';
 require_once __DIR__ . '/media_library_filter_helper.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 require_once __DIR__ . '/role_capability_helper.php';
 sendApiHeaders('GET, OPTIONS');
 
@@ -173,6 +174,10 @@ if (isset($pdo)) {
       $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
       $stmt->execute();
       $mediaRows = DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC));
+      $remoteImages = VonCmsMediaOffloadService::activeFor(
+        $pdo,
+        array_map(static fn(array $row): string => (string) ($row['filepath'] ?? ''), $mediaRows),
+      );
 
       foreach ($mediaRows as $row) {
         // Handle different column names (schema compatibility)
@@ -200,6 +205,7 @@ if (isset($pdo)) {
         }
 
         $pathInfo = pathinfo($cleanPath);
+        $remote = $remoteImages[(string) $filepath] ?? null;
 
         // Detect WebP variant (hotfix)
         $webpUrl = null;
@@ -215,7 +221,11 @@ if (isset($pdo)) {
           'id' => (string) $row['id'],
           'name' => $filename,
           'path' => $cleanPath,
-          'url' => ResponseHelper::scrubUrl($baseUrl . $cleanPath),
+          'url' =>
+            $remote !== null
+              ? $remote['delivery_url']
+              : ResponseHelper::scrubUrl($baseUrl . $cleanPath),
+          'storage' => $remote !== null ? 'r2' : 'local',
           'webpUrl' => $webpUrl,
           'type' => 'image',
           'size' => formatFileSize((int) $filesize),

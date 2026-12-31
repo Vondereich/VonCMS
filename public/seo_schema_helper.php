@@ -13,6 +13,7 @@ if ($seoSchemaHelperPath !== false && $requestedScriptPath === $seoSchemaHelperP
 unset($seoSchemaHelperPath, $requestedScriptPath);
 
 require_once __DIR__ . '/seo_route_helper.php';
+require_once __DIR__ . '/media_variants.php';
 
 if (!function_exists('voncms_normalize_public_site_name')) {
   /** Resolve one legacy entity layer without parsing the name as HTML. */
@@ -868,6 +869,13 @@ if (!function_exists('voncms_enrich_public_social_schema')) {
           $height = max(0, (int) ($imageDimensions[1] ?? 0));
         }
       }
+    }
+    if ($width === 0) {
+      $remoteImage = voncms_remote_media(
+        static fn(PDO $pdo): array => VonCmsMediaOffloadService::activeFor($pdo, [$seoImage]),
+      );
+      $width = $remoteImage[$seoImage]['image_width'] ?? 0;
+      $height = $remoteImage[$seoImage]['image_height'] ?? 0;
     }
 
     if (

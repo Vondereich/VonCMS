@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/media_library_filter_helper.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 require_once __DIR__ . '/role_capability_helper.php';
 sendApiHeaders('POST, OPTIONS');
 
@@ -178,6 +179,7 @@ try {
     $skippedVariants,
     $errors,
   );
+  VonCmsMediaOffloadService::relink($pdo);
 
   echo json_encode(
     [

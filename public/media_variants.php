@@ -748,6 +748,46 @@ function voncms_collect_registered_generated_media_variant_inventory(
   ];
 }
 
+/**
+ * Read the remote image records. Without a database, or before Database Repair has added the
+ * records, every image is simply a local one.
+ *
+ * @template T
+ * @param Closure(PDO): array<array-key, T> $read
+ * @return array<array-key, T>
+ */
+function voncms_remote_media(Closure $read): array
+{
+  $pdo = $GLOBALS['pdo'] ?? null;
+  if (!defined('VONCMS_CORE_LOADED') || !($pdo instanceof PDO)) {
+    return [];
+  }
+  try {
+    require_once __DIR__ . '/core/media-storage/MediaOffloadService.php';
+    return $read($pdo);
+  } catch (Throwable $error) {
+    return [];
+  }
+}
+
+/** @return array{int, int}|null Width and height as a browser shows the image. */
+function voncms_image_display_size(string $file): ?array
+{
+  $imageInfo = is_file($file) ? @getimagesize($file) : false;
+  if (!is_array($imageInfo) || $imageInfo[0] <= 0 || $imageInfo[1] <= 0) {
+    return null;
+  }
+  [$width, $height, $type] = $imageInfo;
+  // Browsers turn a photo by its camera orientation, so its sides can be swapped.
+  if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+    $exif = @exif_read_data($file, 'IFD0');
+    if (is_array($exif) && (int) ($exif['Orientation'] ?? 1) >= 5) {
+      [$width, $height] = [$height, $width];
+    }
+  }
+  return [$width, $height];
+}
+
 function voncms_build_responsive_image_data(
   ?string $imagePath,
   string $uploadsDir,
@@ -759,13 +799,29 @@ function voncms_build_responsive_image_data(
   }
 
   $relativePath = voncms_resolve_upload_relative_path($imagePath);
-  if ($relativePath === null) {
-    return ['srcSet' => null, 'candidates' => []];
-  }
-
   $uploadsDir = rtrim(str_replace('\\', '/', $uploadsDir), '/') . '/';
   $absolutePath = $uploadsDir . $relativePath;
-  if (!file_exists($absolutePath)) {
+  $hasLocalFile = $relativePath !== null && file_exists($absolutePath);
+  // A remote image lists the sizes that were sent, not the ones on this server.
+  $isRemoteAddress = preg_match('~^https://[^/]+/voncms/~', $imagePath) === 1;
+  if (!$hasLocalFile || $isRemoteAddress) {
+    $remote = voncms_remote_media(
+      static fn(PDO $pdo): array => VonCmsMediaOffloadService::widths($pdo, $imagePath),
+    );
+    if ($remote !== [] || $isRemoteAddress) {
+      $candidates = [];
+      $parts = [];
+      foreach (count($remote) > 1 ? $remote : [] as $width => $url) {
+        $candidates[] = ['width' => $width, 'url' => $url];
+        $parts[] = $url . ' ' . $width . 'w';
+      }
+      return [
+        'srcSet' => $parts === [] ? null : implode(', ', $parts),
+        'candidates' => $candidates,
+      ];
+    }
+  }
+  if (!$hasLocalFile) {
     return ['srcSet' => null, 'candidates' => []];
   }
 
@@ -830,6 +886,7 @@ function voncms_content_image_sizes(string $content, string $uploadsDir): array
 
   $uploadsDir = rtrim(str_replace('\\', '/', $uploadsDir), '/') . '/';
   $sizes = [];
+  $notLocal = [];
   foreach (array_slice($tags[0], 0, $maxImages) as $tag) {
     if (!preg_match('/\ssrc\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $tag, $source)) {
       continue;
@@ -839,20 +896,23 @@ function voncms_content_image_sizes(string $content, string $uploadsDir): array
     if ($relativePath === null || isset($sizes[$address])) {
       continue;
     }
-    $file = $uploadsDir . rawurldecode($relativePath);
-    $imageInfo = is_file($file) ? @getimagesize($file) : false;
-    if (!is_array($imageInfo) || $imageInfo[0] <= 0 || $imageInfo[1] <= 0) {
+    $size = voncms_image_display_size($uploadsDir . rawurldecode($relativePath));
+    if ($size === null) {
+      $notLocal[] = $address;
       continue;
     }
-    [$width, $height, $type] = $imageInfo;
-    // Browsers turn a photo by its camera orientation, so its sides can be swapped.
-    if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
-      $exif = @exif_read_data($file, 'IFD0');
-      if (is_array($exif) && (int) ($exif['Orientation'] ?? 1) >= 5) {
-        [$width, $height] = [$height, $width];
+    $sizes[$address] = $size;
+  }
+
+  if ($notLocal !== []) {
+    $remote = voncms_remote_media(
+      static fn(PDO $pdo): array => VonCmsMediaOffloadService::activeFor($pdo, $notLocal),
+    );
+    foreach ($remote as $address => $image) {
+      if ($image['image_width'] > 0 && $image['image_height'] > 0) {
+        $sizes[$address] = [$image['image_width'], $image['image_height']];
       }
     }
-    $sizes[$address] = [$width, $height];
   }
 
   return $sizes;

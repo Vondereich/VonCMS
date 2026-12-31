@@ -19491,6 +19491,21 @@ if (phpBinary) {
   );
   if (credentialProbe.status === 0) pass(credentialProbe.stdout.trim().replace(/^PASS /, ''));
   else fail('Credential Storage: ' + (credentialProbe.stderr || credentialProbe.stdout).trim());
+  for (const storageFixture of [
+    'media-object-storage.php',
+    'media-offload-config.php',
+    'media-offload-registry.php',
+    'media-offload-service.php',
+  ]) {
+    const storageProbe = spawnSync(
+      phpBinary,
+      [resolveFromRoot(`server/integration/${storageFixture}`)],
+      { encoding: 'utf8' }
+    );
+    if (storageProbe.status === 0 && storageProbe.stdout.startsWith('PASS '))
+      pass(storageProbe.stdout.trim().replace(/^PASS /, ''));
+    else fail(`Media Storage: ${(storageProbe.stderr || storageProbe.stdout).trim()}`);
+  }
   const debtProbe = spawnSync(
     phpBinary,
     [resolveFromRoot('server/integration/debt-regressions.php'), resolveFromRoot('public')],

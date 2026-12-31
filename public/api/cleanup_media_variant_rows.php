@@ -9,6 +9,7 @@ require_once __DIR__ . '/../core/DataBoundary.php';
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/../von_config.php';
 require_once __DIR__ . '/media_library_filter_helper.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 require_once __DIR__ . '/role_capability_helper.php';
 sendApiHeaders('POST, OPTIONS');
 
@@ -47,6 +48,10 @@ try {
   $variantIds = [];
   foreach ($rows as $row) {
     $filepath = (string) ($row['filepath'] ?? '');
+    $relative = voncms_normalize_media_library_path($filepath);
+    if (VonCmsMediaOffloadService::hasRecord($pdo, $relative)) {
+      continue;
+    }
     if (voncms_is_generated_media_variant_path($filepath, $uploadsDir)) {
       $variantIds[] = (int) ($row['id'] ?? 0);
     }

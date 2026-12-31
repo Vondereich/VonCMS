@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MediaOffloadSettings } from './MediaOffloadSettings';
 import toast from 'react-hot-toast';
 import { SiteSettings, MediaConfig } from '../../../../../types';
 import { API } from '../../../../../config/site.config';
@@ -580,6 +581,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                     at the VonCMS uploads folder.
                   </p>
                 </div>
+                {settings._canManageSecrets === true && <MediaOffloadSettings />}
               </div>
 
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 space-y-4 dark:border-white/10 dark:bg-admin-canvas/50">

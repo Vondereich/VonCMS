@@ -217,6 +217,48 @@ CREATE TABLE IF NOT EXISTS media (
     INDEX idx_uploaded_at (uploaded_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Private R2 storage configuration and installation-owned object records.
+CREATE TABLE IF NOT EXISTS media_offload_config (
+      id INT NOT NULL PRIMARY KEY,
+      enabled TINYINT(1) NOT NULL DEFAULT 0,
+      provider VARCHAR(16) NOT NULL DEFAULT 'r2',
+      endpoint VARCHAR(255) NOT NULL,
+      region VARCHAR(64) NOT NULL DEFAULT 'auto',
+      account_id CHAR(32) NOT NULL,
+      bucket VARCHAR(63) NOT NULL,
+      installation_id CHAR(32) NOT NULL,
+      site_binding CHAR(64) NOT NULL DEFAULT '',
+      remove_local TINYINT(1) NOT NULL DEFAULT 0,
+      delivery_origin VARCHAR(255) NOT NULL,
+      encrypted_credentials TEXT NOT NULL,
+      revision CHAR(32) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS media_offload_objects (
+      batch_id CHAR(32) NOT NULL,
+      media_id INT NULL,
+      logical_path VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      source_path VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      width INT NOT NULL,
+      image_width INT NOT NULL DEFAULT 0,
+      image_height INT NOT NULL DEFAULT 0,
+      storage_id CHAR(64) NOT NULL,
+      object_key VARCHAR(240) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      delivery_url VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      bytes BIGINT NOT NULL,
+      mime VARCHAR(100) NOT NULL,
+      sha256 CHAR(64) NOT NULL,
+      write_id CHAR(32) NOT NULL,
+      part_count INT NOT NULL,
+      state VARCHAR(16) NOT NULL,
+      PRIMARY KEY (batch_id, logical_path),
+      UNIQUE KEY unique_offload_logical_path (logical_path),
+      UNIQUE KEY unique_offload_object_key (storage_id,object_key),
+      INDEX idx_offload_media (media_id),
+      INDEX idx_offload_source (source_path),
+      CONSTRAINT fk_offload_media FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Posts Table
 CREATE TABLE IF NOT EXISTS posts (
     id INT AUTO_INCREMENT PRIMARY KEY,

@@ -1420,6 +1420,11 @@ function voncms_schema_repair_runtime_capabilities(PDO $pdo): array
     $fixes,
     voncms_schema_repair_foreign_keys($pdo, voncms_schema_runtime_foreign_key_specs(), [
       [
+        'label' => 'media_offload_objects',
+        'sql' =>
+          'SELECT 1 FROM media_offload_objects o LEFT JOIN media m ON o.media_id = m.id WHERE o.media_id IS NOT NULL AND m.id IS NULL LIMIT 1',
+      ],
+      [
         'label' => 'user_ai_keys',
         'sql' =>
           'SELECT 1 FROM user_ai_keys k LEFT JOIN users u ON k.user_id = u.id WHERE u.id IS NULL LIMIT 1',

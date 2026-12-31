@@ -484,6 +484,7 @@ try {
       'news_sitemap_helper.php',
       'seo_schema_helper.php',
       'seo_route_helper.php',
+      'media_variants.php',
       'seo_response_helper.php',
       'search_query_helper.php',
       'api/publication_time_helper.php',

@@ -56,6 +56,17 @@ function uploadChecks() {
       path.join(site, 'core/SettingsStorage.php')
     );
     fs.copyFileSync(
+      path.join(root, 'public/core/CredentialStore.php'),
+      path.join(site, 'core/CredentialStore.php')
+    );
+    fs.cpSync(path.join(root, 'public/core/media-storage'), path.join(site, 'core/media-storage'), {
+      recursive: true,
+    });
+    fs.copyFileSync(
+      path.join(root, 'public/api/ai_provider_helper.php'),
+      path.join(api, 'ai_provider_helper.php')
+    );
+    fs.copyFileSync(
       path.join(root, 'public/media_variants.php'),
       path.join(site, 'media_variants.php')
     );
@@ -756,6 +767,7 @@ class ImageProcessor {
 require __DIR__.'/../security.php';
 require __DIR__.'/media_library_filter_helper.php';
 require __DIR__.'/ImageProcessor.php';
+require __DIR__.'/../core/media-storage/MediaOffloadService.php';
 // Execute the actual destination-skip branch with a controlled link predicate.
 // Real OS file-symlink creation requires privileges on Windows; this is not OS-link proof.
 $processor=file_get_contents(__DIR__.'/ImageProcessor.php');

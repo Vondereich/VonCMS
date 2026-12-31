@@ -205,6 +205,7 @@ For authorized release packaging, `node create_release.cjs` runs the production 
 - [Upgrade](docs/UPGRADE.md)
 - [User Manual](docs/MANUAL.md)
 - [VPS Deployment](docs/VPS.md)
+- [Cloudflare R2 Image Storage](docs/MEDIA-STORAGE.md)
 - [API](docs/API.md)
 - [Routing](docs/ROUTING.md)
 - [Security](docs/SECURITY.md)
