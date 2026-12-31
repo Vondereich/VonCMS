@@ -252,10 +252,19 @@ export function MediaOffloadSettings() {
       aria-label="Cloudflare R2 storage"
     >
       <div>
-        <h3 className="font-semibold text-slate-900 dark:text-white">Cloudflare R2 storage</h3>
+        <h3 className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-white">
+          Cloudflare R2 storage
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+            Experimental
+          </span>
+        </h3>
         <p className={`mt-1 ${helpClass}`}>
           Optional. New images can be shown from your own Cloudflare R2 bucket. While R2 is off,
           images are stored and shown from this server.
+        </p>
+        <p className={`mt-1 ${helpClass}`}>
+          Not yet confirmed with a live Cloudflare account. Try it with a test bucket first and keep
+          the copies on this server.
         </p>
       </div>
       {!configuration && busy && <p role="status">Loading storage settings...</p>}

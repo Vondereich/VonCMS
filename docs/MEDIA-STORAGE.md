@@ -1,4 +1,6 @@
-# Cloudflare R2 image storage
+# Cloudflare R2 image storage (Experimental)
+
+> **Experimental in v1.29.1.** This feature has been tested with a simulated R2 server, not yet with a live Cloudflare account. Try it with a separate test bucket first, and keep the copies on your server. Please report results in [GitHub Issues](https://github.com/Vondereich/VonCMS/issues).
 
 R2 is optional and off by default. When it is on, new images are also stored in your own Cloudflare R2 bucket and visitors load them from there. Images that are not in R2 keep working from your server.
 

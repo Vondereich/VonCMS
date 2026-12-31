@@ -6,7 +6,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 
 #### Image storage
 
-- **Cloudflare R2.** New images can be stored in and shown from your own R2 bucket, set up in Settings > Media > Storage. It is off by default, and nothing changes for sites that do not use it. If R2 does not answer, the upload still succeeds and the image stays on your server until you send it. The same screen can send older library images, check that stored images are still there, and stop keeping new images on your server. See the [R2 guide](docs/MEDIA-STORAGE.md).
+- **Cloudflare R2 (Experimental).** New images can be stored in and shown from your own R2 bucket, set up in Settings > Media > Storage. It is off by default, and nothing changes for sites that do not use it. If R2 does not answer, the upload still succeeds and the image stays on your server until you send it. The same screen can send older library images, check that stored images are still there, and stop keeping new images on your server. It has not yet been confirmed with a live Cloudflare account, so try it with a test bucket first. See the [R2 guide](docs/MEDIA-STORAGE.md).
 - **Copies and restored backups.** A copied site or a restored database shows its R2 images but sends and deletes nothing until you confirm what the site is, so a staging copy cannot delete the original's images.
 
 #### Public pages and themes
