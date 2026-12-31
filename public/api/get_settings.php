@@ -63,6 +63,7 @@ $pdo = DataBoundary::optionalDatabase($GLOBALS['pdo'] ?? null);
 require_once __DIR__ . '/../public_render_helper.php';
 require_once __DIR__ . '/../core/SettingsStorage.php';
 require_once __DIR__ . '/ai_provider_helper.php';
+require_once __DIR__ . '/mail_helper.php';
 
 // Check if user is authenticated (for sensitive settings).
 // Authenticated non-admin sessions receive the same scrubbed projection but do not share the guest cache.
@@ -112,7 +113,7 @@ try {
     ResponseHelper::sendError('Settings query failed', 500);
   }
 
-  $rows = DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC));
+  $rows = voncms_current_smtp_rows(DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC)));
 
   // Reconstruct settings object
   $settings = [];

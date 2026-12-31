@@ -962,6 +962,7 @@ if (($argv[1] ?? '') === '--worker') {
     require $root . '/public/public_render_helper.php';
     require_once $root . '/public/core/SettingsStorage.php';
     require $root . '/public/api/ai_provider_helper.php';
+    require_once $root . '/public/api/mail_helper.php';
     function voncms_public_cache_key(string $scope, array $parts): string
     {
       return $scope;
@@ -2415,8 +2416,9 @@ function actionSettingsChecks(): void
     );
   }
 
-  // A removed password is stored as an empty row.
-  $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key IN ('smtpPass','smtp_pass')");
+  // A removed password is stored as an empty row, and an older row must not replace it.
+  $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key='smtpPass'");
+  $insert->execute(['smtp', 'smtp_pass', 'PRIVATE_SMTP', 'string']);
   $owner = ['id' => '1', 'role' => 'Root'];
   $response = actionRun($directory, [['endpoint' => 'get_settings.php', 'actor' => $owner]])[0];
   actionCheck(

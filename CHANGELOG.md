@@ -20,7 +20,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 
 - **Categories list.** In Settings > Categories on desktop, the list fills the height beside the action forms instead of ending above an empty strip. The Save bar no longer covers the category reached with the Tab key, and a very long category name wraps instead of squeezing the list.
 - **Images with almost the same name.** Deleting an image or saving its alt text no longer affects another image whose path differs only in capitals or accents, such as `Foto.png` and `foto.png`. Media Sync now lists both.
-- **SMTP password stays on the server.** Settings no longer sends the saved SMTP password back to the browser, so the developer tools cannot show it. The field says that a password is saved: leave it blank to keep it, type a new one to replace it, or use Remove saved password. Database Manager and SQL backups still contain it.
+- **SMTP password stays on the server.** Settings no longer sends the saved SMTP password back to the browser, so the developer tools cannot show it. The field says that a password is saved: leave it blank to keep it, type a new one to replace it, or use Remove saved password. A replaced or removed password is no longer taken from an older settings row, and Database Repair deletes such rows. Database Manager and SQL backups still contain the current password.
 - **Settings survive a refused save.** If the server cannot save Settings, what you typed stays in the form so you can press Save Changes again.
 
 #### Development

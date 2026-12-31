@@ -10,6 +10,7 @@ require_once __DIR__ . '/schema_repair_helper.php';
 require_once __DIR__ . '/public_cache_helper.php';
 require_once __DIR__ . '/publication_time_helper.php';
 require_once __DIR__ . '/../core/SettingsStorage.php';
+require_once __DIR__ . '/mail_helper.php';
 require_once __DIR__ . '/../core/RelatedPostIndex.php';
 
 // 2. Send Headers immediately
@@ -336,6 +337,16 @@ function voncms_run_database_schema_repair(PDO $pdo): array
     }
   } catch (Exception $e) {
     $warnings[] = 'Settings: Legacy ads configuration was not migrated.';
+  }
+
+  // An older row must not keep a password that the owner replaced or removed.
+  try {
+    $oldSmtpRows = voncms_repair_old_smtp_rows($pdo);
+    if ($oldSmtpRows > 0) {
+      $fixes[] = 'Cleaned up ' . $oldSmtpRows . ' older SMTP setting rows.';
+    }
+  } catch (Exception $e) {
+    $warnings[] = 'Settings: Older SMTP rows were not cleaned up.';
   }
 
   // Hardening Settings Privacy

@@ -19503,6 +19503,7 @@ if (phpBinary) {
     'media-offload-registry.php',
     'media-offload-schema.php',
     'media-offload-service.php',
+    'smtp-old-rows.php',
   ]) {
     const storageProbe = spawnSync(
       phpBinary,
@@ -19511,7 +19512,7 @@ if (phpBinary) {
     );
     if (storageProbe.status === 0 && storageProbe.stdout.startsWith('PASS '))
       pass(storageProbe.stdout.trim().replace(/^PASS /, ''));
-    else fail(`Media Storage: ${(storageProbe.stderr || storageProbe.stdout).trim()}`);
+    else fail(`${storageFixture}: ${(storageProbe.stderr || storageProbe.stdout).trim()}`);
   }
   const debtProbe = spawnSync(
     phpBinary,
