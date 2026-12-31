@@ -43,6 +43,32 @@ function voncms_media_is_referenced(PDO $pdo, array $relativePaths): bool
   return false;
 }
 
+/**
+ * Library rows stored under exactly these paths. The database may ignore capitals and accents,
+ * but `Foto.png` and `foto.png` can be two images.
+ *
+ * @param list<string> $paths
+ * @return list<array{id: int, filepath: string}>
+ */
+function voncms_media_rows_at(PDO $pdo, array $paths): array
+{
+  if ($paths === []) {
+    return [];
+  }
+  $placeholders = implode(', ', array_fill(0, count($paths), '?'));
+  $statement = $pdo->prepare(
+    "SELECT id, filepath FROM media WHERE filepath IN ($placeholders) ORDER BY id",
+  );
+  $statement->execute($paths);
+  $rows = [];
+  foreach (DataBoundary::rows($statement->fetchAll(PDO::FETCH_ASSOC)) as $row) {
+    if (in_array($row['filepath'], $paths, true)) {
+      $rows[] = ['id' => (int) $row['id'], 'filepath' => (string) $row['filepath']];
+    }
+  }
+  return $rows;
+}
+
 function voncms_normalize_media_library_path(string $path): string
 {
   $path = str_replace('\\', '/', trim($path));

@@ -180,10 +180,13 @@ if (isset($pdo) && !empty($lookupPaths)) {
   try {
     $tableCheck = $pdo->query("SHOW TABLES LIKE 'media'");
     if ($tableCheck && $tableCheck->rowCount() > 0) {
-      $placeholders = implode(', ', array_fill(0, count($lookupPaths), '?'));
-      $stmt = $pdo->prepare("DELETE FROM media WHERE filepath IN ($placeholders)");
-      $stmt->execute($lookupPaths);
-      $dbDeleted = $stmt->rowCount() > 0;
+      $mediaIds = array_column(voncms_media_rows_at($pdo, $lookupPaths), 'id');
+      if ($mediaIds !== []) {
+        $placeholders = implode(', ', array_fill(0, count($mediaIds), '?'));
+        $stmt = $pdo->prepare("DELETE FROM media WHERE id IN ($placeholders)");
+        $stmt->execute($mediaIds);
+        $dbDeleted = $stmt->rowCount() > 0;
+      }
     }
   } catch (Throwable $e) {
     error_log('Delete media database cleanup failed: ' . $e->getMessage());

@@ -123,15 +123,22 @@ function scanAndSync(
         $legacyDbFilePath = preg_replace('#^uploads/#', 'uploads//', $dbFilePath, 1);
 
         // Check if already in database
-        $stmt = $pdo->prepare('SELECT id FROM media WHERE filepath IN (?, ?, ?, ?)');
-        $stmt->execute([
-          $dbFilePath,
-          '/' . $dbFilePath,
-          $legacyDbFilePath,
-          '/' . $legacyDbFilePath,
-        ]);
+        $stmt = $pdo->prepare('SELECT filepath FROM media WHERE filepath IN (?, ?, ?, ?)');
+        $storedForms = [$dbFilePath, '/' . $dbFilePath, $legacyDbFilePath, '/' . $legacyDbFilePath];
+        $stmt->execute($storedForms);
+        $known = false;
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $storedPath) {
+          // The database may ignore capitals and accents. Another spelling is this file only when
+          // the server itself opens the same file for it, as Windows does.
+          $known =
+            $known ||
+            in_array($storedPath, $storedForms, true) ||
+            realpath(
+              rtrim($uploadsDir, '/') . '/' . voncms_normalize_media_library_path($storedPath),
+            ) === realpath($fullPath);
+        }
 
-        if ($stmt->rowCount() > 0) {
+        if ($known) {
           $skipped++;
           continue;
         }

@@ -34,7 +34,7 @@ function serviceError(callable $run): string
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $GLOBALS['pdo'] = $pdo;
 $pdo->exec('PRAGMA foreign_keys=ON');
-$pdo->exec('CREATE TABLE media (id INTEGER PRIMARY KEY, filepath TEXT)');
+$pdo->exec('CREATE TABLE media (id INTEGER PRIMARY KEY, filepath TEXT COLLATE NOCASE)');
 $pdo->exec('CREATE TABLE posts (image_url TEXT,content TEXT)');
 $pdo->exec('CREATE TABLE pages (content TEXT)');
 $install = (string) file_get_contents($root . '/public/install.sql');
@@ -48,7 +48,7 @@ foreach (['media_offload_config', 'media_offload_objects'] as $table) {
   ) {
     throw new RuntimeException('Missing installed offload schema.');
   }
-  $statement = str_replace([' ENGINE', ' CHARACTER SET ascii COLLATE ascii_bin'], '', $sql[0]);
+  $statement = str_replace([' ENGINE', ' CHARACTER SET utf8mb4 COLLATE utf8mb4_bin'], '', $sql[0]);
   $statement = (string) preg_replace('/\s*INDEX idx_[a-z_]+ \([a-z_]+\),/', '', $statement);
   $pdo->exec((string) preg_replace('/UNIQUE KEY [a-z_]+\s*\(/', 'UNIQUE (', $statement));
 }
@@ -386,7 +386,10 @@ try {
   // A restored database: records follow the upload path, not the old number.
   $pdo->exec('PRAGMA foreign_keys=OFF');
   $pdo->exec('DELETE FROM media WHERE id IN (2,3)');
-  $pdo->exec("INSERT INTO media(id,filepath) VALUES (30,'uploads/2026/01/old.png')");
+  // MySQL ignores capitals in the media table; the other image must not become the owner.
+  $pdo->exec(
+    "INSERT INTO media(id,filepath) VALUES (29,'uploads/2026/01/OLD.png'),(30,'uploads/2026/01/old.png')",
+  );
   $pdo->exec('PRAGMA foreign_keys=ON');
   VonCmsMediaOffloadConfig::disconnect($pdo);
   VonCmsMediaOffloadService::relink($pdo);

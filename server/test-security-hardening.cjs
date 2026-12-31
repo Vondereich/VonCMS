@@ -791,15 +791,26 @@ if(loadMediaCleanupPreview($reviewToken)!==null) throw new RuntimeException('Mal
 if(!is_file($probeSource)) throw new RuntimeException('Rejected media review touched an image');
 $pdo=new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
-$pdo->exec('CREATE TABLE media(id INTEGER PRIMARY KEY,filename TEXT,filepath TEXT,filetype TEXT,filesize INT,uploaded_by INT,uploaded_at TEXT,created_at TEXT)');
+// As MySQL, the library ignores capitals and accents.
+$plain=static fn($text)=>strtr(strtolower($text),['é'=>'e']);
+$pdo->sqliteCreateCollation('LIBRARY',static fn($a,$b)=>strcmp($plain($a),$plain($b)));
+$pdo->exec('CREATE TABLE media(id INTEGER PRIMARY KEY,filename TEXT,filepath TEXT COLLATE LIBRARY,filetype TEXT,filesize INT,uploaded_by INT,uploaded_at TEXT,created_at TEXT)');
 $pdo->exec('CREATE TABLE posts(image_url TEXT)');
 $synced=$skipped=$skippedVariants=0; $errors=[];
 $uploads=str_replace('\\\\','/',realpath(__DIR__.'/../uploads'));
+foreach(['cafe','upper'] as $name) copy($probeSource,$uploads.'/'.$name.'.png');
+$pdo->exec("INSERT INTO media(filepath) VALUES ('uploads/café.png'),('uploads/Upper.png')");
 scanAndSync($uploads,$uploads,$pdo,['png','webp'],1,$synced,$skipped,$skippedVariants,$errors);
 foreach($pdo->query('SELECT filepath FROM media')->fetchAll(PDO::FETCH_COLUMN) as $path) {
   if($argv[3]==='1' && str_contains($path,'linked/')) throw new RuntimeException('Sync indexed an outside image through a directory link');
 }
 if($synced<1 || $errors) throw new RuntimeException('Ordinary upload sync failed');
+$listed=$pdo->query('SELECT filepath FROM media')->fetchAll(PDO::FETCH_COLUMN);
+if(!in_array('uploads/cafe.png',$listed,true)) throw new RuntimeException('Sync skipped cafe.png because of café.png');
+// Where the server itself ignores capitals, both names are one file and need one row.
+if(in_array('uploads/upper.png',$listed,true)===is_file($uploads.'/Upper.png')) throw new RuntimeException('Sync did not follow the file system for upper.png');
+$again=0; scanAndSync($uploads,$uploads,$pdo,['png','webp'],1,$again,$skipped,$skippedVariants,$errors);
+if($again!==0) throw new RuntimeException('A second sync added rows');
 $pdo->exec("INSERT INTO posts VALUES ('/uploads/linked/outside.png')");
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
 if(!$response['success']) throw new RuntimeException('Rebuild fixture failed');

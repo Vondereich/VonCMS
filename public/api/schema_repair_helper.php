@@ -200,6 +200,53 @@ function voncms_schema_repair_table_storage(
   return $fixes;
 }
 
+/** @return list<string> Columns that must be compared exactly, but are not. */
+function voncms_schema_inexact_columns(PDO $pdo, string $table): array
+{
+  $expected = voncms_schema_exact_text_columns()[$table] ?? [];
+  if ($expected === []) {
+    return [];
+  }
+  $stmt = $pdo->prepare(
+    'SELECT COLUMN_NAME AS name, COLLATION_NAME AS collation FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+  );
+  $stmt->execute([$table]);
+  $inexact = [];
+  foreach (DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC)) as $row) {
+    $name = strtolower((string) $row['name']);
+    if (isset($expected[$name]) && strtolower((string) $row['collation']) !== 'utf8mb4_bin') {
+      $inexact[] = $name;
+    }
+  }
+  return $inexact;
+}
+
+/**
+ * Safe with existing rows: an exact comparison keeps every stored value and every unique key.
+ *
+ * @return list<string>
+ */
+function voncms_schema_repair_exact_columns(PDO $pdo): array
+{
+  $fixes = [];
+  foreach (voncms_schema_exact_text_columns() as $table => $types) {
+    $columns = voncms_schema_inexact_columns($pdo, $table);
+    if ($columns === []) {
+      continue;
+    }
+    $safeTable = voncms_schema_identifier($table);
+    $changes = array_map(
+      static fn(string $column): string => 'MODIFY COLUMN `' .
+        voncms_schema_identifier($column) .
+        "` {$types[$column]} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+      $columns,
+    );
+    $pdo->exec("ALTER TABLE `{$safeTable}` " . implode(', ', $changes));
+    $fixes[] = "Schema: Restored exact path comparison in {$table}.";
+  }
+  return $fixes;
+}
+
 /** @return array<array-key, array<array-key, scalar|null>> */
 function voncms_schema_column_map(PDO $pdo, string $table): array
 {
@@ -573,6 +620,9 @@ function voncms_schema_missing_capability(PDO $pdo, string $capability): array
   );
   if (!voncms_schema_table_storage_matches(voncms_schema_table_storage($pdo, $table))) {
     $missing[] = "storage:{$table}";
+  }
+  foreach (voncms_schema_inexact_columns($pdo, $table) as $column) {
+    $missing[] = "column-comparison:{$table}.{$column}";
   }
 
   if ($missing !== []) {
@@ -1382,6 +1432,18 @@ function voncms_schema_seed_ai_config(PDO $pdo): void
   );
 }
 
+/** @return list<string> */
+function voncms_schema_repair_runtime_storage(PDO $pdo): array
+{
+  // Before, so a populated table is not seen as character-set drift. After, because converting a
+  // table to utf8mb4 also resets the comparison of its columns.
+  return array_merge(
+    voncms_schema_repair_exact_columns($pdo),
+    voncms_schema_repair_table_storage($pdo, array_keys(voncms_schema_runtime_table_sql())),
+    voncms_schema_repair_exact_columns($pdo),
+  );
+}
+
 /** @return array{fixes: list<string>, warnings: list<string>} */
 function voncms_schema_repair_runtime_capabilities(PDO $pdo): array
 {
@@ -1401,10 +1463,7 @@ function voncms_schema_repair_runtime_capabilities(PDO $pdo): array
     }
   }
 
-  $fixes = array_merge(
-    $fixes,
-    voncms_schema_repair_table_storage($pdo, array_keys(voncms_schema_runtime_table_sql())),
-  );
+  $fixes = array_merge($fixes, voncms_schema_repair_runtime_storage($pdo));
   $fixes = array_merge($fixes, voncms_schema_repair_runtime_columns($pdo));
   $fixes = array_merge($fixes, voncms_schema_repair_runtime_identities($pdo));
 

@@ -9645,7 +9645,7 @@ if (
   deleteMediaContent.includes('voncms_resolve_media_path_within_uploads') &&
   deleteMediaContent.includes('Media deletion stopped before the original file was removed.') &&
   deleteMediaContent.indexOf('unlink($targetPath)') <
-    deleteMediaContent.indexOf('DELETE FROM media WHERE filepath IN') &&
+    deleteMediaContent.indexOf('DELETE FROM media WHERE id IN') &&
   !deleteMediaContent.includes('SessionManager::requireValidSession();')
 ) {
   pass(
@@ -18313,8 +18313,8 @@ assertIncludes(
   'Media Metadata Path Ambiguity Contract',
   mediaUpdateRegressionContent,
   [
-    'SELECT id FROM media WHERE filepath IN ($placeholders) LIMIT 1',
-    'SELECT id FROM media WHERE filename = ? ORDER BY id ASC LIMIT 2',
+    'voncms_media_rows_at($pdo, array_values($pathVariants))[0] ?? null',
+    "$filenameRow['filename'] === $normalizedPath",
     'Media filename is ambiguous. Use the full media path.',
   ],
   'Media Metadata Path Ambiguity Contract: exact paths win and duplicate basenames require a full path.',
@@ -19501,6 +19501,7 @@ if (phpBinary) {
     'media-object-storage.php',
     'media-offload-config.php',
     'media-offload-registry.php',
+    'media-offload-schema.php',
     'media-offload-service.php',
   ]) {
     const storageProbe = spawnSync(

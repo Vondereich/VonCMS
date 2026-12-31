@@ -175,7 +175,7 @@ class QaMediaPDO extends PDO {
   }
 }
 $pdo=new QaMediaPDO('sqlite:' . __DIR__ . '/qa.sqlite',null,null,[PDO::ATTR_STATEMENT_CLASS=>[QaMediaStatement::class]]);
-$pdo->exec('CREATE TABLE IF NOT EXISTS media(id INTEGER,filename TEXT,filepath TEXT)');
+$pdo->exec('CREATE TABLE IF NOT EXISTS media(id INTEGER,filename TEXT,filepath TEXT COLLATE NOCASE)');
 $pdo->exec('CREATE TABLE IF NOT EXISTS posts(image_url TEXT,content TEXT)');
 $pdo->exec('CREATE TABLE IF NOT EXISTS pages(content TEXT)');
 `
@@ -221,6 +221,22 @@ require ${quoted(path.join(site, 'api/delete_media.php'))};
   assert.equal(remove('in-use.jpg', true).status, 200);
   assert.equal(fs.existsSync(path.join(site, 'uploads/in-use.jpg')), false);
   checks += 5;
+  // The media table ignores capitals, as MySQL does; only the named image leaves the library.
+  const library = (code) =>
+    run(`$db=new PDO('sqlite:' . ${quoted(path.join(site, 'qa.sqlite'))});${code}`);
+  library(
+    `$db->exec("INSERT INTO media VALUES(1,'','uploads/Case.jpg'),(2,'','uploads/case.jpg')");`
+  );
+  fs.writeFileSync(path.join(site, 'uploads/case.jpg'), 'QA image');
+  assert.equal(remove('case.jpg').body.dbDeleted, true);
+  assert.equal(
+    library(
+      "echo implode(',',$db->query('SELECT filepath FROM media')->fetchAll(PDO::FETCH_COLUMN));"
+    ),
+    'uploads/Case.jpg'
+  );
+  library("$db->exec('DELETE FROM media');");
+  checks += 2;
   const mediaHelper = path.join(site, 'api/media_library_filter_helper.php');
   const protectedSource = fs.readFileSync(mediaHelper, 'utf8');
   const oldSource = protectedSource.replace(

@@ -44,7 +44,7 @@ if (
 $schema = preg_replace('/\s*INDEX idx_offload_[a-z]+ \([a-z_]+\),/', '', $match[0]);
 $schema = preg_replace('/UNIQUE KEY [a-z_]+\s*\(/', 'UNIQUE (', (string) $schema);
 $schema = str_replace(
-  [' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4', ' CHARACTER SET ascii COLLATE ascii_bin'],
+  [' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4', ' CHARACTER SET utf8mb4 COLLATE utf8mb4_bin'],
   '',
   (string) $schema,
 );

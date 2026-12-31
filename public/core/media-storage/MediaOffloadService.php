@@ -702,9 +702,9 @@ final class VonCmsMediaOffloadService
     $update = $pdo->prepare('UPDATE media_offload_objects SET media_id=? WHERE source_path=?');
     foreach (array_chunk($sources->fetchAll(PDO::FETCH_COLUMN), 200) as $chunk) {
       $statement = $pdo->prepare(
-        'SELECT filepath,MIN(id) AS id FROM media WHERE filepath IN (' .
+        'SELECT filepath,id FROM media WHERE filepath IN (' .
           implode(',', array_fill(0, count($chunk), '?')) .
-          ') GROUP BY filepath',
+          ') ORDER BY id DESC',
       );
       $statement->execute(array_map(static fn($path): string => 'uploads/' . $path, $chunk));
       $owners = $statement->fetchAll(PDO::FETCH_KEY_PAIR);

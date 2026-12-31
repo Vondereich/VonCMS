@@ -205,6 +205,24 @@ function voncms_schema_auth_column_specs(): array
   ];
 }
 
+/**
+ * Columns compared letter by letter. On most servers two uploads may differ only in capitals, so
+ * a case-insensitive match could remove the other image from remote storage.
+ *
+ * @return array<string, array<string, string>>
+ */
+function voncms_schema_exact_text_columns(): array
+{
+  return [
+    'media_offload_objects' => [
+      'logical_path' => 'VARCHAR(255)',
+      'source_path' => 'VARCHAR(255)',
+      'object_key' => 'VARCHAR(240)',
+      'delivery_url' => 'VARCHAR(255)',
+    ],
+  ];
+}
+
 /** @return array<string, array{table: string, columns: list<string>}> */
 function voncms_schema_capability_manifest(): array
 {
@@ -669,14 +687,14 @@ function voncms_schema_runtime_table_sql(): array
     'media_offload_objects' => "CREATE TABLE IF NOT EXISTS media_offload_objects (
       batch_id CHAR(32) NOT NULL,
       media_id INT NULL,
-      logical_path VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-      source_path VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      logical_path VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+      source_path VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
       width INT NOT NULL,
       image_width INT NOT NULL DEFAULT 0,
       image_height INT NOT NULL DEFAULT 0,
       storage_id CHAR(64) NOT NULL,
-      object_key VARCHAR(240) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-      delivery_url VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      object_key VARCHAR(240) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+      delivery_url VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
       bytes BIGINT NOT NULL,
       mime VARCHAR(100) NOT NULL,
       sha256 CHAR(64) NOT NULL,
