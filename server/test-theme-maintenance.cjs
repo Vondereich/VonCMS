@@ -4903,7 +4903,6 @@ async function checkMediaSettingsRuntime() {
     ['optimization', 'mediasettings-402', 'optimization', 'convertToWebP', true],
     ['sizes', 'mediasettings-421', 'optimization', 'maxWidth', 1280],
     ['sizes', 'mediasettings-434', 'optimization', 'maxHeight', 720],
-    ['storage', 'mediasettings-459', 'storage', 'location', 'local'],
     ['storage', 'mediasettings-474', 'storage', 'folderStructure', 'year_month'],
     ['storage', 'mediasettings-487', 'storage', 'cdnUrl', 'https://next.qa.test'],
     ['performance', 'mediasettings-511', 'performance', 'lazyLoadImages', false],
@@ -4916,6 +4915,29 @@ async function checkMediaSettingsRuntime() {
       value: { ...fixture.media, [section]: { ...fixture.media[section], [key]: value } },
     });
   }
+  // The status sentence follows the saved R2 state, never a fixed "local" claim.
+  const storageStatus = () =>
+    text(walk(draw(), (node) => node.props?.id === 'media-storage-status')[0]);
+  const { _canManageSecrets, media: savedMedia } = fixture;
+  changeTab('storage');
+  fixture._canManageSecrets = false;
+  assert.match(storageStatus(), /uploaded to this server\. If Cloudflare R2 is on/);
+  fixture._canManageSecrets = true;
+  assert.match(storageStatus(), /^Checking/);
+  const reportR2 = walk(draw(), (node) => node.props?.onStorageChange)[0].props.onStorageChange;
+  reportR2('off');
+  assert.match(storageStatus(), /stored on this server and shown from the CDN address below/);
+  fixture.media = { ...savedMedia, storage: { ...savedMedia.storage, cdnUrl: '' } };
+  assert.match(storageStatus(), /stored on this server and shown from it/);
+  fixture.media = savedMedia;
+  reportR2('on');
+  assert.match(storageStatus(), /stored on this server and in Cloudflare R2/);
+  reportR2('only');
+  assert.match(storageStatus(), /moved to Cloudflare R2/);
+  reportR2('unknown');
+  assert.match(storageStatus(), /uploaded to this server\. If Cloudflare R2 is on/);
+  if (_canManageSecrets === undefined) delete fixture._canManageSecrets;
+  else fixture._canManageSecrets = _canManageSecrets;
   const button = (view, label) =>
     walk(view, (node) => node.type === 'button' && text(node).includes(label))[0];
   button(changeTab('optimization'), 'high').props.onClick();

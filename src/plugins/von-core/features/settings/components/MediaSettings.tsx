@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MediaOffloadSettings } from './MediaOffloadSettings';
+import { MediaOffloadSettings, type R2Storage } from './MediaOffloadSettings';
 import toast from 'react-hot-toast';
 import { SiteSettings, MediaConfig } from '../../../../../types';
 import { API } from '../../../../../config/site.config';
@@ -41,6 +41,23 @@ const formatMediaToolSize = (bytes?: number) => {
   return `${(safeBytes / 1024).toFixed(2)} KB`;
 };
 
+const describeStorage = (r2: R2Storage, cdnUrl?: string) => {
+  switch (r2) {
+    case 'loading':
+      return 'Checking where new images are stored...';
+    case 'on':
+      return 'New images are stored on this server and in Cloudflare R2, and shown from R2.';
+    case 'only':
+      return 'New images are moved to Cloudflare R2 and shown from there. If R2 does not accept an image, it stays on this server.';
+    case 'off':
+      return cdnUrl
+        ? 'New images are stored on this server and shown from the CDN address below.'
+        : 'New images are stored on this server and shown from it.';
+    default:
+      return 'New images are uploaded to this server. If Cloudflare R2 is on, they are also sent there.';
+  }
+};
+
 export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange }) => {
   const [activeTab, setActiveTab] = useState<
     'optimization' | 'sizes' | 'storage' | 'performance' | 'tools' | 'gallery'
@@ -75,6 +92,8 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
     orphaned?: MediaCleanupEntry[];
     failedDeletions?: string[];
   } | null>(null);
+  const canManageR2 = settings._canManageSecrets === true;
+  const [r2Storage, setR2Storage] = useState<R2Storage>('loading');
   const media: MediaConfig = {
     optimization: settings.media?.optimization || {
       enabled: false,
@@ -518,26 +537,13 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
               <div className="space-y-6">
                 <div>
                   <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                    Storage Location
+                    Image storage
                   </span>
-                  <select
-                    aria-label="Storage Location"
-                    id="mediasettings-459"
-                    name="mediasettings459"
-                    value={media.storage.location}
-                    onChange={(e) =>
-                      updateMedia(
-                        'storage',
-                        'location',
-                        e.target.value as MediaConfig['storage']['location']
-                      )
-                    }
-                    className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
+                  <p
+                    id="media-storage-status"
+                    className="text-sm text-slate-600 dark:text-slate-300"
                   >
-                    <option value="local">Local Server</option>
-                  </select>
-                  <p className="text-xs text-slate-500 mt-1 dark:text-gray-400">
-                    Files are stored locally. Use CDN URL below to serve via CDN.
+                    {describeStorage(canManageR2 ? r2Storage : 'unknown', media.storage.cdnUrl)}
                   </p>
                 </div>
                 <div>
@@ -581,7 +587,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                     at the VonCMS uploads folder.
                   </p>
                 </div>
-                {settings._canManageSecrets === true && <MediaOffloadSettings />}
+                {canManageR2 && <MediaOffloadSettings onStorageChange={setR2Storage} />}
               </div>
 
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 space-y-4 dark:border-white/10 dark:bg-admin-canvas/50">

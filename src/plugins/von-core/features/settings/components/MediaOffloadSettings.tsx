@@ -47,6 +47,14 @@ interface StorageResponse {
   batch?: SendBatch | CheckBatch;
 }
 
+/** Where new images go according to the saved R2 settings; 'only' keeps no server copy. */
+export type R2Storage = 'loading' | 'unknown' | 'off' | 'on' | 'only';
+
+const savedStorage = (saved: OffloadConfiguration): R2Storage => {
+  if (!saved.enabled || !saved.connected) return 'off';
+  return saved.removeLocal ? 'only' : 'on';
+};
+
 const FIELDS = [
   { name: 'accountId', label: 'Cloudflare Account ID', type: 'text' },
   { name: 'bucket', label: 'Bucket name', type: 'text' },
@@ -62,7 +70,11 @@ async function missingImagesReachVonCms(): Promise<boolean> {
   return response.headers.get('X-VonCMS-Media') === 'lookup';
 }
 
-export function MediaOffloadSettings() {
+export function MediaOffloadSettings({
+  onStorageChange,
+}: {
+  onStorageChange: (storage: R2Storage) => void;
+}) {
   const [configuration, setConfiguration] = useState<OffloadConfiguration | null>(null);
   const [images, setImages] = useState<ImageCounts | null>(null);
   const [accessKey, setAccessKey] = useState('');
@@ -90,10 +102,12 @@ export function MediaOffloadSettings() {
         if (!response.ok || !data.success || !data.configuration) throw new Error(data.error);
         if (controller.signal.aborted) return;
         setConfiguration(data.configuration);
+        onStorageChange(savedStorage(data.configuration));
         setImages(data.images);
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
+        onStorageChange('unknown');
         setError((reason instanceof Error && reason.message) || LOAD_ERROR);
       })
       .finally(() => {
@@ -103,7 +117,7 @@ export function MediaOffloadSettings() {
       controller.abort();
       stopTask.current = true;
     };
-  }, [reload]);
+  }, [reload, onStorageChange]);
 
   const post = async (body: Record<string, unknown>): Promise<StorageResponse> => {
     const response = await vonFetch(API.mediaOffload, {
@@ -115,7 +129,10 @@ export function MediaOffloadSettings() {
     if (!response.ok || !data.success) {
       throw new Error(typeof data.error === 'string' ? data.error : LOAD_ERROR);
     }
-    if (data.configuration) setConfiguration(data.configuration);
+    if (data.configuration) {
+      setConfiguration(data.configuration);
+      onStorageChange(savedStorage(data.configuration));
+    }
     if (data.images) setImages(data.images);
     return data;
   };
