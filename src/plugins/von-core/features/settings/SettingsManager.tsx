@@ -108,7 +108,7 @@ type SettingsTab = (typeof settingsTabs)[number];
 
 interface SettingsViewProps {
   settings: SiteSettings;
-  onUpdate: (s: SiteSettings) => boolean | Promise<boolean>;
+  onUpdate: (s: SiteSettings, options?: { optimistic?: boolean }) => boolean | Promise<boolean>;
   onRotateEncryptionKey?: (revision: string) => boolean | Promise<boolean>;
   posts?: import('../../../../types').Post[];
   pages?: import('../../../../types').Page[];
@@ -348,7 +348,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({
             api: settingsAtSubmit.api,
           };
 
-      const saved = await onUpdate(settingsToSave);
+      // Not optimistic: a rolled-back value would replace what was typed when the server refuses.
+      const saved = await onUpdate(settingsToSave, { optimistic: false });
       if (saved === false) {
         notify(
           'Failed to persist settings to server. Please ensure your configuration is correct and the server is reachable.'

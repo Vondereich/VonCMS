@@ -19,6 +19,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 #### Admin
 
 - **Categories list.** In Settings > Categories on desktop, the list fills the height beside the action forms instead of ending above an empty strip. The Save bar no longer covers the category reached with the Tab key, and a very long category name wraps instead of squeezing the list.
+- **Settings survive a refused save.** If the server cannot save Settings, what you typed stays in the form so you can press Save Changes again.
 
 #### Development
 

@@ -3138,7 +3138,10 @@ async function checkSettingsDraftLifecycle() {
     _canManageSecrets: true,
     api: { aiProvider: 'gemini', aiModel: 'gemini-3.6-flash' },
   };
-  const setup = (checkCdnChange = () => assert.fail('An unchanged CDN needs no test')) => {
+  const setup = (
+    checkCdnChange = () => assert.fail('An unchanged CDN needs no test'),
+    respond = null
+  ) => {
     const slots = [],
       reads = [],
       writes = [],
@@ -3204,6 +3207,40 @@ async function checkSettingsDraftLifecycle() {
         }),
       },
     }).default;
+    // The app's own save handler. As in React, a published value renders after the current callback.
+    const appSave =
+      respond &&
+      load(
+        'src/hooks/useSettings.ts',
+        {
+          ...React,
+          useCallback: (callback) => callback,
+          useEffect: noop,
+          useRef: (initial) => ({ current: initial?.siteName ? canonical : initial }),
+          useState: (initial) => [
+            initial?.siteName ? canonical : initial,
+            (value) =>
+              setTimeout(() => {
+                if (!value?.siteName) return;
+                canonical = value;
+                draw();
+              }, 0),
+          ],
+        },
+        {
+          '../config/site.config': { API: { saveSettings: 'fixture-save' }, BASE_PATH: '/' },
+          '../config/auth.config': { getAuthHeader: () => '' },
+          '../utils/adminPalette': { readStoredAdminPalette: () => 'default' },
+          '../utils/api': {
+            vonFetch: async (_url, request) => {
+              writes.push(JSON.parse(request.body));
+              await new Promise((resolve) => setTimeout(resolve, 5));
+              return respond(writes.length);
+            },
+          },
+        },
+        { console: { ...console, error: noop } }
+      ).useSettings().handleUpdateSettings;
     const draw = () => {
       let attempts = 0;
       do {
@@ -3214,7 +3251,8 @@ async function checkSettingsDraftLifecycle() {
         tree = Manager({
           settings: canonical,
           notify: (message) => notifications.push(message),
-          onUpdate: (value) => {
+          onUpdate: (value, options) => {
+            if (appSave) return appSave(value, options);
             writes.push(copy(value));
             return new Promise((resolve) => {
               resolveSave = resolve;
@@ -3455,6 +3493,32 @@ async function checkSettingsDraftLifecycle() {
     assert.equal(run.writes[0].api.aiApiKey, '******** (PROTECTED)');
     run.finishSave(true);
     await request;
+    cases++;
+  }
+  // A save the server refuses keeps what was typed, and pressing Save again sends it.
+  {
+    const run = setup(undefined, (attempt) => ({
+      ok: attempt > 1,
+      status: attempt > 1 ? 200 : 500,
+      json: async () => ({ success: attempt > 1 }),
+    }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await run.flush();
+    run.edit('siteName', 'Typed before the refusal');
+    await run.button('Save').props.onClick();
+    await settle();
+    run.draw();
+    assert.equal(run.draft().siteName, 'Typed before the refusal', 'a refused save keeps the edit');
+    await run.button('Save').props.onClick();
+    await settle();
+    run.draw();
+    assert.deepEqual(
+      run.writes.map((write) => write.siteName),
+      ['Typed before the refusal', 'Typed before the refusal']
+    );
+    run.button('Cancel').props.onClick();
+    run.draw();
+    assert.equal(run.draft().siteName, 'Typed before the refusal', 'the accepted value is saved');
     cases++;
   }
   for (const leaves of [false, true]) {

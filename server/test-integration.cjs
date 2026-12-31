@@ -6258,7 +6258,9 @@ if (
 }
 
 if (
-  settingsManagerContent.includes('const saved = await onUpdate(settingsToSave);') &&
+  settingsManagerContent.includes(
+    'const saved = await onUpdate(settingsToSave, { optimistic: false });'
+  ) &&
   settingsManagerContent.includes('const settingsAtSubmit = settingsSnapshotRef.current;') &&
   /mergeSettingsDraft\(\s*settingsAtSubmit,\s*draftBaselineRef\.current,\s*submittedDraft\s*\)/.test(
     settingsManagerContent
