@@ -424,10 +424,14 @@ class ImageProcessor
    *
    * @param string $sourcePath Path to the canonical processed image
    * @param array<int> $widths Width candidates to generate
+   * @param bool $record False when the caller records the copies of several images at once
    * @return array<int, string>
    */
-  public function generateResponsiveVariants(string $sourcePath, array $widths = []): array
-  {
+  public function generateResponsiveVariants(
+    string $sourcePath,
+    array $widths = [],
+    bool $record = true,
+  ): array {
     $imageInfo = @getimagesize($sourcePath);
     if ($imageInfo === false) {
       return [];
@@ -542,7 +546,7 @@ class ImageProcessor
 
     unset($sourceImage);
 
-    if (!empty($generated)) {
+    if ($record && !empty($generated)) {
       voncms_record_generated_media_variants($sourcePath, array_values($generated));
     }
 

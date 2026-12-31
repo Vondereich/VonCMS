@@ -23,6 +23,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 - **Images with almost the same name.** Deleting an image or saving its alt text no longer affects another image whose path differs only in capitals or accents, such as `Foto.png` and `foto.png`. Find missing images in Settings > Media > Tools now lists both.
 - **SMTP password stays on the server.** Settings no longer sends the saved SMTP password back to the browser, so the developer tools cannot show it. The field says that a password is saved: leave it blank to keep it, type a new one to replace it, or use Remove saved password. A replaced or removed password is no longer taken from an older settings row, and Database Repair deletes such rows. Database Manager and SQL backups still contain the current password.
 - **Settings survive a refused save.** If the server cannot save Settings, what you typed stays in the form so you can press Save Changes again.
+- **Complete list of small image copies.** When several images were processed within seconds on a server with OPcache, only the last one's smaller copies were recorded, so deleting an image or small copies could leave some behind. Press Rebuild in Settings > Media > Tools once to record existing copies of featured images.
 
 #### Development
 

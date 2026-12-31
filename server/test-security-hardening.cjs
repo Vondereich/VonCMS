@@ -739,6 +739,39 @@ class ImageProcessor {
       { encoding: 'utf8' }
     );
     assert.equal(record.status, 0, record.stderr);
+    // A web server keeps the compiled record in OPcache. Images handled in quick succession must
+    // still build on the newest record instead of replacing it.
+    const cachedSite = path.join(fixture, 'cached-record');
+    fs.mkdirSync(path.join(cachedSite, 'uploads'), { recursive: true });
+    for (const name of ['a', 'b', 'c'])
+      for (const file of [`${name}.png`, `${name}_480w.png`])
+        fs.copyFileSync(image, path.join(cachedSite, 'uploads', file));
+    const cachedCode = `require $argv[1]; $up=$argv[2].'/uploads'; $file=$argv[2].'/data/generated_media_variants.php';
+if(!function_exists('opcache_get_status') || !@opcache_get_status(false)) { echo 'NO_OPCACHE'; exit; }
+$add=fn($n)=>voncms_record_generated_media_variants("$up/$n.png",["$up/{$n}_480w.png"],$up);
+$add('a'); touch($file,time()-3600); clearstatcache(); include $file;
+if(!opcache_is_script_cached($file)) { echo 'NOT_CACHED'; exit; }
+$add('b'); $add('c'); voncms_unregister_generated_media_variants_for_source("$up/a.png",$up);
+$read=function() use($up) { unset($GLOBALS['voncms_generated_media_variant_registry_cache']); return voncms_load_generated_media_variant_registry($up); };
+echo implode(',',array_keys($read()['sources'])),' ';
+touch($file,time()-3600); clearstatcache(); $read();
+$wasted=fn()=>opcache_get_status(false)['memory_usage']['wasted_memory']; $before=$wasted(); $read(); $read(); echo $wasted()-$before;`;
+    const cachedArgs = [
+      ...['-d', 'opcache.enable=1', '-d', 'opcache.enable_cli=1', '-r', cachedCode],
+      ...[path.join(site, 'media_variants.php'), cachedSite],
+    ];
+    let cachedRun = spawnSync(php, cachedArgs, { encoding: 'utf8' });
+    if (cachedRun.stdout.includes('NO_OPCACHE'))
+      cachedRun = spawnSync(php, ['-d', 'zend_extension=opcache', ...cachedArgs], {
+        encoding: 'utf8',
+      });
+    if (cachedRun.stdout.includes('NO_OPCACHE'))
+      console.log('WARN Image copy record with OPcache NOT_RUN: this PHP has no OPcache.');
+    else {
+      // The newest record is read back, and reading it leaves OPcache alone.
+      assert.equal(cachedRun.stdout.trim(), 'b.png,c.png 0', cachedRun.stderr);
+      console.log('PASS image copy record stays complete with OPcache.');
+    }
     const moved = path.join(fixture, 'outside-registered');
     fs.renameSync(registered, moved);
     directoryLink(moved, registered);

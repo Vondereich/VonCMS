@@ -544,6 +544,7 @@ function rebuildResponsiveVariants(float $seconds = 15.0): void
     $errors = 0;
     $failed = [];
     $results = [];
+    $copies = [];
 
     while ($row = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC))) {
       $imageUrl = trim((string) ($row['image_url'] ?? ''));
@@ -580,8 +581,9 @@ function rebuildResponsiveVariants(float $seconds = 15.0): void
       }
 
       try {
-        $generated = $processor->generateResponsiveVariants($sourcePath, $responsiveWidths);
+        $generated = $processor->generateResponsiveVariants($sourcePath, $responsiveWidths, false);
         if (!empty($generated)) {
+          $copies[$relativePath] = $generated;
           $processed++;
           $results[] = [
             'file' => $relativePath,
@@ -599,6 +601,11 @@ function rebuildResponsiveVariants(float $seconds = 15.0): void
         $next = (int) $row['first_id'];
         break;
       }
+    }
+
+    // One save for the whole part: the record of a large site is too big to rewrite per image.
+    if ($copies !== []) {
+      voncms_record_generated_media_variant_sets($copies, $uploadsDir);
     }
 
     echo json_encode([

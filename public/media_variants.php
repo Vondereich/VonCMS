@@ -292,6 +292,17 @@ function voncms_normalize_generated_media_variant_registry(array $registry): arr
   return $normalized;
 }
 
+/**
+ * OPcache can hold an older record for some seconds, and saving that one loses newer entries.
+ * Only for saves: each call uses up OPcache memory.
+ */
+function voncms_forget_compiled_generated_media_variant_registry(string $registryPath): void
+{
+  if (function_exists('opcache_invalidate')) {
+    @opcache_invalidate($registryPath, true);
+  }
+}
+
 function voncms_load_generated_media_variant_registry_file(string $registryPath): array
 {
   $registry = [];
@@ -428,6 +439,7 @@ function voncms_write_generated_media_variant_registry_unlocked(
   }
 
   @chmod($registryPath, 0640);
+  voncms_forget_compiled_generated_media_variant_registry($registryPath);
   if (!isset($GLOBALS['voncms_generated_media_variant_registry_cache'])) {
     $GLOBALS['voncms_generated_media_variant_registry_cache'] = [];
   }
@@ -475,11 +487,16 @@ function voncms_record_generated_media_variants(
   array $variantPaths,
   ?string $uploadsDir = null,
 ): bool {
-  $sourceRelativePath = voncms_normalize_generated_media_variant_relative_path($sourcePath);
-  if ($sourceRelativePath === null) {
-    return false;
-  }
+  return voncms_record_generated_media_variant_sets([$sourcePath => $variantPaths], $uploadsDir);
+}
 
+/**
+ * Records the copies of several images with one save.
+ *
+ * @param array<string, array<array-key, string>> $sets Copies by original image
+ */
+function voncms_record_generated_media_variant_sets(array $sets, ?string $uploadsDir = null): bool
+{
   $normalizedUploadsDir = voncms_normalize_generated_media_variant_uploads_dir($uploadsDir);
   $lockHandle = voncms_acquire_generated_media_variant_registry_lock(
     $normalizedUploadsDir,
@@ -491,73 +508,88 @@ function voncms_record_generated_media_variants(
 
   try {
     $registryPath = voncms_get_generated_media_variant_registry_path($normalizedUploadsDir);
+    voncms_forget_compiled_generated_media_variant_registry($registryPath);
     $registry = voncms_load_generated_media_variant_registry_file($registryPath);
-    $sourceEntry = $registry['sources'][$sourceRelativePath] ?? ['variants' => []];
-    $sourceVariants = is_array($sourceEntry['variants'] ?? null) ? $sourceEntry['variants'] : [];
+    $changed = false;
 
-    foreach (array_keys($sourceVariants) as $existingVariantRelativePath) {
-      $variantEntry = $registry['variants'][$existingVariantRelativePath] ?? null;
-      $absoluteVariantPath = $normalizedUploadsDir . $existingVariantRelativePath;
-      $expectedHash = is_array($variantEntry)
-        ? strtolower(trim((string) ($variantEntry['hash'] ?? '')))
-        : '';
-      $currentHash = is_file($absoluteVariantPath) ? @sha1_file($absoluteVariantPath) : false;
-      if (
-        $expectedHash === '' ||
-        !is_string($currentHash) ||
-        !hash_equals($expectedHash, strtolower($currentHash))
-      ) {
-        unset($sourceVariants[$existingVariantRelativePath]);
-        unset($registry['variants'][$existingVariantRelativePath]);
-      }
-    }
-
-    foreach ($variantPaths as $variantPath) {
-      $variantRelativePath = voncms_normalize_generated_media_variant_relative_path(
-        (string) $variantPath,
+    foreach ($sets as $sourcePath => $variantPaths) {
+      $sourceRelativePath = voncms_normalize_generated_media_variant_relative_path(
+        (string) $sourcePath,
       );
-      if ($variantRelativePath === null || $variantRelativePath === $sourceRelativePath) {
+      if ($sourceRelativePath === null) {
         continue;
       }
 
-      $variantEntry = voncms_build_generated_media_variant_registry_entry(
-        $normalizedUploadsDir . $variantRelativePath,
-      );
-      if ($variantEntry === null) {
-        continue;
-      }
+      $sourceEntry = $registry['sources'][$sourceRelativePath] ?? ['variants' => []];
+      $sourceVariants = is_array($sourceEntry['variants'] ?? null) ? $sourceEntry['variants'] : [];
 
-      $previousSourcePath = (string) ($registry['variants'][$variantRelativePath]['source'] ?? '');
-      if (
-        $previousSourcePath !== '' &&
-        $previousSourcePath !== $sourceRelativePath &&
-        isset($registry['sources'][$previousSourcePath]['variants'][$variantRelativePath])
-      ) {
-        unset($registry['sources'][$previousSourcePath]['variants'][$variantRelativePath]);
-        if (empty($registry['sources'][$previousSourcePath]['variants'])) {
-          unset($registry['sources'][$previousSourcePath]);
+      foreach (array_keys($sourceVariants) as $existingVariantRelativePath) {
+        $variantEntry = $registry['variants'][$existingVariantRelativePath] ?? null;
+        $absoluteVariantPath = $normalizedUploadsDir . $existingVariantRelativePath;
+        $expectedHash = is_array($variantEntry)
+          ? strtolower(trim((string) ($variantEntry['hash'] ?? '')))
+          : '';
+        $currentHash = is_file($absoluteVariantPath) ? @sha1_file($absoluteVariantPath) : false;
+        if (
+          $expectedHash === '' ||
+          !is_string($currentHash) ||
+          !hash_equals($expectedHash, strtolower($currentHash))
+        ) {
+          unset($sourceVariants[$existingVariantRelativePath]);
+          unset($registry['variants'][$existingVariantRelativePath]);
         }
       }
 
-      $sourceVariants[$variantRelativePath] = $variantEntry;
-      $registry['variants'][$variantRelativePath] = [
-        'source' => $sourceRelativePath,
-        'hash' => $variantEntry['hash'],
-        'size' => $variantEntry['size'],
+      foreach ($variantPaths as $variantPath) {
+        $variantRelativePath = voncms_normalize_generated_media_variant_relative_path(
+          (string) $variantPath,
+        );
+        if ($variantRelativePath === null || $variantRelativePath === $sourceRelativePath) {
+          continue;
+        }
+
+        $variantEntry = voncms_build_generated_media_variant_registry_entry(
+          $normalizedUploadsDir . $variantRelativePath,
+        );
+        if ($variantEntry === null) {
+          continue;
+        }
+
+        $previousSourcePath =
+          (string) ($registry['variants'][$variantRelativePath]['source'] ?? '');
+        if (
+          $previousSourcePath !== '' &&
+          $previousSourcePath !== $sourceRelativePath &&
+          isset($registry['sources'][$previousSourcePath]['variants'][$variantRelativePath])
+        ) {
+          unset($registry['sources'][$previousSourcePath]['variants'][$variantRelativePath]);
+          if (empty($registry['sources'][$previousSourcePath]['variants'])) {
+            unset($registry['sources'][$previousSourcePath]);
+          }
+        }
+
+        $sourceVariants[$variantRelativePath] = $variantEntry;
+        $registry['variants'][$variantRelativePath] = [
+          'source' => $sourceRelativePath,
+          'hash' => $variantEntry['hash'],
+          'size' => $variantEntry['size'],
+        ];
+      }
+
+      if (empty($sourceVariants)) {
+        continue;
+      }
+
+      ksort($sourceVariants, SORT_STRING);
+      $registry['sources'][$sourceRelativePath] = [
+        'updatedAt' => gmdate('c'),
+        'variants' => $sourceVariants,
       ];
+      $changed = true;
     }
 
-    if (empty($sourceVariants)) {
-      return false;
-    }
-
-    ksort($sourceVariants, SORT_STRING);
-    $registry['sources'][$sourceRelativePath] = [
-      'updatedAt' => gmdate('c'),
-      'variants' => $sourceVariants,
-    ];
-
-    return voncms_write_generated_media_variant_registry_unlocked($registry, $normalizedUploadsDir);
+    return $changed &&
+      voncms_write_generated_media_variant_registry_unlocked($registry, $normalizedUploadsDir);
   } finally {
     voncms_release_generated_media_variant_registry_lock($lockHandle);
   }
@@ -583,6 +615,7 @@ function voncms_unregister_generated_media_variants_for_source(
 
   try {
     $registryPath = voncms_get_generated_media_variant_registry_path($normalizedUploadsDir);
+    voncms_forget_compiled_generated_media_variant_registry($registryPath);
     $registry = voncms_load_generated_media_variant_registry_file($registryPath);
     $sourceEntry = $registry['sources'][$sourceRelativePath] ?? null;
     if (!is_array($sourceEntry)) {
@@ -615,6 +648,7 @@ function voncms_unregister_generated_media_variant_paths(
 
   try {
     $registryPath = voncms_get_generated_media_variant_registry_path($normalizedUploadsDir);
+    voncms_forget_compiled_generated_media_variant_registry($registryPath);
     $registry = voncms_load_generated_media_variant_registry_file($registryPath);
     $changed = false;
 
