@@ -65,6 +65,12 @@ try {
         }
         VonCmsMediaOffloadConfig::connect($db, $input['kind'], $input['revision']);
         break;
+      case 'forget':
+        if (!is_string($input['revision'] ?? null)) {
+          ResponseHelper::sendError('Invalid storage action.', 400);
+        }
+        VonCmsMediaOffloadConfig::forget($db, $input['revision']);
+        break;
       case 'send':
         $sent = VonCmsMediaOffloadService::sendBatch(
           $db,

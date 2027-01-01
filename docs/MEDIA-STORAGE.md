@@ -40,6 +40,8 @@ VonCMS allows this option only when your web server passes missing images to Von
 
 Turning R2 off affects new uploads only; images already in R2 still load from there. While images are in R2, the account, bucket and image address cannot be changed. New keys can be saved at any time.
 
+To take the account details and both keys off your site, turn R2 off and select **Remove saved details**. The button appears once your site has no image left in R2. Files of uploads that did not finish may stay in the bucket; you can delete them in Cloudflare. Delete the API token in Cloudflare as well if nothing else uses it.
+
 ## Deleting
 
 Deleting an image in the Media Library removes it from R2 and from your server. If R2 does not answer, nothing is deleted on your server and you can try again. A visitor's browser or a Cloudflare cache may show a deleted image until its cached copy expires; purge it in Cloudflare if it must disappear at once.

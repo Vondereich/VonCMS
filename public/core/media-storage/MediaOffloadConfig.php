@@ -60,7 +60,25 @@ final class VonCmsMediaOffloadConfig
       'accessKeyConfigured' => $row !== null,
       'secretConfigured' => $row !== null,
       'revision' => $row['revision'] ?? '',
+      'inUse' => $row !== null && self::hasStoredImages($pdo),
     ];
+  }
+
+  /** Images that the site shows from R2, or whose removal there is not finished. */
+  private static function hasStoredImages(PDO $pdo): bool
+  {
+    if (!self::tableExists($pdo, 'media_offload_objects')) {
+      return false;
+    }
+    $objects = $pdo->query(
+      "SELECT 1 FROM media_offload_objects WHERE state IN ('active','deleting') LIMIT 1",
+    );
+    if ($objects === false) {
+      throw new RuntimeException('Media storage records unavailable.');
+    }
+    $found = $objects->fetchColumn() !== false;
+    $objects->closeCursor();
+    return $found;
   }
 
   /** @return array{enabled:int,provider:string,endpoint:string,region:string,account_id:string,bucket:string,installation_id:string,site_binding:string,remove_local:int,delivery_origin:string,encrypted_credentials:string,revision:string}|null */
@@ -162,6 +180,41 @@ final class VonCmsMediaOffloadConfig
         $kind === 'copy' ? VonCmsMediaObjectStorage::newVersion() : $row['installation_id'],
         VonCmsMediaObjectStorage::newVersion(),
       ]);
+    });
+  }
+
+  /**
+   * Removes the account details and both keys, with the records of uploads that never finished.
+   * Images in R2 need the details, so those must be deleted first.
+   */
+  public static function forget(PDO $pdo, string $revision): void
+  {
+    self::withOperationLock($pdo, static function () use ($pdo, $revision): void {
+      if (!self::tableExists($pdo) || !self::tableExists($pdo, 'media_offload_objects')) {
+        throw new RuntimeException('Media storage requires Database Repair.', 503);
+      }
+      $pdo->beginTransaction();
+      try {
+        voncms_ai_lock_config($pdo, true);
+        $row = self::read($pdo, true);
+        if ($row === null || !hash_equals($row['revision'], $revision)) {
+          throw new RuntimeException('Storage settings changed. Reload Settings.', 409);
+        }
+        if ($row['enabled'] === 1) {
+          throw new RuntimeException('Turn off R2 first.', 409);
+        }
+        if (self::hasStoredImages($pdo)) {
+          throw new RuntimeException('Images in R2 still need these details.', 409);
+        }
+        $pdo->exec("DELETE FROM media_offload_objects WHERE state IN ('pending','verified')");
+        $pdo->exec('DELETE FROM media_offload_config WHERE id=1');
+        $pdo->commit();
+      } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+          $pdo->rollBack();
+        }
+        throw $error;
+      }
     });
   }
 

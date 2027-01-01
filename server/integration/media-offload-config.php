@@ -22,7 +22,7 @@ $pdo->exec(
 );
 $pdo->exec("INSERT INTO settings VALUES('api','config','{}',0,1,1,'')");
 $pdo->exec('CREATE TABLE user_ai_keys(id INT,user_id INT,provider TEXT,encrypted_key TEXT)');
-$pdo->exec('CREATE TABLE media_offload_objects(storage_id TEXT)');
+$pdo->exec('CREATE TABLE media_offload_objects(storage_id TEXT,state TEXT)');
 $pdo->exec(
   'CREATE TABLE media_offload_config(id INT PRIMARY KEY,enabled INT,provider TEXT,endpoint TEXT,region TEXT,account_id TEXT,bucket TEXT,installation_id TEXT,site_binding TEXT,remove_local INT DEFAULT 0,delivery_origin TEXT,encrypted_credentials TEXT,revision TEXT)',
 );
@@ -117,7 +117,7 @@ try {
   $request['revision'] = $rotated['revision'];
   $request['accountId'] = str_repeat('c', 32);
   $pdo
-    ->prepare('INSERT INTO media_offload_objects VALUES (?)')
+    ->prepare('INSERT INTO media_offload_objects(storage_id) VALUES (?)')
     ->execute([VonCmsMediaOffloadConfig::storageId($rotated)]);
   try {
     VonCmsMediaOffloadConfig::save($pdo, $request);
@@ -180,6 +180,47 @@ try {
     }
     configCheck($reason === $expected, "setup test reports {$expected}, not {$reason}");
   }
+  // Removing the saved connection: never with an old screen, while R2 is on, or with images in R2.
+  $saved = (string) VonCmsMediaOffloadConfig::read($pdo)['revision'];
+  $refused = static function (string $revision) use ($pdo): bool {
+    try {
+      VonCmsMediaOffloadConfig::forget($pdo, $revision);
+    } catch (RuntimeException $error) {
+      return $error->getCode() === 409 && VonCmsMediaOffloadConfig::read($pdo) !== null;
+    }
+    return false;
+  };
+  configCheck($refused('old'), 'an old screen does not remove the connection');
+  $pdo->exec('UPDATE media_offload_config SET enabled=1');
+  configCheck($refused($saved), 'a connection in use is not removed');
+  $pdo->exec('UPDATE media_offload_config SET enabled=0');
+  foreach (['active', 'deleting'] as $state) {
+    $pdo->exec("INSERT INTO media_offload_objects VALUES('any','{$state}')");
+    configCheck(
+      $refused($saved) && VonCmsMediaOffloadConfig::status($pdo)['inUse'],
+      "{$state} images keep their connection",
+    );
+    $pdo->exec('DELETE FROM media_offload_objects');
+  }
+  // Uploads that never finished are not shown from R2, so they do not hold the details.
+  $pdo->exec("INSERT INTO media_offload_objects VALUES('any','pending'),('any','verified')");
+  configCheck(!VonCmsMediaOffloadConfig::status($pdo)['inUse'], 'failed uploads are not in use');
+  VonCmsMediaOffloadConfig::forget($pdo, $saved);
+  configCheck(
+    (int) $pdo->query('SELECT COUNT(*) FROM media_offload_objects')->fetchColumn() === 0,
+    'records of failed uploads go as well',
+  );
+  $status = VonCmsMediaOffloadConfig::status($pdo);
+  configCheck(
+    (int) $pdo->query('SELECT COUNT(*) FROM media_offload_config')->fetchColumn() === 0 &&
+      !$status['accessKeyConfigured'] &&
+      !$status['secretConfigured'] &&
+      $status['accountId'] === '' &&
+      $status['revision'] === '',
+    'the connection and both keys are gone',
+  );
+  VonCmsMediaOffloadConfig::save($pdo, ['revision' => '', 'euJurisdiction' => false] + $request);
+  configCheck(VonCmsMediaOffloadConfig::status($pdo)['keysReadable'], 'R2 can be set up again');
 } finally {
   foreach (glob($temporary . '/*') ?: [] as $file) {
     if (is_file($file)) {

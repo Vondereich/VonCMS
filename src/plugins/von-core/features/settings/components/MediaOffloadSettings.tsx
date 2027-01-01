@@ -14,6 +14,7 @@ interface OffloadConfiguration {
   accessKeyConfigured: boolean;
   secretConfigured: boolean;
   revision: string;
+  inUse: boolean;
 }
 
 interface ImageCounts {
@@ -207,6 +208,21 @@ export function MediaOffloadSettings({
     run(async () => {
       await post({ action: 'connect', kind, revision: configuration?.revision });
       return 'Site confirmed. Turn on R2 when you are ready.';
+    });
+
+  const forget = () =>
+    run(async () => {
+      if (
+        !window.confirm(
+          'Remove the Account ID, bucket, image address and both keys from this site? The bucket and any files left in it stay in Cloudflare. Delete the API token there if you no longer need it.'
+        )
+      ) {
+        return '';
+      }
+      await post({ action: 'forget', revision: configuration?.revision });
+      setAccessKey('');
+      setSecretKey('');
+      return 'Saved R2 details removed.';
     });
 
   const sendImages = () =>
@@ -462,7 +478,22 @@ export function MediaOffloadSettings({
             >
               {configuration.enabled ? 'Turn off R2' : 'Save without turning on'}
             </button>
+            {!configuration.enabled && configuration.revision && !configuration.inUse && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void forget()}
+                className={secondaryButton}
+              >
+                Remove saved details
+              </button>
+            )}
           </div>
+          {!configuration.enabled && configuration.inUse && (
+            <p className={helpClass}>
+              The saved details cannot be removed yet, because images in R2 still need them.
+            </p>
+          )}
           {images && (configuration.enabled || images.sent > 0) && (
             <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-admin-border">
               <p className="text-sm text-slate-700 dark:text-slate-300">

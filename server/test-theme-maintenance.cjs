@@ -5226,6 +5226,8 @@ async function checkMediaStorageSafety() {
     await flush();
     return {
       posts,
+      has: (label) =>
+        walk(draw(), (node) => node.type === 'button' && node.props.children === label).length > 0,
       press: async (label) => {
         walk(
           draw(),
@@ -5262,6 +5264,19 @@ async function checkMediaStorageSafety() {
   await r2.press('Test and turn on R2');
   assert.equal(questions.length, 0, 'keeping server copies needs no question');
   assert.equal(r2.posts.at(-1).enabled, true);
+  assert.equal(r2.has('Remove saved details'), false, 'not offered while R2 is on');
+  r2 = await open({ enabled: false, revision: '' });
+  assert.equal(r2.has('Remove saved details'), false, 'nothing is saved yet');
+  r2 = await open({ enabled: false, inUse: true });
+  assert.equal(r2.has('Remove saved details'), false, 'images in R2 need the details');
+  r2 = await open({ enabled: false });
+  answer = false;
+  await r2.press('Remove saved details');
+  assert.match(questions.pop(), /both keys/);
+  assert.equal(r2.posts.length, 0, 'cancel keeps the details');
+  answer = true;
+  await r2.press('Remove saved details');
+  assert.deepEqual(r2.posts.at(-1), { action: 'forget', revision: '1' });
   console.log(
     'PASS Media Storage Safety Runtime: a new CDN must show a real image before it is saved, leaving a CDN or R2 and dropping server copies are explained and can be cancelled; image, network and R2 transport were isolated.'
   );

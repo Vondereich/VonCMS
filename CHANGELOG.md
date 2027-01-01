@@ -2,11 +2,11 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.29.1] - Unreleased
+### [v1.29.1] - 2027-01-01
 
 #### Image storage
 
-- **Cloudflare R2 (Experimental).** New images can be stored in and shown from your own R2 bucket, set up in Settings > Media > Storage. It is off by default, and nothing changes for sites that do not use it. If R2 does not answer, the upload still succeeds and the image stays on your server until you send it. The same screen can send older library images, check that stored images are still there, and stop keeping new images on your server. It has not yet been confirmed with a live Cloudflare account, so try it with a test bucket first. See the [R2 guide](docs/MEDIA-STORAGE.md).
+- **Cloudflare R2 (Experimental).** New images can be stored in and shown from your own R2 bucket, set up in Settings > Media > Storage. It is off by default, and nothing changes for sites that do not use it. If R2 does not answer, the upload still succeeds and the image stays on your server until you send it. The same screen can send older library images, check that stored images are still there, stop keeping new images on your server, and remove the saved account details and keys once no image is left in R2. It has not yet been confirmed with a live Cloudflare account, so try it with a test bucket first. See the [R2 guide](docs/MEDIA-STORAGE.md).
 - **One clear storage choice.** Settings > Media > Storage asks where new images go: this server only, this server with a CDN, or Cloudflare R2. It shows only the fields and guide for that choice, and one line says what happens now.
 - **Safer storage changes.** A new CDN address is tested first by loading one of your images through it, and is not saved if that fails. If there is no suitable image to test with, you are asked whether to save it untested. Leaving a CDN, turning R2 off, or no longer keeping server copies first explains what older images still need.
 - **Copies and restored backups.** A copied site or a restored database shows its R2 images but sends and deletes nothing until you confirm what the site is, so a staging copy cannot delete the original's images.
