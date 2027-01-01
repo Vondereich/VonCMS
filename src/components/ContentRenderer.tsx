@@ -3,6 +3,8 @@ import ContactFormRenderer from './ContactFormRenderer';
 import { applyLazyLoad, sanitizeHtml } from '../utils/security';
 import { useSettings } from '../hooks/useSettings';
 import { useIsSkeleton } from './skeletonContext';
+import { useArticleToc } from '../hooks/useArticleToc';
+import ArticleTocBox from './ArticleTocBox';
 import type { MediaConfig } from '../types';
 
 interface ContentRendererProps {
@@ -29,8 +31,14 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
   mediaPerformance,
 }) => {
   const { settings } = useSettings();
-  const html = useIsSkeleton() ? SKELETON_HTML : contentHtml;
+  const isSkeleton = useIsSkeleton();
   const rootRef = useRef<HTMLDivElement>(null);
+  const toc = useArticleToc(!!articleMedia && !isSkeleton, contentHtml, rootRef);
+  const html = isSkeleton ? SKELETON_HTML : (toc?.html ?? contentHtml);
+  const tocBox = toc && toc.items.length > 0 && (
+    // A new article starts with an open box.
+    <ArticleTocBox key={toc.items.map((item) => item.id).join(' ')} items={toc.items} />
+  );
 
   // Apply lazy loading based on media settings
   const mediaPerf = mediaPerformance ?? settings?.media?.performance;
@@ -76,7 +84,9 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
         className={className}
         style={style}
         data-voncms-article-body={articleMedia || undefined}
+        data-voncms-article-toc={toc ? true : undefined}
       >
+        {tocBox}
         {parts.map((part, index) => {
           // Match the ID from the captured group
           const match = part.match(
@@ -112,6 +122,7 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
       className={className}
       style={style}
       data-voncms-article-body={articleMedia || undefined}
+      data-voncms-article-toc={toc ? true : undefined}
     >
       <style>{`
         .prose h1, .voncms-content h1 { font-size: 2.25rem !important; font-weight: 800; line-height: 1.2; margin-bottom: 0.8em; }
@@ -273,6 +284,7 @@ const ContentRenderer: React.FC<ContentRendererProps> = ({
           .prose h6, .voncms-content h6 { font-size: 0.875rem !important; }
         }
       `}</style>
+      {tocBox}
       <div
         className="voncms-content overflow-x-auto [&>p]:mb-3 [&>*:last-child]:mb-0"
         // nosemgrep: react-dangerouslysetinnerhtml -- post/page content is sanitized via sanitizeHtml before rendering.

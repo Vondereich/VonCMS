@@ -2,6 +2,22 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.29.2] - Unreleased
+
+#### Public pages and themes
+
+- **Automatic table of contents.** Tick **Enable automatic TOC** in Settings > General to show a foldable contents box in every post with at least 3 H2 or H3 headings. It works in all six themes, sits after an AI Summary placed at the top, and needs no change to older articles: the box and its link targets are made while the post is shown, and nothing is written to saved content. The switch is off for new and upgraded sites. While it is off, articles are shown exactly as before.
+- **Your own contents list stays the only one.** A post that already has a list of links to its headings gets no second box. If such a list lost its targets when it was pasted into the editor, the links work again when the label matches exactly one heading. Links inside ordinary sentences do not count as a list. A list that the editor removed completely is not rebuilt; the automatic box is shown instead. Repeated or unclear titles are left alone.
+
+#### Media
+
+- **Pictures named like a small copy.** A picture such as `photo_480w.jpg` is now treated as the small copy of `photo.jpg` only when its size fits too. Other pictures with such a name are found by Find Images, are no longer sent to phones in place of the real image, and are not sent to Cloudflare R2 as one of its sizes.
+- **Clearer delete message.** After deleting an image, the message says how many small copies were kept because something still uses them.
+
+#### Development
+
+- **Dependency refresh.** Updates the Inter font to 6.0.3.
+
 ### [v1.29.1] - 2027-01-01
 
 #### Image storage

@@ -1,7 +1,7 @@
 {
   "name": "von-cms",
   "private": true,
-  "version": "1.29.1",
+  "version": "1.29.2",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -64,7 +64,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/inter": "^6.0.3",
     "@prettier/plugin-php": "^0.26.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",

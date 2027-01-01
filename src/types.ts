@@ -557,6 +557,7 @@ export interface SiteSettings {
     avatar?: string;
   };
   discussionEnabled?: boolean;
+  autoTocEnabled?: boolean; // Contents box in single posts; off when missing
   logoUrl?: string;
   headerIdentityMode?: HeaderIdentityMode;
   useLogoAsTitle?: boolean; // Legacy compatibility for sites saved before v1.26.6

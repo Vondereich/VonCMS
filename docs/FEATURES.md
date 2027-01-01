@@ -1,10 +1,10 @@
 # VonCMS Features
 
-> VonCMS v1.29.1 feature baseline for the Banyan Root line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
+> VonCMS v1.29.2 feature baseline for the Banyan Root line. For version-specific changes, see the [changelog](../CHANGELOG.md). For earlier installations and Database Repair requirements, see [Upgrade](UPGRADE.md).
 
 Lean Public Settings sends visitors only the active bundled theme's namespace and shared appearance fields. Explicitly disabled Ads and Newsletter omit unused presentation content without losing their OFF controls. Inactive configuration stays saved and available in authorized Admin reads; reactivation does not require entering it again. Public reads never write this reduced snapshot back to storage. This is a payload optimization, not full-page caching or a change to permissions.
 
-## Introduction to VonCMS v1.29.1 "Banyan Root"
+## Introduction to VonCMS v1.29.2 "Banyan Root"
 
 ### Publishing should not feel like plugin maintenance.
 
@@ -49,7 +49,7 @@ It's not trying to be everything. It's trying to be **the right thing** for peop
 - **Your data. Your server. Your rules.** VonCMS keeps your content on your hosting and under your control instead of pushing you into someone else's platform model.
 - **Built for publishers first.** From the admin dashboard to the editor to the theme system, the product is meant to reduce friction for the people doing the publishing work.
 
-### VonCMS v1.29.1 "Banyan Root"
+### VonCMS v1.29.2 "Banyan Root"
 
 _"Banyan Root" - the v1.29.x series, following v1.28.x "The BluePrint"._
 
@@ -136,7 +136,7 @@ VonCMS tries to keep the operating model simple: one publish stack, one hosting 
 
 | Detail          | Value                                     |
 | --------------- | ----------------------------------------- |
-| Package version | `v1.29.1 "Banyan Root"`                   |
+| Package version | `v1.29.2 "Banyan Root"`                   |
 | Minimum PHP     | `8.2+`, with `8.3+` recommended           |
 | Architecture    | React 19 frontend + PHP API backend       |
 | Hosting         | Shared hosting, cPanel, VPS - your choice |
@@ -167,6 +167,7 @@ The admin dashboard is where you'll spend most of your time. It should feel good
 - **Publish anywhere** - phone and tablet editors keep Write, Publish, and AI controls in one workflow with persistent Draft and Publish/Schedule/Update actions.
 - **Responsive administration** - navigation becomes a touch-safe drawer on smaller screens, while content, users, media, newsletter, security, settings, and maintenance tools adapt without dropping actions.
 - **Consistent public dates** - choose one long, short, numeric, or ISO-style display format in General Settings and every bundled homepage, single post, profile activity, comment timestamp, sidebar, and related-post surface follows it without changing feed, schema, permalink, or stored timestamp formats.
+- **Automatic table of contents** - one switch in General Settings adds a foldable contents box to posts with at least three H2 or H3 headings, in every bundled theme, without changing saved articles.
 - **Consistent admin dialogs** - editor previews, media lightboxes, extension settings, redirects, users, and updates share a blurred, keyboard-safe, viewport-bounded popup layer.
 - **Post manager** - create, edit, schedule, archive, and review Writer submissions without changing the original author.
 - **Page manager** - static pages with the same editor experience.

@@ -6,6 +6,7 @@ import { PluginSlot } from '../plugins/registry';
 import { API } from '../../../../config/site.config';
 import { applyContentImageSizes } from '../../../../utils/contentImageSizes';
 import { vonFetch } from '../../../../utils/api';
+import { ArticleTocContext } from '../../../../components/articleTocContext';
 import { GlobalLightbox } from '../../../../components/GlobalLightbox';
 import { CookieBanner } from '../../../../components/CookieBanner';
 import PublicRouteLoader from '../../../../components/PublicRouteLoader';
@@ -29,6 +30,8 @@ interface PublicSiteProps {
   pages?: Page[];
   user: User | null;
   isAuthLoading?: boolean;
+  /** The view was opened with Back or Forward. */
+  isReturnVisit?: boolean;
   comments: Comment[];
   allUsers: User[];
   settings: SiteSettings;
@@ -282,14 +285,22 @@ const PublicSite: React.FC<PublicSiteProps> = (props) => {
       />
 
       {LayoutComponent ? (
-        <LayoutComponent
-          {...props}
-          selectedPost={selectedPost}
-          selectedPage={selectedPage}
-          settings={themeSettings}
-          selectedProfile={props.isRoutePending ? null : props.selectedProfile}
-          onPageClick={props.onPageClick || (() => {})}
-        />
+        <ArticleTocContext
+          value={
+            props.settings.autoTocEnabled === true &&
+            currentView === 'single-post' &&
+            (props.isReturnVisit ? 'return' : 'visit')
+          }
+        >
+          <LayoutComponent
+            {...props}
+            selectedPost={selectedPost}
+            selectedPage={selectedPage}
+            settings={themeSettings}
+            selectedProfile={props.isRoutePending ? null : props.selectedProfile}
+            onPageClick={props.onPageClick || (() => {})}
+          />
+        </ArticleTocContext>
       ) : (
         <PublicRouteLoader />
       )}

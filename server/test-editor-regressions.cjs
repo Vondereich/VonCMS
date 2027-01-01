@@ -1915,6 +1915,33 @@ async function checkMediaDraftOwnership() {
   scope.lightboxIndex = null;
   sync();
   assert.equal(draft.id, '', 'closing an unselected lightbox clears ownership');
+
+  // Small copies that something else uses stay on the server; the message has to say so.
+  for (const [kept, expected] of [
+    [[0, undefined], 'Deleted 2 file(s)'],
+    [[0, 1], 'Deleted 2 file(s). 1 small copy was kept because something still uses it.'],
+    [[1, 2], 'Deleted 2 file(s). 3 small copies were kept because something still uses them.'],
+  ]) {
+    const messages = [];
+    const replies = kept.map((keptVariants) => ({ success: true, keptVariants }));
+    await handler(file, 'handleDelete', {
+      canManageMediaDestructiveActions: true,
+      media: [
+        { id: 'a', path: 'a.jpg' },
+        { id: 'b', path: 'b.jpg' },
+      ],
+      confirm: () => true,
+      setIsDeleting: noop,
+      setSelectedItems: noop,
+      fetchMedia: async () => {},
+      pagination: { currentPage: 1 },
+      searchQuery: '',
+      API: { deleteMedia: '/fixture/delete' },
+      vonFetch: async () => ({ status: 200, json: async () => replies.shift() }),
+      toast: { success: (message) => messages.push(message), error: assert.fail },
+    })(['a', 'b']);
+    assert.deepEqual(messages, [expected]);
+  }
 }
 
 async function checkSecurityRefreshQuery() {

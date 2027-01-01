@@ -953,6 +953,7 @@ foreach($uses as $use=>$undo) {
   if(voncms_unused_media_paths($pdo,['one_480w.webp','one_960w.webp'])!==['one_960w.webp']) $faults[]='use is not recognized: '.$use;
   $cleanRelativePath='one.webp'; $uploadsDir=$uploads.'/'; $isRegisteredGeneratedVariant=false; $run('rebuildResponsiveVariants');
   eval($deleteCopies);
+  if(($keptVariantCount??null)!==1) $faults[]='a copy that stays is not counted: '.json_encode($keptVariantCount??null);
   if($generatedVariantRelativePaths!==['one_960w.webp']) $faults[]='deleting the original takes a copy in use along: '.json_encode($generatedVariantRelativePaths);
   $pdo->exec($undo); $run('rebuildResponsiveVariants');
 }

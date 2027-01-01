@@ -10,6 +10,9 @@ const net = require('node:net');
 const ts = require('typescript');
 const { matchRoutes } = require('react-router');
 const root = path.resolve(__dirname, '..');
+const articleToc = process.argv.includes('--toc')
+  ? require('./integration/article-toc-browser.cjs')
+  : null;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const baseline = process.env.VONCMS_ROUTING_BASELINE;
 const app = baseline
@@ -348,12 +351,15 @@ async function browser() {
       if(endpoint==='api.php')return reply({success:true,csrf_token:'fixture-only',installed:true});
       if(endpoint==='get_post.php'){
         const token=u.searchParams.get('slug');
+        const tocPost=(${JSON.stringify(articleToc?.posts || [])}).find(item=>item.slug===token||item.id===u.searchParams.get('id'));
+        if(tocPost)return reply({success:true,post:{...post,...tocPost}});
         if(token==='704')return reply({success:true,post:{...post,id:'705',slug:'704',category:'Page',title:'Legacy Page category article',content:'<p>Correct legacy category Post body.</p>'}});
         if(params.get('qaType')==='fallback' && u.searchParams.get('id')==='704')return reply({success:true,post:{...post,id:'704',slug:'docs',title:'Fallback docs Post',content:'<p>Correct fallback Post body.</p>'}});
         if(u.searchParams.get('id')==='0'||(token==='0'&&params.get('qaType')==='page'))return reply({success:false});
         if(['0','00','0002','+1','1e3'].includes(token))return reply({success:true,post:{...post,id:'702',slug:token,title:'Literal slug '+token,content:'<p>Literal slug body '+token+'</p>'}});
         return reply({success:true,post});
       }
+      if(endpoint==='get_posts.php'&&launchParams.get('toc'))return reply({success:true,posts:(${JSON.stringify(articleToc?.posts || [])}).map(item=>({...post,...item,content:''})),meta:{total:4,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:u.searchParams.get('category')?{...post,id:'710',slug:'category-only-result',title:'Category only result'}:post,...(launchParams.get('projects')&&!u.search.includes('category=')?[{...post,id:'711',slug:'sports-project',title:'Sports project',category:'Sports'}]:[])],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_pages.php'){
         if(params.get('qaType')==='fallback'){
@@ -481,6 +487,7 @@ async function browser() {
                 analytics: { cookieConsent: false, measurementMode: 'strict' },
                 theme: { primaryColor: '#123456' },
               };
+              if (articleToc) articleToc.applySettings(settings, url.searchParams);
               const missing =
                 url.searchParams.get('boot404') === '1' ||
                 (process.argv.includes('--profile-card') &&
@@ -490,7 +497,7 @@ async function browser() {
               const state = missing ? { status: 'not_found', slug } : undefined;
               const html = await vite.transformIndexHtml(
                 req.url,
-                '<!doctype html><html><head><meta name="voncms-tracking" content="excluded"><meta name="robots" content="noindex, follow"></head><body><div id="root"></div><script>window.VON_BASE=' +
+                '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="voncms-tracking" content="excluded"><meta name="robots" content="noindex, follow"></head><body><div id="root"></div><script>window.VON_BASE=' +
                   JSON.stringify(base) +
                   ';window.__INITIAL_SETTINGS__=' +
                   JSON.stringify(settings) +
@@ -705,6 +712,11 @@ async function browser() {
       return;
     }
     const visible404 = 'document.body.innerText.includes("This Page Isn\'t Available")';
+    if (articleToc) {
+      await articleToc.run({ navigate, wait, evaluate, send, check, pause });
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
     if (process.argv.includes('--scroll-top')) {
       // The view must reach the top together with the new page. Moving the old page first
       // shows the start of the article for a moment before the homepage replaces it.
@@ -1625,6 +1637,7 @@ async function apache() {
     process.argv.includes('--browser') ||
     process.argv.includes('--discussion') ||
     process.argv.includes('--scroll-top') ||
+    process.argv.includes('--toc') ||
     process.argv.includes('--promo-header') ||
     process.argv.includes('--profile-card')
   )
@@ -1637,6 +1650,7 @@ async function apache() {
       (process.argv.includes('--browser') ||
       process.argv.includes('--discussion') ||
       process.argv.includes('--scroll-top') ||
+      process.argv.includes('--toc') ||
       process.argv.includes('--promo-header') ||
       process.argv.includes('--profile-card')
         ? ' (actual App, synthetic API, real Chrome)'

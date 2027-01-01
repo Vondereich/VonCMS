@@ -168,6 +168,7 @@ function voncms_settings_mappings(): array
     ['ogImageUrl', 'general', 'og_image_url', 'string', true], // Social Share Image
     ['ogImageSquareUrl', 'general', 'og_image_square_url', 'string', true], // Social Share Square (WhatsApp)
     ['discussionEnabled', 'general', 'discussion_enabled', 'boolean', true],
+    ['autoTocEnabled', 'general', 'auto_toc_enabled', 'boolean', true],
     ['registrationEnabled', 'general', 'registration_enabled', 'boolean', true],
     ['permalinkStructure', 'general', 'permalink_structure', 'string', true],
     ['spamKeywords', 'general', 'spam_keywords', 'string'],

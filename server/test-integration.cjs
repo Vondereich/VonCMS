@@ -14319,9 +14319,11 @@ if (
   themeSkeletonContent.includes('aria-hidden="true" inert') &&
   themeSkeletonContent.includes("role: 'status', 'aria-label': label, 'aria-busy': true") &&
   themeSkeletonContent.includes('<SkeletonContext value={true}>') &&
-  read('src/components/ContentRenderer.tsx').includes(
-    'useIsSkeleton() ? SKELETON_HTML : contentHtml'
-  ) &&
+  [
+    'const isSkeleton = useIsSkeleton();',
+    'useArticleToc(!!articleMedia && !isSkeleton, contentHtml, rootRef)',
+    'const html = isSkeleton ? SKELETON_HTML : (toc?.html ?? contentHtml);',
+  ].every((line) => read('src/components/ContentRenderer.tsx').includes(line)) &&
   read('src/plugins/von-core/features/public/components/Sidebar.tsx').includes(
     '<ThemeSkeleton active={isWaiting}>'
   ) &&
@@ -19457,6 +19459,16 @@ if (phpBinary) {
   )
     pass(svgLogoProbe.stdout.trim().replace(/^PASS /, ''));
   else fail('SVG logo profile: ' + (svgLogoProbe.stderr || svgLogoProbe.stdout).trim());
+}
+if (phpBinary) {
+  const copyNamesProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/media/small-copy-names.php')],
+    { encoding: 'utf8' }
+  );
+  if (copyNamesProbe.status === 0 && copyNamesProbe.stdout.startsWith('PASS '))
+    pass(copyNamesProbe.stdout.trim().replace(/^PASS /, ''));
+  else fail('Small copy names: ' + (copyNamesProbe.stderr || copyNamesProbe.stdout).trim());
 }
 if (phpBinary) {
   const hardeningProbe = spawnSync(
