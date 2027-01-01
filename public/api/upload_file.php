@@ -26,6 +26,7 @@ require_once __DIR__ . '/../media_variants.php';
 require_once __DIR__ . '/ImageProcessor.php';
 require_once __DIR__ . '/media/LocationMetadata.php';
 require_once __DIR__ . '/../core/SettingsStorage.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 voncms_apply_site_timezone($pdo ?? null);
 
 function voncms_build_cdn_media_url(string $cdnUrl, string $relativePath): string
@@ -452,10 +453,45 @@ if (move_uploaded_file($file['tmp_name'], $targetPath)) {
     }
   }
 
+  // The upload is complete and usable here. Sending it to remote storage has its own time
+  // limit; an image that is not sent stays local and waits for Settings > Media > Storage.
+  $remote = null;
+  if (!$isSystemUpload && !$isSvgLogo && isset($pdo) && (int) $mediaId > 0) {
+    try {
+      $offload = VonCmsMediaOffloadConfig::read($pdo);
+      if ($offload !== null && $offload['enabled'] === 1) {
+        // Do not hold the user's other requests while the image is being sent.
+        session_write_close();
+        $uploadsDirectory = dirname(__DIR__) . '/uploads/';
+        if (
+          VonCmsMediaOffloadService::send(
+            $pdo,
+            (int) $mediaId,
+            $relativePath,
+            $uploadsDirectory,
+            microtime(true) + 20,
+          )
+        ) {
+          $remote = VonCmsMediaOffloadService::active($pdo, $relativePath);
+          if ($remote !== null && $offload['remove_local'] === 1) {
+            VonCmsMediaOffloadService::removeLocalCopies($pdo, $relativePath, $uploadsDirectory);
+          }
+        }
+      }
+    } catch (Throwable $error) {
+      error_log('VonCMS media storage: image kept on this server: ' . $error->getMessage());
+    }
+  }
+
   // Build final URL with optional CDN prefix
   $finalUrl = $urlPrefix . $filename;
   $finalImageSrcSet = null;
-  if ($cdnUrl !== null) {
+  if ($remote !== null) {
+    $finalUrl = $remote['delivery_url'];
+    if ($webpUrl !== null && $extension === 'webp') {
+      $webpUrl = $finalUrl;
+    }
+  } elseif ($cdnUrl !== null) {
     // CDN URL configured - prefix all URLs
     $finalUrl = voncms_build_cdn_media_url($cdnUrl, $relativePath);
     if ($webpUrl !== null) {
@@ -507,7 +543,8 @@ if (move_uploaded_file($file['tmp_name'], $targetPath)) {
     'extension' => $extension,
     'uploadedAt' => date('Y-m-d'),
     'id' => $mediaId,
-    'cdnEnabled' => $cdnUrl !== null,
+    'cdnEnabled' => $remote !== null || $cdnUrl !== null,
+    'mediaStorage' => $remote !== null ? 'r2' : 'local',
     'processed' =>
       $processResult !== null
         ? [

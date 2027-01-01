@@ -28,6 +28,7 @@ if (file_exists(__DIR__ . '/../von_config.php')) {
 require_once __DIR__ . '/../media_variants.php';
 require_once __DIR__ . '/ImageProcessor.php';
 require_once __DIR__ . '/media_library_filter_helper.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 require_once __DIR__ . '/role_capability_helper.php';
 
 SessionManager::requirePrimaryAdmin();
@@ -70,17 +71,19 @@ function formatMediaToolBytes(int $bytes): string
   return number_format($bytes / 1024, 2) . ' KB';
 }
 
-/** @return array{maxWidth: int, quality: int, responsiveWidths: array<int,int>} */
+/** @return array{maxWidth: int, quality: int, ownAddresses: list<string>, responsiveWidths: array<int,int>} */
 function getResponsiveVariantConfig(): array
 {
   $maxWidth = 1920;
   $quality = 85;
+  $ownAddresses = ['//' . DataBoundary::serverString('HTTP_HOST', '')];
   $settingsFile = dirname(__DIR__) . '/data/site_settings.json';
 
   if (file_exists($settingsFile)) {
     $rawSettings = file_get_contents($settingsFile);
     $settings = is_string($rawSettings) ? json_decode($rawSettings, true) : null;
-    $media = is_array($settings) && is_array($settings['media'] ?? null) ? $settings['media'] : [];
+    $settings = is_array($settings) ? $settings : [];
+    $media = is_array($settings['media'] ?? null) ? $settings['media'] : [];
     $optimization = is_array($media['optimization'] ?? null) ? $media['optimization'] : [];
     $maxWidth = is_numeric($optimization['maxWidth'] ?? null)
       ? (int) $optimization['maxWidth']
@@ -90,11 +93,18 @@ function getResponsiveVariantConfig(): array
       : 'medium';
     $qualityMap = ['low' => 90, 'medium' => 75, 'high' => 60];
     $quality = (int) ($qualityMap[$compressionLevel] ?? 85);
+    $storage = is_array($media['storage'] ?? null) ? $media['storage'] : [];
+    foreach ([$settings['domainUrl'] ?? '', $storage['cdnUrl'] ?? ''] as $address) {
+      if (is_string($address)) {
+        $ownAddresses[] = $address;
+      }
+    }
   }
 
   return [
     'maxWidth' => $maxWidth,
     'quality' => $quality,
+    'ownAddresses' => $ownAddresses,
     'responsiveWidths' => voncms_get_responsive_widths($maxWidth),
   ];
 }
@@ -267,7 +277,7 @@ function buildMediaCleanupPath(string $uploadsDir, string $relativePath): ?strin
   return voncms_resolve_media_path_within_uploads($relativePath, $uploadsDir);
 }
 
-/** @return list<string> */
+/** @return list<string> Lowercase, because some disks ignore capitals. */
 function getReferencedUploadRelativePaths(): array
 {
   global $pdo;
@@ -282,7 +292,7 @@ function getReferencedUploadRelativePaths(): array
   if ($tableCheck === false) {
     throw new RuntimeException('Unable to verify the media index before cleanup.');
   }
-  if ($tableCheck->rowCount() > 0) {
+  if ($tableCheck->fetchColumn() !== false) {
     $stmt = $pdo->query('SELECT filepath FROM media WHERE filepath IS NOT NULL AND filepath <> ""');
     if ($stmt === false) {
       throw new RuntimeException('Unable to read the media index before cleanup.');
@@ -295,73 +305,9 @@ function getReferencedUploadRelativePaths(): array
     }
   }
 
-  $settingsStmt = $pdo->query(
-    'SELECT setting_value FROM settings WHERE setting_value IS NOT NULL AND setting_value <> ""',
-  );
-  if ($settingsStmt === false) {
-    throw new RuntimeException('Unable to scan settings media references before cleanup.');
-  }
-  foreach (DataBoundary::column($settingsStmt->fetchAll(PDO::FETCH_COLUMN)) as $settingValue) {
-    $settingText = str_replace('\/', '/', (string) $settingValue);
-    $relativePath = voncms_resolve_upload_relative_path($settingText);
-    if ($relativePath !== null) {
-      $paths[] = $relativePath;
-    }
-    array_push($paths, ...voncms_collect_upload_references($settingText));
-  }
+  array_push($paths, ...voncms_used_upload_paths($pdo));
 
-  $usersStmt = $pdo->query('SELECT avatar FROM users WHERE avatar IS NOT NULL AND avatar <> ""');
-  if ($usersStmt === false) {
-    throw new RuntimeException('Unable to scan user avatar references before cleanup.');
-  }
-  foreach (DataBoundary::column($usersStmt->fetchAll(PDO::FETCH_COLUMN)) as $avatar) {
-    $relativePath = voncms_resolve_upload_relative_path((string) $avatar);
-    if ($relativePath !== null) {
-      $paths[] = $relativePath;
-    }
-  }
-
-  // Scan posts in chunks to avoid loading all content into memory
-  $chunkSize = 200;
-  $offset = 0;
-  do {
-    $postsStmt = $pdo->prepare('SELECT content, image_url FROM posts LIMIT :limit OFFSET :offset');
-    $postsStmt->bindValue(':limit', $chunkSize, PDO::PARAM_INT);
-    $postsStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
-    if (!$postsStmt->execute()) {
-      throw new RuntimeException('Unable to scan post media references before cleanup.');
-    }
-    $rows = DataBoundary::rows($postsStmt->fetchAll(PDO::FETCH_ASSOC));
-    foreach ($rows as $post) {
-      $imageUrl = trim((string) ($post['image_url'] ?? ''));
-      if ($imageUrl !== '') {
-        $relativePath = voncms_resolve_upload_relative_path($imageUrl);
-        if ($relativePath !== null) {
-          $paths[] = $relativePath;
-        }
-      }
-      array_push($paths, ...voncms_collect_upload_references((string) ($post['content'] ?? '')));
-    }
-    $offset += $chunkSize;
-  } while (count($rows) === $chunkSize);
-
-  // Scan pages in chunks
-  $offset = 0;
-  do {
-    $pagesStmt = $pdo->prepare('SELECT content FROM pages LIMIT :limit OFFSET :offset');
-    $pagesStmt->bindValue(':limit', $chunkSize, PDO::PARAM_INT);
-    $pagesStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
-    if (!$pagesStmt->execute()) {
-      throw new RuntimeException('Unable to scan page media references before cleanup.');
-    }
-    $rows = DataBoundary::rows($pagesStmt->fetchAll(PDO::FETCH_ASSOC));
-    foreach ($rows as $page) {
-      array_push($paths, ...voncms_collect_upload_references((string) ($page['content'] ?? '')));
-    }
-    $offset += $chunkSize;
-  } while (count($rows) === $chunkSize);
-
-  $paths = array_values(array_unique(array_filter($paths)));
+  $paths = array_values(array_unique(array_map('mb_strtolower', array_filter($paths))));
   sort($paths, SORT_STRING);
 
   return $paths;
@@ -397,6 +343,7 @@ function isMediaPathReferenced(
   array $referencedPaths,
   array $referencedBases,
 ): bool {
+  $relativePath = mb_strtolower($relativePath);
   if (in_array($relativePath, $referencedPaths, true)) {
     return true;
   }
@@ -412,12 +359,32 @@ function isMediaPathReferenced(
   return in_array($fileBaseWithDir, $referencedBases, true);
 }
 
-/** @return array{uploadsDir: string|null, sources: list<string>, variants: list<array{path: string, source: string, size: int, modified: string}>} */
-function collectResponsiveVariantInventory(): array
+/**
+ * The recorded copies that nothing links to directly. The others stay on the server.
+ *
+ * @return array{uploadsDir: string|null, sources: list<string>, variants: list<array{path: string, source: string, size: int, modified: string}>, keptCount: int}
+ */
+function collectResponsiveVariantInventory(PDO $pdo): array
 {
-  return voncms_collect_registered_generated_media_variant_inventory(
+  $inventory = voncms_collect_registered_generated_media_variant_inventory(
     dirname(__DIR__) . '/uploads/',
   );
+  $all = $inventory['variants'];
+  $unused = array_flip(voncms_unused_media_paths($pdo, array_column($all, 'path')));
+  $inventory['variants'] = array_values(
+    array_filter($all, static fn(array $variant): bool => isset($unused[$variant['path']])),
+  );
+  return $inventory + ['keptCount' => count($all) - count($inventory['variants'])];
+}
+
+function sendResponsiveVariantUsageError(Throwable $error): void
+{
+  error_log('Small copy usage check failed: ' . $error->getMessage());
+  echo json_encode([
+    'success' => false,
+    'error' =>
+      'Could not check which small copies are in use. Nothing was deleted. Run Database Repair, then try again.',
+  ]);
 }
 
 function previewResponsiveVariants(): void
@@ -432,7 +399,12 @@ function previewResponsiveVariants(): void
     return;
   }
 
-  $inventory = collectResponsiveVariantInventory();
+  try {
+    $inventory = collectResponsiveVariantInventory(DataBoundary::database($pdo));
+  } catch (Throwable $error) {
+    sendResponsiveVariantUsageError($error);
+    return;
+  }
   $variants = $inventory['variants'];
   $totalSize = array_sum(array_column($variants, 'size'));
 
@@ -444,6 +416,7 @@ function previewResponsiveVariants(): void
         : 'No generated responsive variants were found for referenced media.',
     'stats' => [
       'count' => count($variants),
+      'keptCount' => $inventory['keptCount'],
       'sourceCount' => count($inventory['sources']),
       'totalSize' => $totalSize,
       'totalSizeFormatted' => formatMediaToolBytes($totalSize),
@@ -454,11 +427,34 @@ function previewResponsiveVariants(): void
 }
 
 /**
- * Rebuild responsive width variants for featured images referenced by posts.
+ * Whether an image address belongs to another website.
+ *
+ * @param list<string> $ownAddresses Addresses of this site; the first is the one in use now.
  */
-function rebuildResponsiveVariants(): void
+function isOtherWebsiteImage(string $imageUrl, array $ownAddresses): bool
+{
+  $hostOf = static function (string $address): string {
+    $host = strtolower(rtrim((string) parse_url($address, PHP_URL_HOST), '.'));
+    if ($host !== '' && function_exists('idn_to_ascii')) {
+      $host = idn_to_ascii($host) ?: $host;
+    }
+    return (string) preg_replace('/^www\./', '', $host);
+  };
+  $host = $hostOf($imageUrl);
+  $own = array_map($hostOf, $ownAddresses);
+  // Without a readable own host, a missing file is reported instead of being hidden.
+  return $host !== '' && ($own[0] ?? '') !== '' && !in_array($host, $own, true);
+}
+
+/**
+ * Rebuild responsive width variants for featured images referenced by posts.
+ *
+ * A large site needs several requests: after $seconds the reply names the post to continue after.
+ */
+function rebuildResponsiveVariants(float $seconds = 15.0): void
 {
   global $pdo;
+  $deadline = microtime(true) + $seconds;
   if (function_exists('set_time_limit')) {
     set_time_limit(0);
   }
@@ -498,14 +494,27 @@ function rebuildResponsiveVariants(): void
       'responsiveWidths' => $responsiveWidths,
     ]);
 
+    $after = is_numeric($_POST['after'] ?? null) ? max(0, (int) $_POST['after']) : 0;
     $stmt = $pdo->query(
-      "SELECT DISTINCT image_url FROM posts WHERE image_url IS NOT NULL AND image_url <> ''",
+      "SELECT MIN(id) AS first_id, image_url FROM posts
+       WHERE image_url IS NOT NULL AND image_url <> ''
+       GROUP BY image_url HAVING MIN(id) > $after ORDER BY first_id",
     );
+    $next = null;
     $processed = 0;
     $skipped = 0;
-    $skippedWebP = 0;
+    $external = 0;
     $errors = 0;
+    $failed = [];
     $results = [];
+    $copies = [];
+    // A file without a record that the Gallery or a post uses is not claimed, whatever it holds.
+    $inUse = null;
+    $mayClaim = static function (string $file) use (&$inUse): bool {
+      $inUse ??= array_flip(getReferencedUploadRelativePaths());
+      $path = voncms_normalize_generated_media_variant_relative_path($file);
+      return $path !== null && !isset($inUse[mb_strtolower($path)]);
+    };
 
     while ($row = DataBoundary::row($stmt->fetch(PDO::FETCH_ASSOC))) {
       $imageUrl = trim((string) ($row['image_url'] ?? ''));
@@ -516,28 +525,45 @@ function rebuildResponsiveVariants(): void
 
       $relativePath = voncms_resolve_upload_relative_path($imageUrl);
       if ($relativePath === null) {
-        $skipped++;
+        isOtherWebsiteImage($imageUrl, $config['ownAddresses']) ? $external++ : $skipped++;
         continue;
       }
 
       $sourcePath = voncms_resolve_media_path_within_uploads($relativePath, $uploadsDir);
       if ($sourcePath === null || !is_file($sourcePath)) {
-        $errors++;
-        continue;
-      }
-
-      // Skip WebP images — GD's WebP decoder can crash with buffer allocation errors
-      // on certain encoded WebP files (especially from WordPress imports).
-      // WebP is already compressed, variants provide minimal benefit.
-      $ext = strtolower(pathinfo($sourcePath, PATHINFO_EXTENSION));
-      if ($ext === 'webp') {
-        $skippedWebP++;
+        // A file can exist while its address is written in URL form, such as my%20photo.jpg.
+        $decodedPath = voncms_resolve_media_path_within_uploads(
+          rawurldecode($relativePath),
+          $uploadsDir,
+        );
+        if (
+          ($decodedPath !== null && is_file($decodedPath)) ||
+          VonCmsMediaOffloadService::hasRecord($pdo, $relativePath)
+        ) {
+          $skipped++;
+        } elseif (isOtherWebsiteImage($imageUrl, $config['ownAddresses'])) {
+          $external++;
+        } else {
+          $errors++;
+          $failed[] = $relativePath;
+        }
         continue;
       }
 
       try {
-        $generated = $processor->generateResponsiveVariants($sourcePath, $responsiveWidths);
+        $generated = $processor->generateResponsiveVariants(
+          $sourcePath,
+          $responsiveWidths,
+          false,
+          $mayClaim,
+        );
         if (!empty($generated)) {
+          $copies[$sourcePath] = $generated;
+        }
+        if ($processor->failedCopies > 0) {
+          $errors++;
+          $failed[] = $relativePath;
+        } elseif (!empty($generated)) {
           $processed++;
           $results[] = [
             'file' => $relativePath,
@@ -549,18 +575,35 @@ function rebuildResponsiveVariants(): void
         }
       } catch (Throwable $e) {
         $errors++;
+        $failed[] = $relativePath;
       }
+      if (microtime(true) >= $deadline) {
+        $next = (int) $row['first_id'];
+        break;
+      }
+    }
+
+    // One save for the whole part: the record of a large site is too big to rewrite per image.
+    if ($copies !== [] && !voncms_record_generated_media_variant_sets($copies, $uploadsDir)) {
+      echo json_encode([
+        'success' => false,
+        'error' =>
+          'Small copies were made, but the list of them could not be saved. Check that the data folder is writable, then press Rebuild again.',
+      ]);
+      return;
     }
 
     echo json_encode([
       'success' => true,
-      'message' => "Responsive variant rebuild complete: $processed updated, $skippedWebP WebP skipped, $skipped unchanged, $errors errors",
+      'message' => "Responsive variant rebuild complete: $processed updated, $external on other websites, $skipped unchanged, $errors errors",
       'stats' => [
         'processed' => $processed,
         'skipped' => $skipped,
-        'skippedWebP' => $skippedWebP,
+        'external' => $external,
         'errors' => $errors,
       ],
+      'next' => $next,
+      'failed' => array_slice(array_values(array_unique($failed)), 0, 50),
       'results' => array_slice($results, 0, 20),
     ]);
   } finally {
@@ -593,7 +636,12 @@ function purgeResponsiveVariants(): void
   }
 
   try {
-    $inventory = collectResponsiveVariantInventory();
+    try {
+      $inventory = collectResponsiveVariantInventory(DataBoundary::database($pdo));
+    } catch (Throwable $error) {
+      sendResponsiveVariantUsageError($error);
+      return;
+    }
     $uploadsDir = $inventory['uploadsDir'];
     $variants = $inventory['variants'];
 
@@ -640,6 +688,7 @@ function purgeResponsiveVariants(): void
           : 'No responsive variants were deleted. Original uploads remain untouched.',
       'stats' => [
         'count' => count($variants),
+        'keptCount' => $inventory['keptCount'],
         'deletedCount' => $deletedCount,
         'deletedSize' => $deletedSize,
         'deletedSizeFormatted' => formatMediaToolBytes($deletedSize),

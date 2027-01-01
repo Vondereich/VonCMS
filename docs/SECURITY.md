@@ -1,4 +1,4 @@
-# VonCMS Security Policy v1.29.0
+# VonCMS Security Policy v1.29.1
 
 ## PHP Runtime Baseline
 
@@ -201,7 +201,7 @@ The primary administrator owns canonical-domain, SMTP/API credential, Media stor
 
 Secret-bearing settings are not retained in rollback history. Legacy sensitive audit rows are removed when Settings or the audit viewer runs, and public contact forms receive only the dedicated safe field projection rather than private delivery configuration.
 
-The compatibility JSON mirror excludes SMTP passwords as well as AI and IndexNow credentials. SMTP uses database settings; database failure does not silently reuse an old mirrored password or switch a configured SMTP delivery to PHP mail. After upgrading, Primary Admin must run Database Repair to refresh older mirrors and resolve any permission warning. File replacement cannot erase a previously downloaded copy or SQL backup. Keep the documented Apache/Nginx `data/` access-denial rules in place for the remaining private runtime files.
+The Settings API never returns the saved SMTP password, not even to the primary admin; it only reports whether one is saved. Database Manager and SQL backups still contain it, so keep backups private. The compatibility JSON mirror excludes SMTP passwords as well as AI and IndexNow credentials. SMTP uses database settings; database failure does not silently reuse an old mirrored password or switch a configured SMTP delivery to PHP mail. After upgrading, Primary Admin must run Database Repair to refresh older mirrors and resolve any permission warning. File replacement cannot erase a previously downloaded copy or SQL backup. Keep the documented Apache/Nginx `data/` access-denial rules in place for the remaining private runtime files.
 
 ### Shared and personal Gemini credential encryption
 

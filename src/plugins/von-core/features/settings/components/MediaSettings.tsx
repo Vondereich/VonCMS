@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { MediaOffloadSettings, type R2Storage } from './MediaOffloadSettings';
+import { cdnAddressChanged } from '../cdnAddress';
+import { MediaStorageGuide, type StorageChoice } from './MediaStorageGuide';
 import toast from 'react-hot-toast';
 import { SiteSettings, MediaConfig } from '../../../../../types';
 import { API } from '../../../../../config/site.config';
@@ -14,11 +17,13 @@ import {
   List as ListIcon,
   CheckCircle,
   AlertCircle,
-  Info,
+  Search,
 } from 'lucide-react';
 
 interface MediaSettingsProps {
   settings: SiteSettings;
+  /** The CDN address in use now; `settings` holds the unsaved draft. */
+  savedCdnUrl?: string;
   onChange: import('../../../../../types').SettingsFieldChange<SiteSettings>;
 }
 
@@ -29,8 +34,16 @@ interface MediaCleanupEntry {
   modified: string;
 }
 
+type MediaToolId = 'sync' | 'rebuild' | 'files' | 'sizes' | 'entries';
+
+const mediaToolAction =
+  'flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70';
+
 const mediaWarningAction =
   'flex items-center gap-2 rounded-lg bg-amber-100 px-4 py-2 text-sm font-medium text-amber-950 transition-colors hover:bg-amber-200 focus-visible:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/50 dark:focus-visible:bg-amber-900/50';
+
+const countOf = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
 
 const formatMediaToolSize = (bytes?: number) => {
   const safeBytes = Number(bytes || 0);
@@ -40,7 +53,85 @@ const formatMediaToolSize = (bytes?: number) => {
   return `${(safeBytes / 1024).toFixed(2)} KB`;
 };
 
-export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange }) => {
+interface MediaToolResult {
+  tool: MediaToolId;
+  type: string;
+  message: string;
+  stats?: {
+    processed?: number;
+    skipped?: number;
+    external?: number;
+    skippedVariants?: number;
+    errors?: number;
+    count?: number;
+    keptCount?: number;
+    sourceCount?: number;
+    deleted?: number;
+    scanned?: number;
+    deletedCount?: number;
+    failedCount?: number;
+    isExecuted?: boolean;
+    totalSizeFormatted?: string;
+    deletedSizeFormatted?: string;
+  };
+  previewToken?: string | null;
+  orphaned?: MediaCleanupEntry[];
+  failedPaths?: string[];
+  running?: boolean;
+}
+
+/** The outcome of a tool in the words used on the screen. */
+const describeToolResult = ({ type, message, stats, running }: MediaToolResult) => {
+  const count = stats?.count ?? 0;
+  const kept = stats?.keptCount ? ` Kept because your site links to them: ${stats.keptCount}.` : '';
+  const summary =
+    {
+      sync: `${countOf(stats?.processed ?? 0, 'image')} added to the Gallery. Already there: ${stats?.skipped ?? 0}.`,
+      rebuild: `${countOf(stats?.processed ?? 0, 'image')} rebuilt${running ? ' so far' : ''}. Skipped: ${stats?.external ?? 0} on other websites, ${stats?.skipped ?? 0} unchanged.`,
+      'cleanup-variant-rows': `${countOf(stats?.deleted ?? 0, 'duplicate entry', 'duplicate entries')} removed. No file was deleted.`,
+      cleanup: stats?.isExecuted
+        ? `${countOf(stats.deletedCount ?? 0, 'file')} deleted (${stats.deletedSizeFormatted ?? '0 KB'} freed).`
+        : count > 0
+          ? `${countOf(count, 'file')} found (${stats?.totalSizeFormatted ?? ''}). Nothing has been deleted.`
+          : 'No extra files found.',
+      'variants-preview':
+        count > 0
+          ? `${countOf(count, 'small copy', 'small copies')} found (${stats?.totalSizeFormatted ?? ''}). Nothing has been deleted.${kept}`
+          : kept
+            ? `No small copies to delete.${kept}`
+            : 'No small copies found.',
+      'variants-purge': `${countOf(stats?.deletedCount ?? 0, 'small copy', 'small copies')} deleted (${stats?.deletedSizeFormatted ?? '0 KB'} freed). Your original images are untouched.${kept}`,
+    }[type] ?? message;
+  const problems = stats?.errors || stats?.failedCount || 0;
+  return {
+    summary,
+    problem: problems > 0 ? `${countOf(problems, 'item')} could not be processed.` : '',
+  };
+};
+
+const describeStorage = (r2: R2Storage, cdnUrl?: string) => {
+  switch (r2) {
+    case 'loading':
+      return 'Checking where new images are stored...';
+    case 'on':
+      return 'New images are stored on this server and in Cloudflare R2, and shown from R2.';
+    case 'only':
+      return 'New images are moved to Cloudflare R2 and shown from there. If R2 does not accept an image, it stays on this server.';
+    case 'off':
+    case 'unconfirmed':
+      return cdnUrl
+        ? 'New images are stored on this server and shown from your CDN.'
+        : 'New images are stored on this server and shown from it.';
+    default:
+      return 'New images are uploaded to this server. If Cloudflare R2 is on, they are also sent there.';
+  }
+};
+
+export const MediaSettings: React.FC<MediaSettingsProps> = ({
+  settings,
+  savedCdnUrl = '',
+  onChange,
+}) => {
   const [activeTab, setActiveTab] = useState<
     'optimization' | 'sizes' | 'storage' | 'performance' | 'tools' | 'gallery'
   >('optimization');
@@ -51,29 +142,12 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
   const [isCleaningVariantRows, setIsCleaningVariantRows] = useState(false);
   const [isRebuildingVariants, setIsRebuildingVariants] = useState(false);
   const [isManagingVariants, setIsManagingVariants] = useState(false);
-  const [toolResult, setToolResult] = useState<{
-    type: string;
-    message: string;
-    stats?: {
-      processed?: number;
-      skipped?: number;
-      skippedWebP?: number;
-      skippedVariants?: number;
-      errors?: number;
-      count?: number;
-      sourceCount?: number;
-      deleted?: number;
-      scanned?: number;
-      deletedCount?: number;
-      failedCount?: number;
-      isExecuted?: boolean;
-      totalSizeFormatted?: string;
-      deletedSizeFormatted?: string;
-    };
-    previewToken?: string | null;
-    orphaned?: MediaCleanupEntry[];
-    failedDeletions?: string[];
-  } | null>(null);
+  const [toolResult, setToolResult] = useState<MediaToolResult | null>(null);
+  const canManageR2 = settings._canManageSecrets === true;
+  const [r2Storage, setR2Storage] = useState<R2Storage>('loading');
+  const [storageChoice, setStorageChoice] = useState<StorageChoice | null>(null);
+  const [previousCdnUrl, setPreviousCdnUrl] = useState('');
+  const [storageTouched, setStorageTouched] = useState(false);
   const media: MediaConfig = {
     optimization: settings.media?.optimization || {
       enabled: false,
@@ -105,27 +179,105 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
     onChange('media', updatedMedia);
   };
 
+  const draftCdnUrl = media.storage.cdnUrl || '';
+  const cdnUnsaved = cdnAddressChanged(savedCdnUrl, draftCdnUrl);
+  // Reopening the screen with an unsaved CDN change shows that change, not R2.
+  const chosen = !storageTouched && cdnUnsaved ? null : storageChoice;
+  // Otherwise the CDN address decides between server and CDN, also after Cancel restores it.
+  const shownStorage: StorageChoice =
+    chosen === 'cdn' || chosen === 'r2' ? chosen : draftCdnUrl ? 'cdn' : 'server';
+  const r2InUse = canManageR2 && (r2Storage === 'on' || r2Storage === 'only');
+  const showR2 =
+    r2InUse || shownStorage === 'r2' || r2Storage === 'unconfirmed' || r2Storage === 'unknown';
+
+  const handleR2StorageChange = useCallback((storage: R2Storage) => {
+    setR2Storage(storage);
+    if (storage === 'on' || storage === 'only' || storage === 'unconfirmed') {
+      setStorageChoice((choice) => choice ?? 'r2');
+    }
+  }, []);
+
+  const chooseStorage = (choice: StorageChoice) => {
+    setStorageChoice(choice);
+    setStorageTouched(true);
+    if (draftCdnUrl) setPreviousCdnUrl(draftCdnUrl);
+    // The CDN field is hidden for R2, so that choice must not carry an unsaved CDN change.
+    const cdnUrl = {
+      server: '',
+      cdn: draftCdnUrl || previousCdnUrl || savedCdnUrl,
+      r2: savedCdnUrl,
+    }[choice];
+    if (cdnUrl !== draftCdnUrl) updateMedia('storage', 'cdnUrl', cdnUrl);
+  };
+
+  const showToolResult = (result: MediaToolResult) => {
+    setToolResult(result);
+    const { summary, problem } = describeToolResult(result);
+    if (problem) toast.error(`${summary} ${problem}`);
+    else toast.success(summary);
+  };
+
   const handleRebuildResponsiveVariants = async () => {
     setIsRebuildingVariants(true);
     setToolResult(null);
     try {
-      const formData = new FormData();
-      formData.append('action', 'rebuild_responsive_variants');
-      const res = await vonFetch(API.mediaTools, {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
+      // The server works in short parts, so a large site does not run into a time limit.
+      const total = { processed: 0, skipped: 0, external: 0, errors: 0 };
+      const failedPaths: string[] = [];
+      let after = 0;
+      let data;
+      do {
+        const formData = new FormData();
+        formData.append('action', 'rebuild_responsive_variants');
+        formData.append('after', String(after));
+        const res = await vonFetch(API.mediaTools, {
+          method: 'POST',
+          body: formData,
+        });
+        data = await res.json();
+        if (!data.success) break;
+        for (const key of Object.keys(total) as (keyof typeof total)[]) {
+          total[key] += data.stats?.[key] ?? 0;
+        }
+        for (const path of Array.isArray(data.failed) ? data.failed : []) {
+          if (!failedPaths.includes(path)) failedPaths.push(path);
+        }
+        const next = Number(data.next);
+        after = next > after ? next : 0;
+        if (after) {
+          setToolResult({
+            tool: 'rebuild',
+            type: 'rebuild',
+            message: data.message,
+            stats: { ...total },
+            failedPaths: [...failedPaths],
+            running: true,
+          });
+        }
+      } while (after);
       if (data.success) {
-        toast.success(data.message);
-        setToolResult({ type: 'rebuild', message: data.message, stats: data.stats });
+        showToolResult({
+          tool: 'rebuild',
+          type: 'rebuild',
+          message: data.message,
+          stats: total,
+          failedPaths,
+        });
       } else {
-        toast.error(data.error || 'Failed to rebuild responsive variants');
-        setToolResult({ type: 'error', message: data.error });
+        toast.error(data.error || 'Could not rebuild the image sizes');
+        setToolResult({
+          tool: 'rebuild',
+          type: 'error',
+          message: data.error || 'Could not rebuild the image sizes',
+        });
       }
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err, 'Unknown error'));
-      setToolResult({ type: 'error', message: getErrorMessage(err, 'Unknown error') });
+      setToolResult({
+        tool: 'rebuild',
+        type: 'error',
+        message: getErrorMessage(err, 'Unknown error'),
+      });
     } finally {
       setIsRebuildingVariants(false);
     }
@@ -139,8 +291,8 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message || 'Media sync completed');
-        setToolResult({
+        showToolResult({
+          tool: 'sync',
           type: 'sync',
           message: data.message || 'Media sync completed',
           stats: {
@@ -151,12 +303,20 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
           },
         });
       } else {
-        toast.error(data.error || 'Failed to sync media library');
-        setToolResult({ type: 'error', message: data.error || 'Failed to sync media library' });
+        toast.error(data.error || 'Could not look for images');
+        setToolResult({
+          tool: 'sync',
+          type: 'error',
+          message: data.error || 'Could not look for images',
+        });
       }
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err, 'Unknown error'));
-      setToolResult({ type: 'error', message: getErrorMessage(err, 'Unknown error') });
+      setToolResult({
+        tool: 'sync',
+        type: 'error',
+        message: getErrorMessage(err, 'Unknown error'),
+      });
     } finally {
       setIsSyncingMedia(false);
     }
@@ -173,15 +333,27 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message);
-        setToolResult({ type: 'variants-preview', message: data.message, stats: data.stats });
+        showToolResult({
+          tool: 'sizes',
+          type: 'variants-preview',
+          message: data.message,
+          stats: data.stats,
+        });
       } else {
-        toast.error(data.error || 'Failed to preview responsive variants');
-        setToolResult({ type: 'error', message: data.error });
+        toast.error(data.error || 'Could not check the image sizes');
+        setToolResult({
+          tool: 'sizes',
+          type: 'error',
+          message: data.error || 'Could not check the image sizes',
+        });
       }
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err, 'Unknown error'));
-      setToolResult({ type: 'error', message: getErrorMessage(err, 'Unknown error') });
+      setToolResult({
+        tool: 'sizes',
+        type: 'error',
+        message: getErrorMessage(err, 'Unknown error'),
+      });
     } finally {
       setIsManagingVariants(false);
     }
@@ -190,7 +362,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
   const handleCleanupVariantRows = async () => {
     if (
       !window.confirm(
-        'Remove generated variant rows from the media library database? Original files and original media rows will stay untouched.'
+        'Remove the duplicate entries from your Gallery? No file is deleted, and your original images stay in the Gallery.'
       )
     ) {
       return;
@@ -204,8 +376,8 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message || 'Generated variant rows cleaned');
-        setToolResult({
+        showToolResult({
+          tool: 'entries',
           type: 'cleanup-variant-rows',
           message: data.message || 'Generated variant rows cleaned',
           stats: {
@@ -214,15 +386,20 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
           },
         });
       } else {
-        toast.error(data.error || 'Failed to clean generated variant rows');
+        toast.error(data.error || 'Could not clean up the Gallery entries');
         setToolResult({
+          tool: 'entries',
           type: 'error',
-          message: data.error || 'Failed to clean generated variant rows',
+          message: data.error || 'Could not clean up the Gallery entries',
         });
       }
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err, 'Unknown error'));
-      setToolResult({ type: 'error', message: getErrorMessage(err, 'Unknown error') });
+      setToolResult({
+        tool: 'entries',
+        type: 'error',
+        message: getErrorMessage(err, 'Unknown error'),
+      });
     } finally {
       setIsCleaningVariantRows(false);
     }
@@ -232,7 +409,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
     if (
       executeDelete &&
       !window.confirm(
-        'Delete generated responsive variants only? Original uploads will not be removed, but current srcset candidates can disappear until variants are rebuilt again. WebP-heavy imports may not rebuild those variants automatically.'
+        'Delete the small copies? Your original images stay, but pages load larger images until you rebuild. Rebuild brings back copies of featured images only.'
       )
     ) {
       return;
@@ -252,19 +429,27 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message);
-        setToolResult({
+        showToolResult({
+          tool: 'sizes',
           type: executeDelete ? 'variants-purge' : 'variants-preview',
           message: data.message,
           stats: data.stats,
         });
       } else {
-        toast.error(data.error || 'Failed to manage responsive variants');
-        setToolResult({ type: 'error', message: data.error });
+        toast.error(data.error || 'Could not delete the small copies');
+        setToolResult({
+          tool: 'sizes',
+          type: 'error',
+          message: data.error || 'Could not delete the small copies',
+        });
       }
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err, 'Unknown error'));
-      setToolResult({ type: 'error', message: getErrorMessage(err, 'Unknown error') });
+      setToolResult({
+        tool: 'sizes',
+        type: 'error',
+        message: getErrorMessage(err, 'Unknown error'),
+      });
     } finally {
       setIsManagingVariants(false);
     }
@@ -273,14 +458,10 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
     const reviewedPreviewToken = toolResult?.previewToken ?? '';
     if (executeDelete) {
       if (!reviewedPreviewToken) {
-        toast.error('Scan untracked files first before deleting.');
+        toast.error('Press Scan Files first, then delete.');
         return;
       }
-      if (
-        !window.confirm(
-          'Delete the reviewed untracked files from this scan result? This cannot be undone.'
-        )
-      ) {
+      if (!window.confirm('Delete the files in this list? This cannot be undone.')) {
         return;
       }
     }
@@ -299,26 +480,175 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message);
-        setToolResult({
+        showToolResult({
+          tool: 'files',
           type: 'cleanup',
           message: data.message,
           stats: data.stats,
           previewToken: data.previewToken ?? null,
           orphaned: Array.isArray(data.orphaned) ? data.orphaned : [],
-          failedDeletions: Array.isArray(data.failedDeletions) ? data.failedDeletions : [],
+          failedPaths: Array.isArray(data.failedDeletions) ? data.failedDeletions : [],
         });
       } else {
         toast.error(data.error || 'Failed to scan files');
-        setToolResult({ type: 'error', message: data.error });
+        setToolResult({
+          tool: 'files',
+          type: 'error',
+          message: data.error || 'Failed to scan files',
+        });
       }
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err, 'Unknown error'));
-      setToolResult({ type: 'error', message: getErrorMessage(err, 'Unknown error') });
+      setToolResult({
+        tool: 'files',
+        type: 'error',
+        message: getErrorMessage(err, 'Unknown error'),
+      });
     } finally {
       setIsScanning(false);
     }
   };
+  const mediaToolBusy =
+    isSyncingMedia ||
+    isCleaningVariantRows ||
+    isScanning ||
+    isManagingVariants ||
+    isRebuildingVariants;
+  const mediaToolGroups = [
+    {
+      title: 'Fix images',
+      note: 'These tools add or refresh images. Your original images are not changed.',
+      Icon: Wrench,
+      tools: [
+        {
+          id: 'sync' as const,
+          name: 'Find missing images',
+          help: 'Adds images uploaded by FTP or file manager to your Gallery.',
+          action: 'Find Images',
+          Icon: RefreshCw,
+          busy: isSyncingMedia,
+          cleans: false,
+          run: handleSyncMedia,
+        },
+        {
+          id: 'rebuild' as const,
+          name: 'Rebuild small image sizes',
+          help: 'Makes the smaller copies of featured images that load faster on phones.',
+          action: 'Rebuild',
+          Icon: RefreshCw,
+          busy: isRebuildingVariants,
+          cleans: false,
+          run: handleRebuildResponsiveVariants,
+        },
+      ],
+    },
+    {
+      title: 'Free up space',
+      note: 'You always confirm before anything is deleted.',
+      Icon: Trash2,
+      tools: [
+        {
+          id: 'files' as const,
+          name: 'Files not in your Gallery',
+          help: 'Lists files that are not in the Gallery and not used in any post or page. Gallery images stay protected.',
+          action: 'Scan Files',
+          Icon: Search,
+          busy: isScanning,
+          cleans: true,
+          run: () => handleCleanupUnused(false),
+        },
+        {
+          id: 'sizes' as const,
+          name: 'Small image sizes',
+          help: 'Shows how much space the smaller copies use. Your original images stay.',
+          action: 'Check Sizes',
+          Icon: Search,
+          busy: isManagingVariants,
+          cleans: true,
+          run: handlePreviewResponsiveVariants,
+        },
+        {
+          id: 'entries' as const,
+          name: 'Duplicate Gallery entries',
+          help: 'Removes small copies that are listed as separate images. No file is deleted.',
+          action: 'Clean Up',
+          Icon: Trash2,
+          busy: isCleaningVariantRows,
+          cleans: true,
+          run: handleCleanupVariantRows,
+        },
+      ],
+    },
+  ];
+
+  /** The outcome of a tool, shown under that tool. */
+  const renderToolResult = (tool: MediaToolId) => {
+    if (!toolResult || toolResult.tool !== tool) return null;
+    const { type, stats, orphaned, failedPaths } = toolResult;
+    const count = stats?.count ?? 0;
+    const failed = type === 'error';
+    const review =
+      count > 0 && !stats?.isExecuted && (type === 'cleanup' || type === 'variants-preview');
+    const { summary, problem } = describeToolResult(toolResult);
+    const warning = review || problem !== '';
+    const tone = failed
+      ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300'
+      : warning
+        ? 'border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-900/20 dark:text-orange-300'
+        : 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300';
+    const ResultIcon = failed || warning ? AlertCircle : CheckCircle;
+    return (
+      <div className={`mt-4 flex items-start gap-3 rounded-lg border p-4 text-sm ${tone}`}>
+        <ResultIcon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1 space-y-3">
+          <p className="font-medium">{summary}</p>
+          {problem && <p className="font-medium text-red-700 dark:text-red-300">{problem}</p>}
+          {review && type === 'variants-preview' && (
+            <p>
+              If you delete them, pages load larger images until you rebuild. Rebuild brings back
+              copies of featured images only.
+            </p>
+          )}
+          {review && orphaned && orphaned.length > 0 && (
+            <ul className="max-h-64 divide-y divide-orange-100 overflow-auto rounded-lg border border-orange-200 bg-white/80 dark:divide-orange-900/40 dark:border-orange-800 dark:bg-admin-inset/40">
+              {orphaned.map((file) => (
+                <li key={file.path} className="px-3 py-2">
+                  <span className="block break-all font-medium text-slate-800 dark:text-slate-100">
+                    {file.path}
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-gray-400">
+                    {file.sizeFormatted || formatMediaToolSize(file.size)}, changed {file.modified}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {review && (
+            <button
+              type="button"
+              onClick={() =>
+                type === 'cleanup' ? handleCleanupUnused(true) : handlePurgeResponsiveVariants(true)
+              }
+              disabled={mediaToolBusy}
+              className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700"
+            >
+              {type === 'cleanup'
+                ? `Delete ${countOf(count, 'File')}`
+                : `Delete ${countOf(count, 'Small Copy', 'Small Copies')}`}
+            </button>
+          )}
+          {failedPaths && failedPaths.length > 0 && (
+            <ul className="max-h-48 overflow-auto break-all">
+              {failedPaths.map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center gap-3 mb-6">
@@ -400,7 +730,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
 
         <div className="p-6">
           {activeTab === 'optimization' && (
-            <div className="space-y-6 max-w-2xl">
+            <div className="space-y-6">
               <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-admin-canvas/50 rounded-lg border border-slate-200 dark:border-admin-border">
                 <div>
                   <span className="font-medium text-slate-900 dark:text-white block">
@@ -468,7 +798,7 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
           )}
 
           {activeTab === 'sizes' && (
-            <div className="space-y-6 max-w-2xl">
+            <div className="space-y-6">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -516,28 +846,66 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
               <div className="space-y-6">
                 <div>
-                  <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                    Storage Location
-                  </span>
+                  <label
+                    htmlFor="media-storage-choice"
+                    className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2"
+                  >
+                    Image storage
+                  </label>
                   <select
-                    aria-label="Storage Location"
-                    id="mediasettings-459"
-                    name="mediasettings459"
-                    value={media.storage.location}
-                    onChange={(e) =>
-                      updateMedia(
-                        'storage',
-                        'location',
-                        e.target.value as MediaConfig['storage']['location']
-                      )
-                    }
+                    id="media-storage-choice"
+                    name="media-storage-choice"
+                    aria-describedby="media-storage-status"
+                    value={shownStorage}
+                    onChange={(e) => chooseStorage(e.target.value as StorageChoice)}
                     className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
                   >
-                    <option value="local">Local Server</option>
+                    <option value="server">This server only</option>
+                    <option value="cdn">This server with a CDN</option>
+                    {canManageR2 && <option value="r2">Cloudflare R2 (Experimental)</option>}
                   </select>
-                  <p className="text-xs text-slate-500 mt-1 dark:text-gray-400">
-                    Files are stored locally. Use CDN URL below to serve via CDN.
+                  <p
+                    id="media-storage-status"
+                    className="mt-2 text-sm text-slate-600 dark:text-slate-300"
+                  >
+                    {describeStorage(canManageR2 ? r2Storage : 'unknown', savedCdnUrl)}
                   </p>
+                  {cdnUnsaved && (
+                    <p
+                      id="media-storage-unsaved"
+                      className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      Your new choice is not in use yet. Press Save Changes to apply it.
+                    </p>
+                  )}
+                  {canManageR2 && shownStorage === 'r2' && r2Storage === 'off' && (
+                    <p
+                      id="media-r2-not-on"
+                      className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      R2 is not on yet. Fill in the form below and press Test and turn on R2. Save
+                      Changes does not turn it on.
+                    </p>
+                  )}
+                  {storageTouched && (
+                    <p
+                      id="media-storage-change"
+                      role="status"
+                      className="mt-2 text-sm text-amber-700 dark:text-amber-400"
+                    >
+                      Switching changes new images only. Older images keep their current address, so
+                      do not close a CDN or R2 bucket that they still use.
+                    </p>
+                  )}
+                  {r2InUse && shownStorage !== 'r2' && (
+                    <p
+                      id="media-r2-still-on"
+                      className="mt-2 text-sm text-amber-700 dark:text-amber-400"
+                    >
+                      Cloudflare R2 is still on. Press Turn off R2 below to stop sending new images
+                      there.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
@@ -561,72 +929,44 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
                     <option value="flat">Flat (All in one folder)</option>
                   </select>
                 </div>
-                <div>
-                  <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                    CDN Base URL (Optional)
-                  </span>
-                  <input
-                    id="mediasettings-487"
-                    name="mediasettings487"
-                    aria-label="CDN Base URL (Optional)"
-                    type="url"
-                    value={media.storage.cdnUrl || ''}
-                    onChange={(e) => updateMedia('storage', 'cdnUrl', e.target.value)}
-                    className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
-                    placeholder="https://cdn.example.com or https://cdn.example.com/uploads"
-                  />
-                  <p className="text-xs text-slate-500 mt-1 dark:text-gray-400">
-                    Files still upload to this site. Leave blank unless your CDN is already pointed
-                    at the VonCMS uploads folder.
-                  </p>
-                </div>
+                {shownStorage === 'cdn' && (
+                  <div>
+                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                      CDN Base URL
+                    </span>
+                    <input
+                      id="mediasettings-487"
+                      name="mediasettings487"
+                      aria-label="CDN Base URL"
+                      type="url"
+                      value={media.storage.cdnUrl || ''}
+                      onChange={(e) => {
+                        setStorageChoice('cdn');
+                        setStorageTouched(true);
+                        updateMedia('storage', 'cdnUrl', e.target.value);
+                      }}
+                      className="w-full p-2.5 bg-white dark:bg-admin-canvas border border-slate-200 dark:border-admin-border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-hidden dark:text-white dark:focus:ring-gray-400"
+                      placeholder="https://cdn.example.com or https://cdn.example.com/uploads"
+                    />
+                    <p className="text-xs text-slate-500 mt-1 dark:text-gray-400">
+                      Files still upload to this site. Your CDN must already point at the VonCMS
+                      uploads folder.
+                    </p>
+                  </div>
+                )}
+                {canManageR2 && (
+                  <div id="media-r2-settings" hidden={!showR2}>
+                    <MediaOffloadSettings onStorageChange={handleR2StorageChange} />
+                  </div>
+                )}
               </div>
 
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 space-y-4 dark:border-white/10 dark:bg-admin-canvas/50">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <Info size={14} className="text-blue-500" />
-                  <span>CDN URL guide</span>
-                </div>
-                <ul className="text-[11px] text-slate-500 dark:text-gray-400 space-y-3">
-                  <li className="flex gap-3 items-start">
-                    <div>
-                      <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                        When to use
-                      </strong>
-                      Fill this only after a CDN or custom media domain is already serving the
-                      VonCMS uploads folder.
-                    </div>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                    <div>
-                      <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                        Benefit
-                      </strong>
-                      Visitors load images from the CDN domain while uploads still stay managed by
-                      this site.
-                    </div>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                    <div>
-                      <strong className="text-slate-700 dark:text-slate-300 block mb-0.5 whitespace-nowrap">
-                        Accepted format
-                      </strong>
-                      Use a CDN root URL or a CDN /uploads URL.
-                    </div>
-                  </li>
-                </ul>
-                <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                  <span>
-                    Leave blank for normal local uploads or if the CDN is not configured yet.
-                  </span>
-                </div>
-              </div>
+              <MediaStorageGuide storage={shownStorage} />
             </div>
           )}
 
           {activeTab === 'performance' && (
-            <div className="space-y-4 max-w-2xl">
+            <div className="space-y-4">
               <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-admin-canvas/50 rounded-lg border border-slate-200 dark:border-admin-border">
                 <div>
                   <span className="font-medium text-slate-900 dark:text-white block">
@@ -677,256 +1017,50 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({ settings, onChange
           )}
 
           {activeTab === 'tools' && (
-            <div className="space-y-4 max-w-2xl">
-              {toolResult && (
-                <div
-                  className={`p-4 rounded-lg border flex items-start gap-3 ${
-                    toolResult.type === 'error'
-                      ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800'
-                      : 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800'
-                  }`}
-                >
-                  {toolResult.type === 'error' ? (
-                    <AlertCircle size={20} className="text-red-500 shrink-0 mt-0.5" />
-                  ) : (
-                    <CheckCircle size={20} className="text-green-500 shrink-0 mt-0.5" />
-                  )}
-                  <div className="w-full">
-                    <p
-                      className={`font-medium ${toolResult.type === 'error' ? 'text-red-700 dark:text-red-300' : 'text-green-700 dark:text-green-300'}`}
-                    >
-                      {toolResult.message}
-                    </p>
-                    {toolResult.stats && (
-                      <div className="text-sm text-slate-600 dark:text-gray-400 mt-1 space-y-1">
-                        {(toolResult.stats.processed !== undefined ||
-                          toolResult.stats.skipped !== undefined ||
-                          toolResult.stats.skippedWebP !== undefined ||
-                          toolResult.stats.skippedVariants !== undefined ||
-                          toolResult.stats.errors !== undefined) && (
-                          <div>
-                            {toolResult.stats.processed !== undefined &&
-                              `Processed: ${toolResult.stats.processed}`}
-                            {toolResult.stats.skippedWebP !== undefined &&
-                              ` | WebP skipped (already compressed): ${toolResult.stats.skippedWebP}`}
-                            {toolResult.stats.skipped !== undefined &&
-                              ` | Skipped: ${toolResult.stats.skipped}`}
-                            {toolResult.stats.skippedVariants !== undefined &&
-                              ` | Generated variants ignored: ${toolResult.stats.skippedVariants}`}
-                            {toolResult.stats.errors !== undefined &&
-                              ` | Errors: ${toolResult.stats.errors}`}
+            <div className="space-y-8">
+              {mediaToolGroups.map(({ title, note, Icon, tools }) => (
+                <section key={title} aria-label={title}>
+                  <h4 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                    <Icon size={18} aria-hidden="true" />
+                    {title}
+                  </h4>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-gray-400">{note}</p>
+                  <div className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-slate-50 dark:divide-admin-border dark:border-admin-border dark:bg-admin-canvas/50">
+                    {tools.map((tool) => (
+                      <div key={tool.id} className="p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                          <div className="min-w-0">
+                            <h5 className="font-medium text-slate-900 dark:text-white">
+                              {tool.name}
+                            </h5>
+                            <p className="mt-0.5 text-sm text-slate-500 dark:text-gray-400">
+                              {tool.help}
+                            </p>
                           </div>
-                        )}
-                        {toolResult.stats.count !== undefined && (
-                          <div>
-                            Found: {toolResult.stats.count}{' '}
-                            {toolResult.type === 'cleanup'
-                              ? 'untracked files'
-                              : 'generated variants'}
-                            {toolResult.stats.totalSizeFormatted &&
-                              ` (${toolResult.stats.totalSizeFormatted})`}
-                          </div>
-                        )}
-                        {toolResult.stats.sourceCount !== undefined && (
-                          <div>Referenced source images: {toolResult.stats.sourceCount}</div>
-                        )}
-                        {(toolResult.stats.deleted !== undefined ||
-                          toolResult.stats.scanned !== undefined) && (
-                          <div>
-                            {toolResult.stats.deleted !== undefined &&
-                              `Removed variant rows: ${toolResult.stats.deleted}`}
-                            {toolResult.stats.scanned !== undefined &&
-                              ` | Rows scanned: ${toolResult.stats.scanned}`}
-                          </div>
-                        )}
-                        {toolResult.stats.deletedCount !== undefined &&
-                          toolResult.stats.isExecuted && (
-                            <div className="font-bold text-green-600 dark:text-green-400">
-                              Deleted: {toolResult.stats.deletedCount}
-                              {toolResult.stats.deletedSizeFormatted &&
-                                ` (${toolResult.stats.deletedSizeFormatted})`}
-                            </div>
-                          )}
-                        {(toolResult.stats.failedCount ?? 0) > 0 && (
-                          <div className="font-bold text-red-600 dark:text-red-400">
-                            Failed to delete: {toolResult.stats.failedCount}
-                          </div>
-                        )}
+                          <button
+                            type="button"
+                            onClick={tool.run}
+                            disabled={mediaToolBusy}
+                            className={`shrink-0 justify-center sm:min-w-40 ${tool.cleans ? mediaWarningAction : mediaToolAction}`}
+                          >
+                            <tool.Icon
+                              size={16}
+                              className={tool.busy ? 'animate-pulse' : ''}
+                              aria-hidden="true"
+                            />
+                            {tool.busy ? 'Working...' : tool.action}
+                          </button>
+                        </div>
+                        <div id={`media-result-${tool.id}`}>{renderToolResult(tool.id)}</div>
                       </div>
-                    )}
-                    {toolResult.type === 'variants-preview' &&
-                      toolResult.stats?.count !== undefined &&
-                      toolResult.stats.count > 0 && (
-                        <div className="mt-4 p-4 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg">
-                          <p className="text-sm text-orange-800 dark:text-orange-300 font-medium mb-3">
-                            Warning: deleting generated responsive variants does not remove original
-                            uploads, but it can remove current srcset candidates until you rebuild
-                            them again. For WebP-heavy imports, some variants may not come back
-                            automatically with the current rebuild rules.
-                          </p>
-                          <button
-                            onClick={() => handlePurgeResponsiveVariants(true)}
-                            disabled={isManagingVariants}
-                            className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
-                          >
-                            Delete {toolResult.stats.count} Generated Variants Anyway
-                          </button>
-                        </div>
-                      )}
-                    {toolResult.type === 'cleanup' &&
-                      toolResult.stats?.count !== undefined &&
-                      toolResult.stats.count > 0 &&
-                      !toolResult.stats?.isExecuted && (
-                        <div className="mt-4 p-4 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg">
-                          <p className="text-sm text-orange-800 dark:text-orange-300 font-medium mb-3">
-                            Scanning does not delete anything. Review the exact untracked-file list
-                            below before removing anything from this snapshot.
-                          </p>
-                          {toolResult.orphaned && toolResult.orphaned.length > 0 && (
-                            <div className="max-h-64 overflow-auto rounded-lg border border-orange-200 dark:border-orange-800 bg-white/80 dark:bg-admin-inset/40">
-                              {toolResult.orphaned.map((file) => (
-                                <div
-                                  key={file.path}
-                                  className="px-3 py-2 text-sm border-b border-orange-100 dark:border-orange-900/40 last:border-b-0"
-                                >
-                                  <div className="font-medium text-slate-800 dark:text-slate-100 break-all">
-                                    {file.path}
-                                  </div>
-                                  <div className="text-xs text-slate-500 dark:text-gray-400 mt-1">
-                                    {file.sizeFormatted || formatMediaToolSize(file.size)} | Last
-                                    modified: {file.modified}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          <button
-                            onClick={() => handleCleanupUnused(true)}
-                            disabled={isScanning}
-                            className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
-                          >
-                            Delete Reviewed Files
-                          </button>
-                        </div>
-                      )}
-                    {toolResult.type === 'cleanup' &&
-                      toolResult.failedDeletions &&
-                      toolResult.failedDeletions.length > 0 && (
-                        <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-                          <p className="text-sm text-red-800 dark:text-red-300 font-medium mb-3">
-                            Some files could not be removed:
-                          </p>
-                          <div className="max-h-48 overflow-auto rounded-lg border border-red-200 dark:border-red-800 bg-white/80 dark:bg-admin-inset/40">
-                            {toolResult.failedDeletions.map((path) => (
-                              <div
-                                key={path}
-                                className="px-3 py-2 text-sm border-b border-red-100 dark:border-red-900/40 last:border-b-0 text-slate-700 dark:text-slate-200 break-all"
-                              >
-                                {path}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                    ))}
                   </div>
-                </div>
-              )}
-              <div className="p-4 bg-slate-50 dark:bg-admin-canvas/50 rounded-lg border border-slate-200 dark:border-admin-border">
-                <h4 className="font-bold text-slate-900 dark:text-white mb-2">
-                  Sync Media Library
-                </h4>
-                <p className="text-sm text-slate-500 mb-4 dark:text-gray-400">
-                  Scan `uploads/` for files added by FTP or file manager and index any missing media
-                  records into the dashboard library. Generated responsive variants and legacy
-                  thumbnail files are ignored automatically.
-                </p>
-                <button
-                  onClick={handleSyncMedia}
-                  disabled={
-                    isSyncingMedia ||
-                    isCleaningVariantRows ||
-                    isScanning ||
-                    isManagingVariants ||
-                    isRebuildingVariants
-                  }
-                  className={`px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 flex items-center gap-2 transition-all ${isSyncingMedia || isCleaningVariantRows || isScanning || isManagingVariants || isRebuildingVariants ? 'opacity-70 cursor-not-allowed' : ''}`}
-                >
-                  <RefreshCw size={16} className={isSyncingMedia ? 'animate-spin' : ''} />
-                  {isSyncingMedia ? 'Syncing...' : 'Start Media Sync'}
-                </button>
-                <button
-                  onClick={handleCleanupVariantRows}
-                  disabled={
-                    isCleaningVariantRows ||
-                    isSyncingMedia ||
-                    isScanning ||
-                    isManagingVariants ||
-                    isRebuildingVariants
-                  }
-                  className={`mt-3 ${mediaWarningAction}`}
-                >
-                  <Trash2 size={16} className={isCleaningVariantRows ? 'animate-pulse' : ''} />
-                  {isCleaningVariantRows ? 'Cleaning Variant Rows...' : 'Clean Old Variant Rows'}
-                </button>
-              </div>
-              <div className="p-4 bg-slate-50 dark:bg-admin-canvas/50 rounded-lg border border-slate-200 dark:border-admin-border">
-                <h4 className="font-bold text-slate-900 dark:text-white mb-2">
-                  Rebuild Responsive Variants
-                </h4>
-                <p className="text-sm text-slate-500 mb-4 dark:text-gray-400">
-                  Generate or refresh responsive width variants for featured images referenced by
-                  posts.
-                </p>
-                <button
-                  onClick={handleRebuildResponsiveVariants}
-                  disabled={isRebuildingVariants || isManagingVariants}
-                  className={`px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 flex items-center gap-2 transition-all dark:bg-admin-hover dark:hover:bg-admin-hover-strong ${isRebuildingVariants || isManagingVariants ? 'opacity-70 cursor-not-allowed' : ''}`}
-                >
-                  <RefreshCw size={16} className={isRebuildingVariants ? 'animate-spin' : ''} />
-                  {isRebuildingVariants ? 'Processing...' : 'Start Rebuild'}
-                </button>
-              </div>
-              <div className="p-4 bg-slate-50 dark:bg-admin-canvas/50 rounded-lg border border-slate-200 dark:border-admin-border">
-                <h4 className="font-bold text-slate-900 dark:text-white mb-2">
-                  Responsive Variant Rollback
-                </h4>
-                <p className="text-sm text-slate-500 mb-4 dark:text-gray-400">
-                  Review generated responsive variants carefully before deleting anything. Original
-                  uploads stay untouched, but deleting generated variants can remove active srcset
-                  candidates until a rebuild restores them. WebP-heavy imports may not regenerate
-                  every deleted variant automatically.
-                </p>
-                <button
-                  onClick={handlePreviewResponsiveVariants}
-                  disabled={isManagingVariants || isRebuildingVariants}
-                  className={mediaWarningAction}
-                >
-                  <Trash2 size={16} className={isManagingVariants ? 'animate-pulse' : ''} />
-                  {isManagingVariants ? 'Scanning...' : 'Preview Generated Variants Only'}
-                </button>
-              </div>
-              <div className="p-4 bg-slate-50 dark:bg-admin-canvas/50 rounded-lg border border-slate-200 dark:border-admin-border">
-                <h4 className="font-bold text-slate-900 dark:text-white mb-2">
-                  Review Untracked Files
-                </h4>
-                <p className="text-sm text-slate-500 mb-4 dark:text-gray-400">
-                  Scan storage for files that are neither indexed in the Media Library nor
-                  referenced by a post or page. Indexed library items stay protected, and scanning
-                  does not delete anything.
-                </p>
-                <button
-                  onClick={() => handleCleanupUnused(false)}
-                  disabled={isScanning || isManagingVariants || isRebuildingVariants}
-                  className={mediaWarningAction}
-                >
-                  <Trash2 size={16} className={isScanning ? 'animate-pulse' : ''} />
-                  {isScanning ? 'Scanning...' : 'Scan Untracked Files'}
-                </button>
-              </div>
+                </section>
+              ))}
             </div>
           )}
           {activeTab === 'gallery' && (
-            <div className="space-y-6 max-w-2xl">
+            <div className="space-y-6">
               <div>
                 <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                   Default Gallery View

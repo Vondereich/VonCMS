@@ -3138,7 +3138,10 @@ async function checkSettingsDraftLifecycle() {
     _canManageSecrets: true,
     api: { aiProvider: 'gemini', aiModel: 'gemini-3.6-flash' },
   };
-  const setup = () => {
+  const setup = (
+    checkCdnChange = () => assert.fail('An unchanged CDN needs no test'),
+    respond = null
+  ) => {
     const slots = [],
       reads = [],
       writes = [],
@@ -3148,6 +3151,7 @@ async function checkSettingsDraftLifecycle() {
       effects = [],
       tree,
       canonical = copy(fixture),
+      appRef,
       resolveSave;
     const hooks = {
       ...React,
@@ -3192,6 +3196,10 @@ async function checkSettingsDraftLifecycle() {
       },
     };
     const Manager = load('src/plugins/von-core/features/settings/SettingsManager.tsx', hooks, {
+      './cdnAddress': {
+        ...load('src/plugins/von-core/features/settings/cdnAddress.ts'),
+        checkCdnChange,
+      },
       '../../../../config/site.config': { API: { settings: 'fixture-read' } },
       '../../../../utils/api': {
         vonFetch: async () => ({
@@ -3200,6 +3208,43 @@ async function checkSettingsDraftLifecycle() {
         }),
       },
     }).default;
+    // The app's own save handler. As in React, a published value renders after the current callback.
+    const appSave =
+      respond &&
+      load(
+        'src/hooks/useSettings.ts',
+        {
+          ...React,
+          useCallback: (callback) => callback,
+          useEffect: noop,
+          useRef: (initial) => {
+            if (!initial?.siteName) return { current: initial };
+            return (appRef = { current: canonical });
+          },
+          useState: (initial) => [
+            initial?.siteName ? canonical : initial,
+            (value) =>
+              setTimeout(() => {
+                if (!value?.siteName) return;
+                canonical = value;
+                draw();
+              }, 0),
+          ],
+        },
+        {
+          '../config/site.config': { API: { saveSettings: 'fixture-save' }, BASE_PATH: '/' },
+          '../config/auth.config': { getAuthHeader: () => '' },
+          '../utils/adminPalette': { readStoredAdminPalette: () => 'default' },
+          '../utils/api': {
+            vonFetch: async (_url, request) => {
+              writes.push(JSON.parse(request.body));
+              await new Promise((resolve) => setTimeout(resolve, 5));
+              return respond(writes.length);
+            },
+          },
+        },
+        { console: { ...console, error: noop } }
+      ).useSettings().handleUpdateSettings;
     const draw = () => {
       let attempts = 0;
       do {
@@ -3210,7 +3255,8 @@ async function checkSettingsDraftLifecycle() {
         tree = Manager({
           settings: canonical,
           notify: (message) => notifications.push(message),
-          onUpdate: (value) => {
+          onUpdate: (value, options) => {
+            if (appSave) return appSave(value, options);
             writes.push(copy(value));
             return new Promise((resolve) => {
               resolveSave = resolve;
@@ -3249,6 +3295,12 @@ async function checkSettingsDraftLifecycle() {
         canonical = value;
         draw();
       },
+      publish: (value) => {
+        appRef.current = value;
+        canonical = value;
+        draw();
+      },
+      leave: () => slots.forEach((slot) => slot?.cleanup?.()),
       finishSave: (value) => resolveSave(value),
       flush: async () => {
         for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -3383,6 +3435,162 @@ async function checkSettingsDraftLifecycle() {
     assert.equal(run.draft().siteName, action === 'cancel' ? fixture.siteName : 'Keep this draft');
     if (action === 'refresh') assert.equal(run.draft().siteTagline, 'Newer canonical');
     if (action === 'partial') assert.equal(run.notifications.length, 1);
+    cases++;
+  }
+  // A changed CDN address is tested first; a problem or a cancelled question writes nothing.
+  for (const [outcome, expectedWrites, expectedNotices] of [
+    ['The CDN did not answer.', 0, 1],
+    ['', 0, 0],
+    [null, 1, 0],
+  ]) {
+    const asked = [];
+    const run = setup(async (...addresses) => {
+      asked.push(addresses);
+      return outcome;
+    });
+    await run.flush();
+    run.edit('media', { storage: { location: 'local', cdnUrl: 'https://cdn.qa.test' } });
+    const request = run.button('Save').props.onClick();
+    await run.flush();
+    assert.deepEqual(asked, [[undefined, 'https://cdn.qa.test']]);
+    assert.equal(run.writes.length, expectedWrites, 'CDN outcome: ' + outcome);
+    if (expectedWrites) run.finishSave(true);
+    await request;
+    run.draw();
+    assert.equal(run.notifications.length, expectedNotices);
+    assert.equal(run.draft().media.storage.cdnUrl, 'https://cdn.qa.test', 'the draft is kept');
+    assert.equal(run.button('Save').props.disabled, false);
+    cases++;
+  }
+  // The form can be newer than the app when another tab saved. Its masked AI key must be sent back
+  // as read, and a CDN address set there is not a change made here.
+  for (const aiKeyStorage of ['encrypted', 'legacy']) {
+    const run = setup();
+    await run.flush();
+    run.reads[0]({
+      ...fixture,
+      api: { ...fixture.api, aiApiKey: '******** (PROTECTED)', aiKeyStorage },
+      media: { storage: { location: 'local', cdnUrl: 'https://other-tab.qa.test' } },
+    });
+    await run.flush();
+    run.edit('siteName', 'Only the name');
+    const request = run.button('Save').props.onClick();
+    await run.flush();
+    assert.equal(run.writes.length, 1, 'an unrelated save asks nothing about the CDN');
+    assert.equal(run.writes[0].siteName, 'Only the name');
+    assert.equal(run.writes[0].api.aiApiKey, '******** (PROTECTED)', 'the saved AI key is kept');
+    run.finishSave(true);
+    await request;
+    cases++;
+  }
+  // A refused CDN address leaves the form as it was read, so the next save cannot clear the key.
+  for (const refusal of ['The CDN did not answer.', '']) {
+    let outcome = refusal;
+    const run = setup(async () => outcome);
+    await run.flush();
+    run.reads[0]({ ...fixture, api: { ...fixture.api, aiApiKey: '******** (PROTECTED)' } });
+    await run.flush();
+    run.edit('media', { storage: { location: 'local', cdnUrl: 'https://cdn.qa.test' } });
+    await run.button('Save').props.onClick();
+    run.draw();
+    assert.equal(run.writes.length, 0);
+    assert.equal(run.draft().api.aiApiKey, '******** (PROTECTED)', 'the form keeps what it read');
+    assert.equal(run.draft().media.storage.cdnUrl, 'https://cdn.qa.test');
+    outcome = null;
+    const request = run.button('Save').props.onClick();
+    await run.flush();
+    assert.equal(run.writes[0].api.aiApiKey, '******** (PROTECTED)');
+    run.finishSave(true);
+    await request;
+    cases++;
+  }
+  // The server never returns the SMTP password; only a typed or removed one is sent.
+  for (const [saved, typed, sent, after] of [
+    [true, [], undefined, true],
+    [true, ['new-pass'], 'new-pass', true],
+    [false, ['new-pass'], 'new-pass', true],
+    [true, ['new-pass', undefined], undefined, true],
+    [true, [''], '', false],
+  ]) {
+    const run = setup(undefined, () => ({ ok: true, json: async () => ({ success: true }) }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await run.flush();
+    // The app reads settings before the form is used, so both start from the same answer.
+    run.publish({ ...fixture, _smtpPassSaved: saved });
+    typed.forEach((value) => run.edit('smtpPass', value));
+    run.edit('siteName', 'Saved with the mail settings');
+    await run.button('Save').props.onClick();
+    await settle();
+    run.draw();
+    const label = JSON.stringify([saved, typed]);
+    assert.equal(run.writes.length, 1, label);
+    assert.equal('smtpPass' in run.writes[0], sent !== undefined, 'only a change is sent ' + label);
+    assert.equal(run.writes[0].smtpPass, sent, label);
+    assert.equal('_smtpPassSaved' in run.writes[0], false, 'the saved flag is read-only ' + label);
+    assert.equal(run.draft().smtpPass, undefined, 'the browser forgets the password ' + label);
+    assert.equal(run.draft()._smtpPassSaved, after, label);
+    assert.equal(run.button('Save').props.disabled, false, label);
+    cases++;
+  }
+  // A refused save keeps the typed password, so it can be sent again.
+  {
+    const run = setup(undefined, () => ({ ok: false, status: 500, json: async () => ({}) }));
+    await run.flush();
+    run.publish({ ...fixture, _smtpPassSaved: true });
+    run.edit('smtpPass', 'typed-pass');
+    await run.button('Save').props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    run.draw();
+    assert.equal(run.draft().smtpPass, 'typed-pass');
+    assert.equal(run.draft()._smtpPassSaved, true);
+    cases++;
+  }
+  // A save the server refuses keeps what was typed, and pressing Save again sends it.
+  {
+    const run = setup(undefined, (attempt) => ({
+      ok: attempt > 1,
+      status: attempt > 1 ? 200 : 500,
+      json: async () => ({ success: attempt > 1 }),
+    }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await run.flush();
+    run.edit('siteName', 'Typed before the refusal');
+    await run.button('Save').props.onClick();
+    await settle();
+    run.draw();
+    assert.equal(run.draft().siteName, 'Typed before the refusal', 'a refused save keeps the edit');
+    await run.button('Save').props.onClick();
+    await settle();
+    run.draw();
+    assert.deepEqual(
+      run.writes.map((write) => write.siteName),
+      ['Typed before the refusal', 'Typed before the refusal']
+    );
+    run.button('Cancel').props.onClick();
+    run.draw();
+    assert.equal(run.draft().siteName, 'Typed before the refusal', 'the accepted value is saved');
+    cases++;
+  }
+  for (const leaves of [false, true]) {
+    let finishCheck;
+    const run = setup(() => new Promise((resolve) => (finishCheck = resolve)));
+    await run.flush();
+    run.edit('media', { storage: { location: 'local', cdnUrl: 'https://cdn.qa.test' } });
+    const request = run.button('Save').props.onClick();
+    await run.flush();
+    run.refresh({ ...fixture, sidebarLayout: ['saved elsewhere meanwhile'] });
+    if (leaves) run.leave();
+    finishCheck(null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (leaves) {
+      assert.equal(run.writes.length, 0, 'a page left during the test saves nothing');
+      assert.equal(run.notifications.length, 1);
+    } else {
+      assert.deepEqual(run.writes[0].sidebarLayout, ['saved elsewhere meanwhile']);
+      assert.equal(run.writes[0].media.storage.cdnUrl, 'https://cdn.qa.test');
+      run.finishSave(true);
+    }
+    await request;
     cases++;
   }
   console.log(
@@ -4813,6 +5021,267 @@ function checkAdminExitRuntime() {
   console.log('PASS Admin exit: a page running AdSense opens the dashboard as a fresh document.');
 }
 
+async function checkMediaStorageSafety() {
+  const opened = [],
+    questions = [];
+  let loads = () => true,
+    servesCopy = false,
+    answer = true,
+    files = [];
+  class FixtureImage {
+    naturalWidth = 0;
+    set src(value) {
+      opened.push(value);
+      const outcome = loads(value);
+      if (outcome === 'silent') return;
+      this.naturalWidth = outcome ? 10 : 0;
+      queueMicrotask(() => (outcome ? this.onload() : this.onerror()));
+    }
+  }
+  const { cdnAddressChanged, checkCdnChange } = load(
+    'src/plugins/von-core/features/settings/cdnAddress.ts',
+    React,
+    {
+      '../../../../config/site.config': { API: { listMedia: '/site/list' }, BASE_PATH: '/site/' },
+      '../../../../utils/api': {
+        vonFetch: async () => {
+          if (files instanceof Error) throw files;
+          return { json: async () => ({ success: true, files }) };
+        },
+      },
+    },
+    {
+      Image: FixtureImage,
+      fetch: async (url, options) => {
+        assert.equal(JSON.stringify(options), '{"method":"HEAD","redirect":"manual"}');
+        assert.ok(url.startsWith('/site/uploads/'));
+        return { ok: servesCopy };
+      },
+      window: {
+        confirm: (question) => {
+          questions.push(question);
+          return answer;
+        },
+        setTimeout: (callback) => setTimeout(callback, 5),
+        clearTimeout,
+      },
+    }
+  );
+  assert.equal(cdnAddressChanged('https://cdn.qa.test/', 'https://cdn.qa.test'), false);
+  assert.equal(cdnAddressChanged(undefined, ''), false);
+  assert.equal(cdnAddressChanged('', 'https://cdn.qa.test'), true);
+  const local = { type: 'image', storage: 'local', extension: 'webp', path: '2026/12/a b.webp' };
+  files = [
+    { ...local, storage: 'r2', path: 'remote.webp' },
+    { ...local, extension: 'svg', path: 'logo.svg' },
+    { ...local, path: 'gone.webp' },
+    local,
+  ];
+  loads = (url) => !url.includes('gone');
+  for (const [address, expected] of [
+    ['https://cdn.qa.test', 'https://cdn.qa.test/uploads/2026/12/a%20b.webp'],
+    ['https://cdn.qa.test/uploads/', 'https://cdn.qa.test/uploads/2026/12/a%20b.webp'],
+    ['https://cdn.qa.test/site', 'https://cdn.qa.test/site/uploads/2026/12/a%20b.webp'],
+  ]) {
+    opened.length = 0;
+    assert.equal(await checkCdnChange('', address), null);
+    assert.deepEqual(opened, [
+      '/site/uploads/gone.webp',
+      '/site/uploads/2026/12/a%20b.webp',
+      expected,
+    ]);
+  }
+  assert.equal(questions.length, 0, 'a first working CDN needs no question');
+  // An image that is in R2 as well can test the CDN only while this server has its copy.
+  servesCopy = true;
+  opened.length = 0;
+  assert.equal(await checkCdnChange('', 'https://cdn.qa.test'), null);
+  assert.equal(opened.at(-1), 'https://cdn.qa.test/uploads/remote.webp');
+  servesCopy = false;
+  // Any number of images that only R2 holds must not hide an older image on this server.
+  files = [
+    ...Array.from({ length: 12 }, (_, i) => ({ ...local, storage: 'r2', path: `r2-${i}.webp` })),
+    local,
+  ];
+  opened.length = 0;
+  assert.equal(await checkCdnChange('', 'https://cdn.qa.test'), null);
+  assert.equal(opened.length, 2);
+  // Broken files are tried a limited number of times.
+  files = Array.from({ length: 12 }, () => ({ ...local, path: 'gone.webp' }));
+  opened.length = 0;
+  answer = false;
+  assert.equal(await checkCdnChange('', 'https://cdn.qa.test'), '');
+  assert.equal(opened.length, 5);
+  questions.length = 0;
+  answer = true;
+  // The file listing used without a media table starts its paths with a slash.
+  files = [{ ...local, path: '/2026/a.jpg', extension: 'jpg', storage: undefined }];
+  assert.equal(await checkCdnChange('', 'https://cdn.qa.test'), null);
+  assert.equal(opened.at(-1), 'https://cdn.qa.test/uploads/2026/a.jpg');
+  files = [{ ...local, path: 'gone.webp' }, local];
+  for (const failure of [false, 'silent']) {
+    loads = (url) => (url.startsWith('https:') ? failure : !url.includes('gone'));
+    assert.match(
+      await checkCdnChange('', 'https://cdn.qa.test'),
+      /did not load.*Nothing was saved/s
+    );
+  }
+  loads = () => true;
+  // Leaving a CDN explains that older images still need it, and can be cancelled.
+  assert.equal(await checkCdnChange('https://old.qa.test', ''), null);
+  assert.match(questions.pop(), /https:\/\/old\.qa\.test.*keep that CDN active/s);
+  answer = false;
+  opened.length = 0;
+  assert.equal(await checkCdnChange('https://old.qa.test', 'https://cdn.qa.test'), '');
+  assert.equal(opened.length, 0, 'a cancelled change tests nothing');
+  // Without any image the address cannot be tested, so the owner decides.
+  for (const unavailable of [[], new Error('offline')]) {
+    files = unavailable;
+    answer = false;
+    assert.equal(await checkCdnChange('', 'https://cdn.qa.test'), '');
+    assert.match(questions.pop(), /found no image on this server/);
+    answer = true;
+    assert.equal(await checkCdnChange('', 'https://cdn.qa.test'), null);
+  }
+
+  // R2: turning it off and keeping no server copy are both explained first.
+  const walk = (node, match) => {
+    if (!node || typeof node !== 'object') return [];
+    if (Array.isArray(node)) return node.flatMap((child) => walk(child, match));
+    return [...(match(node) ? [node] : []), ...walk(node.props?.children, match)];
+  };
+  const open = async (saved) => {
+    const slots = [],
+      posts = [];
+    let cursor = 0;
+    const configuration = {
+      connected: true,
+      keysReadable: true,
+      euJurisdiction: false,
+      accountId: '',
+      bucket: '',
+      deliveryOrigin: '',
+      revision: '1',
+      ...saved,
+    };
+    const { MediaOffloadSettings } = load(
+      'src/plugins/von-core/features/settings/components/MediaOffloadSettings.tsx',
+      {
+        ...React,
+        useState(initial) {
+          const slot = cursor++;
+          if (!(slot in slots)) slots[slot] = initial;
+          return [
+            slots[slot],
+            (value) => {
+              slots[slot] = typeof value === 'function' ? value(slots[slot]) : value;
+            },
+          ];
+        },
+        useRef(initial) {
+          const slot = cursor++;
+          if (!(slot in slots)) slots[slot] = { current: initial };
+          return slots[slot];
+        },
+        useEffect(effect) {
+          const slot = cursor++;
+          if (!(slot in slots)) slots[slot] = effect() || true;
+        },
+      },
+      {
+        '../../../../../config/site.config': { API: { mediaOffload: 'r2' }, BASE_PATH: '/' },
+        '../../../../../utils/api': {
+          vonFetch: async (_url, options) => {
+            if (options.method === 'POST') {
+              posts.push(JSON.parse(options.body));
+              Object.assign(configuration, {
+                enabled: posts.at(-1).enabled,
+                removeLocal: posts.at(-1).removeLocal,
+              });
+            }
+            return {
+              ok: true,
+              json: async () => ({ success: true, configuration: { ...configuration } }),
+            };
+          },
+        },
+      },
+      {
+        AbortController,
+        fetch: async () => ({ headers: { get: () => 'lookup' } }),
+        window: {
+          confirm: (question) => {
+            questions.push(question);
+            return answer;
+          },
+        },
+      }
+    );
+    const draw = () => {
+      cursor = 0;
+      return MediaOffloadSettings({ onStorageChange: noop });
+    };
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+    draw();
+    await flush();
+    return {
+      posts,
+      has: (label) =>
+        walk(draw(), (node) => node.type === 'button' && node.props.children === label).length > 0,
+      press: async (label) => {
+        walk(
+          draw(),
+          (node) => node.type === 'button' && node.props.children === label
+        )[0].props.onClick();
+        await flush();
+      },
+      removeLocal: (checked) =>
+        walk(draw(), (node) => node.props?.id === 'r2-remove-local')[0].props.onChange({
+          target: { checked },
+        }),
+    };
+  };
+  questions.length = 0;
+  answer = false;
+  let r2 = await open({ enabled: true, removeLocal: false });
+  await r2.press('Turn off R2');
+  assert.match(questions.pop(), /Images already in R2.*keep the bucket/s);
+  assert.equal(r2.posts.length, 0, 'cancel keeps R2 on');
+  r2.removeLocal(true);
+  await r2.press('Test and save');
+  assert.match(questions.pop(), /no copy on this server/);
+  assert.equal(r2.posts.length, 0, 'cancel keeps the server copies');
+  answer = true;
+  await r2.press('Test and save');
+  assert.equal(questions.length, 1);
+  assert.equal(r2.posts.at(-1).removeLocal, true);
+  await r2.press('Test and save');
+  assert.equal(questions.length, 1, 'an accepted choice is not asked again');
+  await r2.press('Turn off R2');
+  assert.equal(r2.posts.at(-1).enabled, false);
+  questions.length = 0;
+  r2 = await open({ enabled: false, removeLocal: false });
+  await r2.press('Test and turn on R2');
+  assert.equal(questions.length, 0, 'keeping server copies needs no question');
+  assert.equal(r2.posts.at(-1).enabled, true);
+  assert.equal(r2.has('Remove saved details'), false, 'not offered while R2 is on');
+  r2 = await open({ enabled: false, revision: '' });
+  assert.equal(r2.has('Remove saved details'), false, 'nothing is saved yet');
+  r2 = await open({ enabled: false, inUse: true });
+  assert.equal(r2.has('Remove saved details'), false, 'images in R2 need the details');
+  r2 = await open({ enabled: false });
+  answer = false;
+  await r2.press('Remove saved details');
+  assert.match(questions.pop(), /both keys/);
+  assert.equal(r2.posts.length, 0, 'cancel keeps the details');
+  answer = true;
+  await r2.press('Remove saved details');
+  assert.deepEqual(r2.posts.at(-1), { action: 'forget', revision: '1' });
+  console.log(
+    'PASS Media Storage Safety Runtime: a new CDN must show a real image before it is saved, leaving a CDN or R2 and dropping server copies are explained and can be cancelled; image, network and R2 transport were isolated.'
+  );
+}
+
 async function checkMediaSettingsRuntime() {
   const walk = (node, match) => {
     if (!node || typeof node !== 'object') return [];
@@ -4844,7 +5313,10 @@ async function checkMediaSettingsRuntime() {
   const slots = [],
     changes = [],
     requests = [],
-    errors = [];
+    errors = [],
+    notices = [],
+    replies = [],
+    questions = [];
   let cursor = 0,
     confirmation = false,
     response = { success: false, error: 'Fixture operation failed' };
@@ -4864,6 +5336,7 @@ async function checkMediaSettingsRuntime() {
       },
     },
     {
+      '../cdnAddress': load('src/plugins/von-core/features/settings/cdnAddress.ts'),
       '../../../../../config/site.config': {
         API: {
           mediaTools: 'media-tools-fixture',
@@ -4875,20 +5348,37 @@ async function checkMediaSettingsRuntime() {
         vonFetch: async (url, options) => {
           requests.push({ url, options });
           if (response instanceof Error) throw response;
-          return { json: async () => response };
+          const reply = replies.shift() ?? response;
+          return { json: async () => reply };
         },
       },
       'react-hot-toast': {
         __esModule: true,
-        default: { success: noop, error: (value) => errors.push(value) },
+        default: {
+          success: (value) => notices.push(value),
+          error: (value) => {
+            errors.push(value);
+            notices.push(value);
+          },
+        },
       },
     },
-    { FormData, window: { confirm: () => confirmation } }
+    {
+      FormData,
+      window: {
+        confirm: (question) => {
+          questions.push(question);
+          return confirmation;
+        },
+      },
+    }
   );
+  let savedCdnUrl = fixture.media.storage.cdnUrl;
   const draw = () => {
     cursor = 0;
     return MediaSettings({
       settings: fixture,
+      savedCdnUrl,
       onChange: (key, value) => changes.push({ key, value }),
     });
   };
@@ -4903,7 +5393,6 @@ async function checkMediaSettingsRuntime() {
     ['optimization', 'mediasettings-402', 'optimization', 'convertToWebP', true],
     ['sizes', 'mediasettings-421', 'optimization', 'maxWidth', 1280],
     ['sizes', 'mediasettings-434', 'optimization', 'maxHeight', 720],
-    ['storage', 'mediasettings-459', 'storage', 'location', 'local'],
     ['storage', 'mediasettings-474', 'storage', 'folderStructure', 'year_month'],
     ['storage', 'mediasettings-487', 'storage', 'cdnUrl', 'https://next.qa.test'],
     ['performance', 'mediasettings-511', 'performance', 'lazyLoadImages', false],
@@ -4916,6 +5405,124 @@ async function checkMediaSettingsRuntime() {
       value: { ...fixture.media, [section]: { ...fixture.media[section], [key]: value } },
     });
   }
+  // The status sentence follows the saved R2 state, never a fixed "local" claim.
+  const storageStatus = () =>
+    text(walk(draw(), (node) => node.props?.id === 'media-storage-status')[0]);
+  const { _canManageSecrets, media: savedMedia } = fixture;
+  changeTab('storage');
+  fixture._canManageSecrets = false;
+  assert.match(storageStatus(), /uploaded to this server\. If Cloudflare R2 is on/);
+  fixture._canManageSecrets = true;
+  assert.match(storageStatus(), /^Checking/);
+  const reportR2 = walk(draw(), (node) => node.props?.onStorageChange)[0].props.onStorageChange;
+  reportR2('off');
+  assert.match(storageStatus(), /stored on this server and shown from your CDN/);
+  const useCdn = (cdnUrl) => {
+    fixture.media = { ...savedMedia, storage: { ...savedMedia.storage, cdnUrl } };
+  };
+  const unsaved = () => walk(draw(), (node) => node.props?.id === 'media-storage-unsaved').length;
+  assert.equal(unsaved(), 0);
+  useCdn('');
+  assert.match(storageStatus(), /shown from your CDN/, 'the saved CDN is still in use');
+  assert.equal(unsaved(), 1, 'an unsaved choice is marked');
+  savedCdnUrl = '';
+  assert.match(storageStatus(), /stored on this server and shown from it/);
+  useCdn('h');
+  assert.match(storageStatus(), /stored on this server and shown from it/, 'a draft is not in use');
+  savedCdnUrl = 'https://cdn.qa.test';
+  fixture.media = savedMedia;
+  reportR2('on');
+  assert.match(storageStatus(), /stored on this server and in Cloudflare R2/);
+  reportR2('only');
+  assert.match(storageStatus(), /moved to Cloudflare R2/);
+  reportR2('unknown');
+  assert.match(storageStatus(), /uploaded to this server\. If Cloudflare R2 is on/);
+  // One choice decides which fields are on screen; R2 that is still in use never hides.
+  const byId = (id) => walk(draw(), (node) => node.props?.id === id)[0];
+  const r2Hidden = () =>
+    walk(draw(), (node) => node.props?.id === 'media-r2-settings')[0].props.hidden;
+  const choose = (value) => byId('media-storage-choice').props.onChange({ target: { value } });
+  reportR2('off');
+  const guide = () => walk(draw(), (node) => node.props?.storage)[0].props.storage;
+  for (const choice of ['server', 'cdn', 'r2']) {
+    choose(choice);
+    if (choice !== 'server') assert.equal(guide(), choice, 'the guide follows the choice');
+    assert.ok(byId('media-storage-change'), 'a changed choice explains older images');
+  }
+  changes.length = 0;
+  choose('cdn');
+  assert.equal(byId('media-storage-choice').props.value, 'cdn');
+  assert.ok(byId('mediasettings-487'), 'CDN choice shows the CDN address');
+  assert.equal(r2Hidden(), true, 'CDN choice hides the R2 form');
+  choose('server');
+  assert.equal(changes.pop().value.storage.cdnUrl, '', 'server choice stops using the CDN');
+  assert.equal(
+    byId('media-storage-choice').props.value,
+    'cdn',
+    'a cancelled change shows the CDN that is still saved'
+  );
+  fixture.media = { ...savedMedia, storage: { ...savedMedia.storage, cdnUrl: '' } };
+  assert.equal(byId('media-storage-choice').props.value, 'server');
+  assert.equal(byId('mediasettings-487'), undefined, 'server choice shows no CDN field');
+  assert.equal(r2Hidden(), true, 'server choice hides the R2 form');
+  choose('cdn');
+  assert.equal(
+    changes.pop().value.storage.cdnUrl,
+    'https://cdn.qa.test',
+    'going back to the CDN restores its address'
+  );
+  fixture.media = savedMedia;
+  assert.equal(byId('media-r2-not-on'), undefined);
+  // Looking at R2 never leaves a hidden CDN change behind.
+  useCdn('');
+  choose('r2');
+  assert.equal(changes.pop().value.storage.cdnUrl, 'https://cdn.qa.test');
+  fixture.media = savedMedia;
+  choose('r2');
+  assert.ok(byId('media-r2-not-on'), 'choosing R2 says how to turn it on');
+  assert.equal(r2Hidden(), false, 'R2 choice shows the R2 form');
+  assert.equal(byId('mediasettings-487'), undefined, 'R2 choice shows no CDN field');
+  assert.equal(changes.length, 0, 'looking at R2 changes no saved setting');
+  for (const state of ['on', 'only', 'unconfirmed', 'unknown']) {
+    choose('cdn');
+    reportR2(state);
+    assert.equal(r2Hidden(), false, 'R2 stays visible while it is ' + state);
+  }
+  reportR2('on');
+  assert.equal(
+    byId('media-storage-choice').props.value,
+    'cdn',
+    'a later R2 report keeps the choice the owner made'
+  );
+  choose('r2');
+  assert.equal(byId('media-r2-not-on'), undefined);
+  choose('server');
+  changes.pop();
+  assert.ok(byId('media-r2-still-on'), 'leaving R2 while it is on says how to stop it');
+  reportR2('off');
+  assert.equal(byId('media-r2-still-on'), undefined);
+  // Reopening the screen: R2 in use is the choice, unless an unsaved CDN change must stay visible.
+  const kept = slots.splice(0);
+  changeTab('storage');
+  reportR2('on');
+  assert.equal(byId('media-storage-choice').props.value, 'r2', 'R2 in use is the shown choice');
+  reportR2('off');
+  assert.equal(r2Hidden(), false, 'the R2 form stays after it was turned off there');
+  slots.length = 0;
+  changeTab('storage');
+  useCdn('https://new.qa.test');
+  reportR2('on');
+  assert.equal(byId('media-storage-choice').props.value, 'cdn');
+  assert.ok(byId('mediasettings-487'), 'an unsaved CDN address is never hidden');
+  fixture.media = savedMedia;
+  slots.splice(0, slots.length, ...kept);
+  fixture._canManageSecrets = false;
+  assert.ok(!text(byId('media-storage-choice')).includes('R2'), 'only the owner can choose R2');
+  fixture._canManageSecrets = true;
+  choose('cdn');
+  changes.length = 0;
+  if (_canManageSecrets === undefined) delete fixture._canManageSecrets;
+  else fixture._canManageSecrets = _canManageSecrets;
   const button = (view, label) =>
     walk(view, (node) => node.type === 'button' && text(node).includes(label))[0];
   button(changeTab('optimization'), 'high').props.onClick();
@@ -4925,11 +5532,11 @@ async function checkMediaSettingsRuntime() {
   button(changeTab('gallery'), 'List View').props.onClick();
   assert.equal(changes.pop().value.defaultView, 'list');
   for (const [label, endpoint, action] of [
-    ['Start Media Sync', 'sync-fixture', undefined],
-    ['Start Rebuild', 'media-tools-fixture', 'rebuild_responsive_variants'],
-    ['Preview Generated Variants Only', 'media-tools-fixture', 'preview_responsive_variants'],
-    ['Scan Untracked Files', 'media-tools-fixture', 'cleanup_unused'],
-    ['Clean Old Variant Rows', 'rows-fixture', undefined],
+    ['Find Images', 'sync-fixture', undefined],
+    ['Rebuild', 'media-tools-fixture', 'rebuild_responsive_variants'],
+    ['Check Sizes', 'media-tools-fixture', 'preview_responsive_variants'],
+    ['Scan Files', 'media-tools-fixture', 'cleanup_unused'],
+    ['Clean Up', 'rows-fixture', undefined],
   ]) {
     confirmation = true;
     for (const outcome of [
@@ -4952,10 +5559,98 @@ async function checkMediaSettingsRuntime() {
       );
     }
   }
+  // Each outcome is shown under its own tool, in plain words, and one tool runs at a time.
+  const toolNames = ['Find Images', 'Rebuild', 'Scan Files', 'Check Sizes', 'Clean Up'];
+  const outcomes = () =>
+    walk(draw(), (node) => /^media-result-/.test(node.props?.id ?? '')).map((node) => text(node));
+  for (const [label, reply, sentence] of [
+    [
+      'Find Images',
+      { synced: 4, skipped: 128, errors: ['QA'] },
+      '4 images added to the Gallery. Already there: 128.1 item could not be processed.',
+    ],
+    [
+      'Rebuild',
+      { stats: { processed: 36, skipped: 3, external: 70, errors: 0 } },
+      '36 images rebuilt. Skipped: 70 on other websites, 3 unchanged.',
+    ],
+    ['Scan Files', { stats: { count: 0, isExecuted: false } }, 'No extra files found.'],
+    ['Check Sizes', { stats: { count: 0, isExecuted: false } }, 'No small copies found.'],
+    [
+      'Check Sizes',
+      { stats: { count: 0, keptCount: 1, isExecuted: false } },
+      'No small copies to delete. Kept because your site links to them: 1.',
+    ],
+    ['Clean Up', { deleted: 7, scanned: 139 }, '7 duplicate entries removed. No file was deleted.'],
+  ]) {
+    response = { success: true, message: 'Server wording', ...reply };
+    const running = button(changeTab('tools'), label).props.onClick();
+    assert.equal(
+      walk(draw(), (node) => node.type === 'button' && node.props.disabled).length,
+      toolNames.length,
+      'no second tool can start while one runs'
+    );
+    await running;
+    const shown = outcomes();
+    assert.equal(shown.length, toolNames.length);
+    shown.forEach((value, index) =>
+      assert.equal(value, toolNames[index] === label ? sentence : '', label + ' outcome')
+    );
+    // The notice is what a screen reader announces: the outcome only, in the same words.
+    assert.equal(notices.at(-1).replace('. 1 item', '.1 item'), sentence);
+    assert.equal(
+      errors.includes(notices.at(-1)),
+      sentence.includes('could not'),
+      'a problem is not announced as a success'
+    );
+  }
+  response = { success: true, stats: { processed: 1, errors: 1 }, failed: ['2026/01/lost.jpg'] };
+  await button(changeTab('tools'), 'Rebuild').props.onClick();
+  assert.ok(outcomes()[1].includes('2026/01/lost.jpg'), 'a missing image file is named');
+  // A long rebuild continues by itself and shows one total.
+  const started = requests.length;
+  const parts = [
+    {
+      success: true,
+      stats: { processed: 20, external: 1, errors: 1 },
+      failed: ['a.jpg'],
+      next: 41,
+    },
+    {
+      success: true,
+      stats: { processed: 5, skipped: 2, errors: 1 },
+      failed: ['a.jpg', 'b.jpg'],
+      next: null,
+    },
+  ];
+  replies.push(...parts);
+  await button(draw(), 'Rebuild').props.onClick();
+  assert.equal(requests.length, started + 2);
+  assert.equal(requests.at(-1).options.body.get('after'), '41');
+  assert.ok(
+    outcomes()[1].startsWith('25 images rebuilt. Skipped: 1 on other websites, 2 unchanged.')
+  );
+  assert.equal(outcomes()[1].split('a.jpg').length, 2, 'a file is named once');
+  assert.ok(outcomes()[1].includes('b.jpg'));
+  // While it runs, the count says that it is not finished yet.
+  let duringRebuild = '';
+  replies.push(parts[0], {
+    get success() {
+      duringRebuild ||= outcomes()[1];
+      return true;
+    },
+    // A faulty reply that does not move on must not repeat forever.
+    next: 41,
+  });
+  const repeated = requests.length;
+  await button(draw(), 'Rebuild').props.onClick();
+  assert.equal(requests.length, repeated + 2);
+  assert.ok(duringRebuild.startsWith('20 images rebuilt so far.'), duringRebuild);
   const count = requests.length;
   confirmation = false;
-  await button(changeTab('tools'), 'Clean Old Variant Rows').props.onClick();
+  await button(changeTab('tools'), 'Clean Up').props.onClick();
   assert.equal(requests.length, count, 'cancel must not request a row deletion');
+  assert.match(questions.at(-1), /duplicate entries/);
   response = {
     success: true,
     message: 'Review fixture',
@@ -4963,15 +5658,53 @@ async function checkMediaSettingsRuntime() {
     previewToken: 'qa-review-token',
     orphaned: [{ path: 'qa.webp', size: 12, modified: 'QA' }],
   };
-  await button(draw(), 'Scan Untracked Files').props.onClick();
-  await button(draw(), 'Delete Reviewed Files').props.onClick();
+  await button(draw(), 'Scan Files').props.onClick();
+  assert.ok(outcomes()[2].includes('qa.webp'), 'the reviewed file list is shown');
+  await button(draw(), 'Delete 1 File').props.onClick();
   assert.equal(requests.length, count + 1, 'cancel must not delete reviewed files');
+  assert.match(questions.at(-1), /files in this list\? This cannot be undone/);
+  assert.equal(notices.at(-1).includes('qa.webp'), false, 'the notice leaves out the file list');
   confirmation = true;
   response = { success: false, error: 'Review expired; scan again' };
-  await button(draw(), 'Delete Reviewed Files').props.onClick();
+  await button(draw(), 'Delete 1 File').props.onClick();
   assert.equal(requests.at(-1).options.body.get('preview_token'), 'qa-review-token');
   assert.equal(requests.at(-1).options.body.get('execute_cleanup'), 'true');
   assert.ok(text(draw()).includes('Review expired; scan again'));
+  // Small copies: the count is reviewed first, and Cancel deletes nothing.
+  response = { success: true, stats: { count: 210, totalSizeFormatted: '18 MB' } };
+  await button(draw(), 'Check Sizes').props.onClick();
+  assert.equal(requests.at(-1).options.body.get('action'), 'preview_responsive_variants');
+  const reviewed = requests.length;
+  confirmation = false;
+  await button(draw(), 'Delete 210 Small Copies').props.onClick();
+  assert.equal(requests.length, reviewed, 'cancel must not delete small copies');
+  assert.match(questions.at(-1), /small copies/);
+  assert.match(questions.at(-1), /brings back copies of featured images only/);
+  confirmation = true;
+  response = {
+    success: true,
+    stats: {
+      count: 210,
+      keptCount: 3,
+      deletedCount: 208,
+      deletedSizeFormatted: '17 MB',
+      failedCount: 2,
+      isExecuted: true,
+    },
+  };
+  await button(draw(), 'Delete 210 Small Copies').props.onClick();
+  assert.equal(requests.at(-1).options.body.get('action'), 'purge_responsive_variants');
+  assert.equal(
+    outcomes()[3],
+    '208 small copies deleted (17 MB freed). Your original images are untouched. Kept because your site links to them: 3.2 items could not be processed.'
+  );
+  assert.equal(button(draw(), 'Small Copies'), undefined, 'a finished deletion offers no button');
+  const resultBox = () =>
+    walk(draw(), (node) => /rounded-lg border p-4 text-sm/.test(node.props?.className ?? ''))[0];
+  assert.doesNotMatch(resultBox().props.className, /bg-green-50/, 'a partial failure is not green');
+  response = { success: true, stats: { count: 0, isExecuted: false } };
+  await button(draw(), 'Check Sizes').props.onClick();
+  assert.match(resultBox().props.className, /bg-green-50/);
   assert.equal(
     JSON.stringify(fixture),
     before,
@@ -5988,6 +6721,7 @@ if (process.argv.includes('--authors')) {
     .then(checkAiKeyStorageUi)
     .then(checkAiKeyRotationUi)
     .then(checkMediaSettingsRuntime)
+    .then(checkMediaStorageSafety)
     .then(checkIndexNowReadOnly)
     .then(checkAnalyticsReadOnly)
     .then(checkPublicProfileArticles)

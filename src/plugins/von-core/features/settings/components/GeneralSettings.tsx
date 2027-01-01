@@ -601,11 +601,35 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                   name="generalsettings503"
                   aria-label="SMTP Password"
                   type="password"
+                  autoComplete="new-password"
                   value={settings.smtpPass || ''}
-                  onChange={(e) => onChange('smtpPass', e.target.value)}
+                  onChange={(e) => onChange('smtpPass', e.target.value || undefined)}
                   className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-admin-border-strong bg-slate-50 dark:bg-admin-canvas dark:text-white text-sm"
-                  placeholder="••••••••"
+                  aria-describedby={settings._smtpPassSaved ? 'smtp-password-help' : undefined}
                 />
+                {settings._smtpPassSaved && (
+                  <p
+                    id="smtp-password-help"
+                    className="mt-1 text-xs text-slate-500 dark:text-gray-400"
+                  >
+                    {settings.smtpPass
+                      ? 'Replaces the saved password when you save.'
+                      : settings.smtpPass === ''
+                        ? 'The saved password is removed when you save. '
+                        : 'A password is saved. Leave blank to keep it. '}
+                    {!settings.smtpPass && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange('smtpPass', settings.smtpPass === '' ? undefined : '')
+                        }
+                        className="font-medium underline hover:text-slate-700 dark:hover:text-gray-200"
+                      >
+                        {settings.smtpPass === '' ? 'Keep saved password' : 'Remove saved password'}
+                      </button>
+                    )}
+                  </p>
+                )}
               </div>
               <div>
                 <span className="block text-xs font-medium text-slate-600 dark:text-gray-400 mb-1">

@@ -308,8 +308,9 @@ function voncms_ai_personal_projection(array|false $row, string $userId): array
 /** Installation creation is allowed only if no existing encrypted record needs the old master.
  * Caller holds the exclusive configuration anchor.
  * @param array<array-key,mixed> $config
+ * @param bool $replacesMedia The caller is replacing the saved media storage keys
  */
-function voncms_ai_can_create_master(PDO $pdo, array $config): bool
+function voncms_ai_can_create_master(PDO $pdo, array $config, bool $replacesMedia = false): bool
 {
   $global = $config['aiApiKey'] ?? '';
   if (is_string($global) && VonCmsCredentialStore::isEncrypted($global)) {
@@ -319,7 +320,31 @@ function voncms_ai_can_create_master(PDO $pdo, array $config): bool
   if ($statement === false) {
     throw new RuntimeException('AI credential storage is unavailable.', 503);
   }
-  return $statement->fetchColumn() === false;
+  if ($statement->fetchColumn() !== false) {
+    return false;
+  }
+  if ($replacesMedia || !voncms_ai_has_media_credentials_table($pdo)) {
+    return true;
+  }
+  $media = $pdo->query('SELECT 1 FROM media_offload_config LIMIT 1');
+  if ($media === false) {
+    throw new RuntimeException('Media credential storage is unavailable.', 503);
+  }
+  return $media->fetchColumn() === false;
+}
+
+/** Older installations can rotate existing keys before the new storage schema is repaired. */
+function voncms_ai_has_media_credentials_table(PDO $pdo): bool
+{
+  $sql =
+    $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+      ? "SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_offload_config'"
+      : "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='media_offload_config'";
+  $statement = $pdo->query($sql);
+  if ($statement === false) {
+    throw new RuntimeException('Media credential storage could not be inspected.', 503);
+  }
+  return $statement->fetchColumn() !== false;
 }
 
 /** @return array{configured:bool,mask:string,state:string,revision:string,savedAt:string,expiresAt:string} */
@@ -598,6 +623,17 @@ function voncms_ai_rotate_global_key(PDO $pdo, string $expectedRevision, ?int $u
     }
     $personalRows = DataBoundary::rows($personalStatement->fetchAll(PDO::FETCH_ASSOC));
     $records = ['global' => ['stored' => $stored, 'context' => 'voncms:global-gemini:v1']];
+    $r2Config = null;
+    if (voncms_ai_has_media_credentials_table($pdo)) {
+      require_once __DIR__ . '/../core/media-storage/MediaOffloadConfig.php';
+      $r2Config = VonCmsMediaOffloadConfig::read($pdo, true);
+    }
+    if ($r2Config !== null) {
+      $records['media-r2'] = [
+        'stored' => (string) $r2Config['encrypted_credentials'],
+        'context' => VonCmsMediaOffloadConfig::CONTEXT,
+      ];
+    }
     foreach ($personalRows as $row) {
       if ($row['provider'] !== 'gemini') {
         throw new RuntimeException('Unsupported stored credential provider.', 503);
@@ -613,6 +649,7 @@ function voncms_ai_rotate_global_key(PDO $pdo, string $expectedRevision, ?int $u
       &$config,
       $userId,
       $personalRows,
+      $r2Config,
       &$projection,
     ): void {
       $config['aiApiKey'] = $ciphertexts['global'];
@@ -635,6 +672,15 @@ function voncms_ai_rotate_global_key(PDO $pdo, string $expectedRevision, ?int $u
         ]);
         if ($personalUpdate->rowCount() !== 1) {
           throw new RuntimeException('Personal credential rotation failed.');
+        }
+      }
+      if ($r2Config !== null) {
+        $r2Update = $pdo->prepare(
+          'UPDATE media_offload_config SET encrypted_credentials=?,revision=? WHERE id=1',
+        );
+        $r2Update->execute([$ciphertexts['media-r2'], VonCmsMediaObjectStorage::newVersion()]);
+        if ($r2Update->rowCount() !== 1) {
+          throw new RuntimeException('Media credential rotation failed.');
         }
       }
       $projection = voncms_ai_credential_status($config);

@@ -6,6 +6,7 @@
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/../media_variants.php';
 require_once __DIR__ . '/media_library_filter_helper.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 require_once __DIR__ . '/role_capability_helper.php';
 require_once __DIR__ . '/activity/ActivityLog.php';
 sendApiHeaders('POST, DELETE, OPTIONS');
@@ -52,6 +53,16 @@ $isRegisteredGeneratedVariant = voncms_is_registered_generated_media_variant(
 $generatedVariantRelativePaths = $isRegisteredGeneratedVariant
   ? []
   : voncms_get_registered_generated_media_variants_for_source($cleanRelativePath, $uploadsDir);
+try {
+  // A copy that something else uses directly stays when its original goes.
+  $generatedVariantRelativePaths = voncms_unused_media_paths(
+    DataBoundary::database($pdo ?? null),
+    $generatedVariantRelativePaths,
+  );
+} catch (Throwable $usageError) {
+  error_log('Media reference check failed: ' . $usageError->getMessage());
+  ResponseHelper::sendError('Could not check media usage. Retry after Database Repair.', 503);
+}
 $targetRelativePaths = array_values(
   array_unique(array_merge($generatedVariantRelativePaths, [$cleanRelativePath])),
 );
@@ -83,6 +94,44 @@ if (($input['confirmReferenced'] ?? false) !== true) {
 }
 voncms_apply_site_timezone($pdo ?? null);
 $activity = isset($pdo) ? new VonCmsActivityLog(DataBoundary::database($pdo)) : null;
+$remoteRemoved = true;
+try {
+  if (
+    isset($pdo) &&
+    VonCmsMediaOffloadService::hasRecord(DataBoundary::database($pdo), $cleanRelativePath)
+  ) {
+    // Do not hold the user's other requests while remote storage answers.
+    session_write_close();
+    $remoteRemoved = VonCmsMediaOffloadService::removeRemote(
+      DataBoundary::database($pdo),
+      $cleanRelativePath,
+      microtime(true) + 25,
+      forgetWhenRefused: ($input['confirmLocalOnly'] ?? false) === true,
+    );
+  }
+} catch (Throwable $error) {
+  error_log('VonCMS media storage: remote delete failed: ' . $error->getMessage());
+  $activity?->recordMedia(DataBoundary::actor(), $cleanRelativePath, 'failed', [
+    'file_deleted' => false,
+    'reason' => 'remote_storage_failure',
+  ]);
+  if ($error instanceof VonCmsMediaStorageException && $error->reason === 'credentials') {
+    http_response_code(409);
+    echo json_encode([
+      'success' => false,
+      'requiresLocalOnlyConfirmation' => true,
+      'error' =>
+        'Cloudflare R2 refused the saved keys, so the image cannot be removed there. Remove it from this site only? Its files may stay in R2.',
+    ]);
+    exit();
+  }
+  ResponseHelper::sendError(
+    $error->getCode() === 409
+      ? $error->getMessage()
+      : 'The image could not be removed from remote storage. Nothing was deleted here. Try again.',
+    $error->getCode() === 409 ? 409 : 503,
+  );
+}
 foreach ($targetRelativePaths as $targetRelativePath) {
   $targetPath = voncms_resolve_media_path_within_uploads($targetRelativePath, $uploadsDir);
   if ($targetPath === null || !file_exists($targetPath)) {
@@ -141,10 +190,13 @@ if (isset($pdo) && !empty($lookupPaths)) {
   try {
     $tableCheck = $pdo->query("SHOW TABLES LIKE 'media'");
     if ($tableCheck && $tableCheck->rowCount() > 0) {
-      $placeholders = implode(', ', array_fill(0, count($lookupPaths), '?'));
-      $stmt = $pdo->prepare("DELETE FROM media WHERE filepath IN ($placeholders)");
-      $stmt->execute($lookupPaths);
-      $dbDeleted = $stmt->rowCount() > 0;
+      $mediaIds = array_column(voncms_media_rows_at($pdo, $lookupPaths), 'id');
+      if ($mediaIds !== []) {
+        $placeholders = implode(', ', array_fill(0, count($mediaIds), '?'));
+        $stmt = $pdo->prepare("DELETE FROM media WHERE id IN ($placeholders)");
+        $stmt->execute($mediaIds);
+        $dbDeleted = $stmt->rowCount() > 0;
+      }
     }
   } catch (Throwable $e) {
     error_log('Delete media database cleanup failed: ' . $e->getMessage());
@@ -159,7 +211,7 @@ if (isset($pdo) && !empty($lookupPaths)) {
       ],
     );
     ResponseHelper::sendError(
-      'The files were removed, but the media database could not be updated. Run Media Sync/Repair.',
+      'The files were removed, but the image is still listed in the Gallery. Delete it again to remove it from the list.',
       500,
     );
   }
@@ -169,6 +221,7 @@ if (isset($pdo) && !empty($lookupPaths)) {
 if ($dbDeleted || !empty($deletedPaths)) {
   @unlink(dirname(__DIR__) . '/data/storage_usage.json');
   $activity?->recordMedia(DataBoundary::actor(), $cleanRelativePath, 'success', [
+    ...$remoteRemoved ? [] : ['reason' => 'remote_files_may_remain'],
     'file_deleted' => in_array($cleanRelativePath, $deletedPaths, true),
     'database_deleted' => $dbDeleted,
     'variants_deleted' => count(array_diff($deletedPaths, [$cleanRelativePath])),

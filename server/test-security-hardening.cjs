@@ -56,6 +56,17 @@ function uploadChecks() {
       path.join(site, 'core/SettingsStorage.php')
     );
     fs.copyFileSync(
+      path.join(root, 'public/core/CredentialStore.php'),
+      path.join(site, 'core/CredentialStore.php')
+    );
+    fs.cpSync(path.join(root, 'public/core/media-storage'), path.join(site, 'core/media-storage'), {
+      recursive: true,
+    });
+    fs.copyFileSync(
+      path.join(root, 'public/api/ai_provider_helper.php'),
+      path.join(api, 'ai_provider_helper.php')
+    );
+    fs.copyFileSync(
       path.join(root, 'public/media_variants.php'),
       path.join(site, 'media_variants.php')
     );
@@ -728,6 +739,39 @@ class ImageProcessor {
       { encoding: 'utf8' }
     );
     assert.equal(record.status, 0, record.stderr);
+    // A web server keeps the compiled record in OPcache. Images handled in quick succession must
+    // still build on the newest record instead of replacing it.
+    const cachedSite = path.join(fixture, 'cached-record');
+    fs.mkdirSync(path.join(cachedSite, 'uploads'), { recursive: true });
+    for (const name of ['a', 'b', 'c'])
+      for (const file of [`${name}.png`, `${name}_480w.png`])
+        fs.copyFileSync(image, path.join(cachedSite, 'uploads', file));
+    const cachedCode = `require $argv[1]; $up=$argv[2].'/uploads'; $file=$argv[2].'/data/generated_media_variants.php';
+if(!function_exists('opcache_get_status') || !@opcache_get_status(false)) { echo 'NO_OPCACHE'; exit; }
+$add=fn($n)=>voncms_record_generated_media_variants("$up/$n.png",["$up/{$n}_480w.png"],$up);
+$add('a'); touch($file,time()-3600); clearstatcache(); include $file;
+if(!opcache_is_script_cached($file)) { echo 'NOT_CACHED'; exit; }
+$add('b'); $add('c'); voncms_unregister_generated_media_variants_for_source("$up/a.png",$up);
+$read=function() use($up) { unset($GLOBALS['voncms_generated_media_variant_registry_cache']); return voncms_load_generated_media_variant_registry($up); };
+echo implode(',',array_keys($read()['sources'])),' ';
+touch($file,time()-3600); clearstatcache(); $read();
+$wasted=fn()=>opcache_get_status(false)['memory_usage']['wasted_memory']; $before=$wasted(); $read(); $read(); echo $wasted()-$before;`;
+    const cachedArgs = [
+      ...['-d', 'opcache.enable=1', '-d', 'opcache.enable_cli=1', '-r', cachedCode],
+      ...[path.join(site, 'media_variants.php'), cachedSite],
+    ];
+    let cachedRun = spawnSync(php, cachedArgs, { encoding: 'utf8' });
+    if (cachedRun.stdout.includes('NO_OPCACHE'))
+      cachedRun = spawnSync(php, ['-d', 'zend_extension=opcache', ...cachedArgs], {
+        encoding: 'utf8',
+      });
+    if (cachedRun.stdout.includes('NO_OPCACHE'))
+      console.log('WARN Image copy record with OPcache NOT_RUN: this PHP has no OPcache.');
+    else {
+      // The newest record is read back, and reading it leaves OPcache alone.
+      assert.equal(cachedRun.stdout.trim(), 'b.png,c.png 0', cachedRun.stderr);
+      console.log('PASS image copy record stays complete with OPcache.');
+    }
     const moved = path.join(fixture, 'outside-registered');
     fs.renameSync(registered, moved);
     directoryLink(moved, registered);
@@ -747,7 +791,13 @@ class ImageProcessor {
     );
     assert.equal(changedRecord.status, 0, changedRecord.stderr);
     fs.appendFileSync(path.join(changed, 'source_480w.png'), 'CHANGED AFTER REGISTRATION');
-    for (const file of ['sync_media.php', 'media_tools.php', 'media_library_filter_helper.php'])
+    for (const file of [
+      'sync_media.php',
+      'media_tools.php',
+      'media_library_filter_helper.php',
+      'cleanup_media_variant_rows.php',
+      'delete_media.php',
+    ])
       fs.copyFileSync(path.join(root, 'public/api', file), path.join(api, file));
     const pathProbe = path.join(api, 'qa-paths.php');
     fs.writeFileSync(
@@ -756,6 +806,7 @@ class ImageProcessor {
 require __DIR__.'/../security.php';
 require __DIR__.'/media_library_filter_helper.php';
 require __DIR__.'/ImageProcessor.php';
+require __DIR__.'/../core/media-storage/MediaOffloadService.php';
 // Execute the actual destination-skip branch with a controlled link predicate.
 // Real OS file-symlink creation requires privileges on Windows; this is not OS-link proof.
 $processor=file_get_contents(__DIR__.'/ImageProcessor.php');
@@ -777,25 +828,191 @@ $reviewPayload['orphaned'][0]['size']=[];
 file_put_contents($reviewPath,json_encode($reviewPayload));
 if(loadMediaCleanupPreview($reviewToken)!==null) throw new RuntimeException('Malformed media review admitted for deletion');
 if(!is_file($probeSource)) throw new RuntimeException('Rejected media review touched an image');
-$pdo=new PDO('sqlite::memory:');
+// SQLite has no SHOW TABLES, which the media tools use to look for the media table.
+class MediaToolsPdo extends PDO {
+  public function query(string $query, ?int $fetchMode=null, mixed ...$args): PDOStatement|false {
+    return parent::query($query==="SHOW TABLES LIKE 'media'" ? "SELECT name FROM sqlite_master WHERE name='media'" : $query);
+  }
+}
+$pdo=new MediaToolsPdo('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
-$pdo->exec('CREATE TABLE media(id INTEGER PRIMARY KEY,filename TEXT,filepath TEXT,filetype TEXT,filesize INT,uploaded_by INT,uploaded_at TEXT,created_at TEXT)');
-$pdo->exec('CREATE TABLE posts(image_url TEXT)');
+// As MySQL, the library ignores capitals and accents.
+$plain=static fn($text)=>strtr(strtolower($text),['é'=>'e']);
+$pdo->sqliteCreateCollation('LIBRARY',static fn($a,$b)=>strcmp($plain($a),$plain($b)));
+$pdo->exec('CREATE TABLE media(id INTEGER PRIMARY KEY,filename TEXT,filepath TEXT COLLATE LIBRARY,filetype TEXT,filesize INT,uploaded_by INT,uploaded_at TEXT,created_at TEXT)');
+$pdo->exec('CREATE TABLE posts(id INTEGER PRIMARY KEY,image_url TEXT,content TEXT)');
+$pdo->exec('CREATE TABLE pages(id INTEGER PRIMARY KEY,content TEXT)');
+$pdo->exec('CREATE TABLE settings(setting_value TEXT)');
+$pdo->exec('CREATE TABLE users(avatar TEXT)');
 $synced=$skipped=$skippedVariants=0; $errors=[];
 $uploads=str_replace('\\\\','/',realpath(__DIR__.'/../uploads'));
+foreach(['cafe','upper'] as $name) copy($probeSource,$uploads.'/'.$name.'.png');
+$pdo->exec("INSERT INTO media(filepath) VALUES ('uploads/café.png'),('uploads/Upper.png')");
 scanAndSync($uploads,$uploads,$pdo,['png','webp'],1,$synced,$skipped,$skippedVariants,$errors);
 foreach($pdo->query('SELECT filepath FROM media')->fetchAll(PDO::FETCH_COLUMN) as $path) {
   if($argv[3]==='1' && str_contains($path,'linked/')) throw new RuntimeException('Sync indexed an outside image through a directory link');
 }
 if($synced<1 || $errors) throw new RuntimeException('Ordinary upload sync failed');
-$pdo->exec("INSERT INTO posts VALUES ('/uploads/linked/outside.png')");
+$listed=$pdo->query('SELECT filepath FROM media')->fetchAll(PDO::FETCH_COLUMN);
+if(!in_array('uploads/cafe.png',$listed,true)) throw new RuntimeException('Sync skipped cafe.png because of café.png');
+// Where the server itself ignores capitals, both names are one file and need one row.
+if(in_array('uploads/upper.png',$listed,true)===is_file($uploads.'/Upper.png')) throw new RuntimeException('Sync did not follow the file system for upper.png');
+$again=0; scanAndSync($uploads,$uploads,$pdo,['png','webp'],1,$again,$skipped,$skippedVariants,$errors);
+if($again!==0) throw new RuntimeException('A second sync added rows');
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/linked/outside.png')");
 ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
 if(!$response['success']) throw new RuntimeException('Rebuild fixture failed');
 if(count(glob($argv[1].'/*'))!==1) throw new RuntimeException('Rebuild wrote outside uploads through a directory link');
+// Images of other websites are not missing files, also when their address contains /uploads/.
+$_SERVER['HTTP_HOST']='news.example.test:8080';
+$before=$response['stats'];
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('https://other.example.org/wp-content/uploads/a.jpg'),('//img.example.org/b.jpg'),('https://www.News.example.test/uploads/gone.jpg'),('/uploads/lost.jpg'),('images/plain.jpg')");
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
+$added=[]; foreach(['external','errors','skipped'] as $key) $added[$key]=$response['stats'][$key]-($before[$key]??0);
+if($added!==['external'=>2,'errors'=>2,'skipped'=>1]) throw new RuntimeException('Rebuild miscounted images: '.json_encode($added));
+if(array_diff(['gone.jpg','lost.jpg'],$response['failed'])!==[] || in_array('wp-content/uploads/a.jpg',$response['failed'],true)) throw new RuntimeException('Rebuild did not name the missing files: '.json_encode($response['failed']));
+// The CDN, the Domain URL and either spelling of a host are this site. A file that exists is not missing.
+$own=['//news.example.test:8080','https://cdn.example.net/uploads','https://www.münchen.example'];
+foreach([
+  'https://cdn.example.net/uploads/gone.jpg'=>false,'https://news.example.test./uploads/gone.jpg'=>false,
+  'https://other.example.org/uploads/a.jpg'=>true,'/uploads/lost.jpg'=>false,'https://münchen.example/uploads/a.jpg'=>false,
+] + (function_exists('idn_to_ascii') ? ['https://xn--mnchen-3ya.example/uploads/a.jpg'=>false] : []) as $address=>$other)
+  if(isOtherWebsiteImage($address,$own)!==$other) throw new RuntimeException('Wrong website for '.$address);
+if(isOtherWebsiteImage('https://news.example.test/uploads/gone.jpg',['//','https://cdn.example.net'])) throw new RuntimeException('An unreadable host hid a missing file');
+$settingsFile=dirname(__DIR__).'/data/site_settings.json';
+$savedSettings=is_file($settingsFile)?file_get_contents($settingsFile):null;
+if(!is_dir(dirname($settingsFile))) mkdir(dirname($settingsFile));
+file_put_contents($settingsFile,json_encode(['domainUrl'=>'https://public.example.test','media'=>['storage'=>['cdnUrl'=>'https://cdn.example.net']]]));
+copy($probeSource,$uploads.'/my photo.png');
+$before=$response['stats'];
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('https://cdn.example.net/uploads/cdn-gone.jpg'),('https://public.example.test/uploads/domain-gone.jpg'),('/uploads/my%20photo.png')");
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
+$added=[]; foreach(['external','errors','skipped'] as $key) $added[$key]=$response['stats'][$key]-$before[$key];
+if($added!==['external'=>0,'errors'=>2,'skipped'=>1] || array_diff(['cdn-gone.jpg','domain-gone.jpg'],$response['failed'])!==[]) throw new RuntimeException('Rebuild hid a missing file of this site: '.json_encode([$added,$response['failed']]));
+$savedSettings===null?unlink($settingsFile):file_put_contents($settingsFile,$savedSettings);
 ob_start(); purgeResponsiveVariants(); $purge=json_decode(ob_get_clean(),true);
 if(!$purge['success'] || ($argv[3]==='1' && $purge['stats']['failedCount']<1) || $purge['stats']['deletedCount']<1) throw new RuntimeException('Purge did not distinguish outside links from ordinary registered variants');
 if(!is_file($argv[2].'/source_480w.png') || !is_file($argv[2].'/source.png')) throw new RuntimeException('Purge deleted an outside linked file');
 if(!is_file(__DIR__.'/../uploads/changed/source_480w.png')) throw new RuntimeException('Purge deleted a variant whose content hash changed');
+// WebP images get their small copies back. An animated one keeps its only version, so it stays animated.
+$pdo->exec('DELETE FROM posts');
+$picture=imagecreatetruecolor(1000,500); imagefilledrectangle($picture,0,0,500,500,0x3366cc);
+foreach(['one','two'] as $name) imagewebp($picture,$uploads.'/'.$name.'.webp',80);
+file_put_contents($uploads.'/moving.webp',base64_decode('UklGRkwFAABXRUJQVlA4WAoAAAACAAAAVwIAKwEAQU5JTQYAAAAAAAAAAABBTk1GjgIAAAAAAAAAAFcCACsBAGQAAAJWUDggdgIAAPBEAJ0BKlgCLAE+bTaaSaQjIqEgCACADYlpbuF2dgjgH2A/QCR99fRAfgAC7SD9JegJLIqymmyKsppsirKabIqymmyJITNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlM3NKZuaUzc0pm5pTNzSmbmlMvAAP7/KRb//8guWF1yNf//yA/5Af8gP/4/FpN6EkHbxKKFExoVNacOYZRRw/lvmm2JX604cwyijh/LfNNsSv1pw5TJQIAAAEFOTUaKAgAAAAAAAAAAVwIAKwEAZAAAAFZQOCByAgAA9EMAnQEqWAIsAT5tNJNJggAAANiWlu4XZ2COAfYD9AJH319EAC3SD64xxPMh4cTzIeHE8yHhxPMh4cTzIjUd+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfH9+HUTL/TL4/vw6iZf6ZfHoAAP7/n27//+QH/+QH/+QH/8gP//ELvZDMflzMUSO7fAyiRVGGZiiR3b4GUSKowzMUSO7fAyiRVGGZiiR3b4GUSKowzMUSO1AAAAA='));
+file_put_contents($uploads.'/broken.webp',substr(file_get_contents($uploads.'/one.webp'),0,60));
+$pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/one.webp'),('/uploads/moving.webp'),('/uploads/broken.webp'),('/uploads/one.webp'),('/uploads/two.webp')");
+$original=sha1_file($uploads.'/one.webp');
+$faults=[];
+// A picture with the name of a small copy is not one, even when its size fits too.
+$own=imagecreatetruecolor(700,700); imagewebp($own,$uploads.'/one_768w.webp',80); $ownHash=sha1_file($uploads.'/one_768w.webp');
+$fits=imagecreatetruecolor(480,240); imagewebp($fits,$uploads.'/two_480w.webp',80); $fitsHash=sha1_file($uploads.'/two_480w.webp');
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true);
+if($response['stats']['processed']!==2 || $response['stats']['skipped']!==2 || $response['next']!==null) throw new RuntimeException('WebP rebuild: '.json_encode($response));
+if((getimagesize($uploads.'/one_480w.webp')[0]??0)!==480 || !voncms_is_registered_generated_media_variant('two_768w.webp',$uploads.'/')) throw new RuntimeException('WebP copies were not made and registered');
+if(is_file($uploads.'/moving_480w.webp') || sha1_file($uploads.'/one.webp')!==$original) throw new RuntimeException('Rebuild changed an original or stilled an animation');
+if(sha1_file($uploads.'/one_768w.webp')!==$ownHash || voncms_is_registered_generated_media_variant('one_768w.webp',$uploads.'/')) throw new RuntimeException('Rebuild replaced a picture that is not a small copy');
+if(sha1_file($uploads.'/two_480w.webp')!==$fitsHash || voncms_is_registered_generated_media_variant('two_480w.webp',$uploads.'/')) throw new RuntimeException('Rebuild replaced a picture that has the name and size of a small copy');
+ob_start(); purgeResponsiveVariants(); ob_end_clean();
+if(!is_file($uploads.'/two_480w.webp') || !is_file($uploads.'/one_768w.webp')) throw new RuntimeException('Delete Small Copies removed a picture that is not one');
+if(is_file($uploads.'/one_480w.webp')) throw new RuntimeException('Delete Small Copies left its own copy');
+ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+// VonCMS recognizes its own copies without a record, and says when it cannot save the record.
+$record=voncms_get_generated_media_variant_registry_path($uploads.'/'); $recordLock=voncms_get_generated_media_variant_registry_lock_path($uploads.'/');
+unlink($record); unlink($recordLock); mkdir($recordLock);
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true); rmdir($recordLock);
+if($response['success']!==false || !str_contains($response['error'],'could not be saved')) throw new RuntimeException('Rebuild hid that the record was not saved: '.json_encode($response));
+unset($GLOBALS['voncms_generated_media_variant_registry_cache']);
+ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+if(!voncms_is_registered_generated_media_variant('one_480w.webp',$uploads.'/') || voncms_is_registered_generated_media_variant('two_480w.webp',$uploads.'/')) throw new RuntimeException('Rebuild did not tell its own copies apart');
+// A file that something uses directly stays, also when it is exactly what Rebuild would write.
+$run=function(string $tool) { ob_start(); $tool(); return json_decode(ob_get_clean(),true); };
+$forget=function() use($record) { unlink($record); unset($GLOBALS['voncms_generated_media_variant_registry_cache']); };
+$isCopy=fn($name)=>voncms_is_registered_generated_media_variant($name,$uploads.'/');
+$uses=[
+  "INSERT INTO posts(id,image_url) VALUES (900,'https://news.example.test/uploads/one_480w.webp')"=>'DELETE FROM posts WHERE id=900',
+  "INSERT INTO posts(id,content) VALUES (900,'<img src=\\"/uploads/ONE_480w.webp\\">')"=>'DELETE FROM posts WHERE id=900',
+  "INSERT INTO pages(content) VALUES ('<img src=\\"/uploads/one_480w.webp\\">')"=>'DELETE FROM pages',
+  "INSERT INTO settings(setting_value) VALUES ('{\\"logo\\":\\"\\\\/uploads\\\\/one_480w.webp\\"}')"=>'DELETE FROM settings',
+  "INSERT INTO users(avatar) VALUES ('/uploads/one_480w.webp')"=>'DELETE FROM users',
+  "INSERT INTO media(id,filepath) VALUES (900,'uploads/one_480w.webp')"=>'DELETE FROM media WHERE id=900',
+];
+$deleteFile=file_get_contents(__DIR__.'/delete_media.php'); $from=strpos($deleteFile,'$generatedVariantRelativePaths = $isRegistered');
+$deleteCopies=substr($deleteFile,$from,strpos($deleteFile,'$targetRelativePaths = array_values(')-$from);
+foreach($uses as $use=>$undo) {
+  $pdo->exec($use); $forget(); $run('rebuildResponsiveVariants');
+  if($isCopy('one_480w.webp') || !$isCopy('one_960w.webp')) $faults[]='Rebuild claimed a file in use: '.$use;
+  $run('purgeResponsiveVariants');
+  if(!is_file($uploads.'/one_480w.webp')) $faults[]='Delete removed an unclaimed file in use: '.$use;
+  $pdo->exec($undo); $forget(); $run('rebuildResponsiveVariants');
+  if(!$isCopy('one_480w.webp')) $faults[]='an unused copy is not recognized';
+  if(str_contains($use,'INTO media')) continue;
+  // The same for a real copy that an article or setting links to later.
+  $pdo->exec($use); $seen=$run('previewResponsiveVariants')['stats']; $gone=$run('purgeResponsiveVariants')['stats'];
+  if(!is_file($uploads.'/one_480w.webp') || is_file($uploads.'/one_960w.webp')) $faults[]='Delete removed a copy in use: '.$use;
+  if($seen['keptCount']!==1 || $gone['keptCount']!==1 || $gone['deletedCount']!==$seen['count']) $faults[]='kept copies are not counted: '.json_encode([$seen,$gone]);
+  if(voncms_unused_media_paths($pdo,['one_480w.webp','one_960w.webp'])!==['one_960w.webp']) $faults[]='use is not recognized: '.$use;
+  $cleanRelativePath='one.webp'; $uploadsDir=$uploads.'/'; $isRegisteredGeneratedVariant=false; $run('rebuildResponsiveVariants');
+  eval($deleteCopies);
+  if($generatedVariantRelativePaths!==['one_960w.webp']) $faults[]='deleting the original takes a copy in use along: '.json_encode($generatedVariantRelativePaths);
+  $pdo->exec($undo); $run('rebuildResponsiveVariants');
+}
+// The same file can be written in many ways: encoded, with a space, a quote, an accent or other capitals.
+$name="Ali's \u{fc} & 5%_480w.webp"; $slash='/uploads/'; $put=$pdo->prepare('INSERT INTO posts(id,image_url,content) VALUES (900,?,?)');
+$html=htmlspecialchars($slash.$name,ENT_QUOTES); $encoded=$slash.rawurlencode($name);
+$ways=['encoded featured image'=>[$encoded.'?v=2',''],'featured image as written'=>[$slash.$name,''],'content as written'=>['','<img src="'.$slash.$name.'" alt="x">'],
+  'content as HTML'=>['','<img src="'.$html.'">'],'encoded content'=>['','<img srcset="'.$encoded.' 480w, /uploads/x.webp 768w">'],'capitals'=>['','<img src="'.strtoupper($encoded).'">']];
+foreach($ways as $way=>$values) { $put->execute($values); if(voncms_unused_media_paths($pdo,[$name])!==[]) $faults[]='not seen as used: '.$way; $pdo->exec('DELETE FROM posts WHERE id=900'); }
+foreach(['settings(setting_value)'=>[json_encode(['a'=>['logo'=>$slash.$name]]),json_encode(['css'=>'<i style="background:url('.$encoded.')">']),$slash.$name,$encoded,json_encode($slash.$name),json_encode(['theme'=>json_encode(['logo'=>$slash.$name])]),json_encode([$slash.$name=>1])],'users(avatar)'=>[$slash.$name,$encoded],'pages(content)'=>['<img src="'.$html.'">']] as $place=>$values) foreach($values as $value) {
+  $pdo->prepare("INSERT INTO $place VALUES (?)")->execute([$value]);
+  if(voncms_unused_media_paths($pdo,[$name])!==[]) $faults[]='not seen as used: '.$place.' '.$value;
+  $pdo->exec('DELETE FROM '.strstr($place,'(',true));
+}
+if(voncms_unused_media_paths($pdo,[$name])!==[$name]) $faults[]='an unused file is seen as used';
+// Scan Files ignores capitals as well, because some disks do.
+$pdo->exec("INSERT INTO posts(id,image_url) VALUES (900,'/uploads/ONE_480W.WEBP')"); $used=getReferencedUploadRelativePaths(); $pdo->exec('DELETE FROM posts WHERE id=900');
+if(!isMediaPathReferenced('one_480w.webp',$used,[])) $faults[]='Scan Files offers a file in use because of its capitals';
+$pdo->exec('ALTER TABLE pages RENAME TO pages_away'); $failed=$run('purgeResponsiveVariants'); $pdo->exec('ALTER TABLE pages_away RENAME TO pages');
+if($failed['success']!==false || !is_file($uploads.'/one_480w.webp')) $faults[]='Delete went on without knowing what is in use';
+// Clean Up takes only real copies out of the Gallery list.
+$cleanUp=file_get_contents(__DIR__.'/cleanup_media_variant_rows.php'); $uploadsDir=$uploads.'/';
+$rows=[['id'=>1,'filepath'=>'uploads/one.webp'],['id'=>2,'filepath'=>'uploads/one_480w.webp'],['id'=>3,'filepath'=>'uploads/two_480w.webp'],['id'=>4,'filepath'=>'uploads/one_320w.webp']];
+eval(substr($cleanUp,$from=strpos($cleanUp,'  $variantIds = [];'),strpos($cleanUp,'  if (empty($variantIds))')-$from));
+if($variantIds!==[2,4]) $faults[]='Clean Up picked '.json_encode($variantIds);
+$pdo->exec("INSERT INTO posts(id,image_url) VALUES (900,'/uploads/one_480w.webp')");
+eval(substr($cleanUp,$from,strpos($cleanUp,'  if (empty($variantIds))')-$from)); $pdo->exec('DELETE FROM posts WHERE id=900');
+if($variantIds!==[4]) $faults[]='Clean Up took a picture in use out of the Gallery: '.json_encode($variantIds);
+// A copy that cannot be written is reported, and the others are still made and recorded.
+unlink($uploads.'/one_480w.webp'); mkdir($uploads.'/one_480w.webp');
+ob_start(); rebuildResponsiveVariants(); $response=json_decode(ob_get_clean(),true); rmdir($uploads.'/one_480w.webp');
+if($response['stats']['errors']!==1 || $response['failed']!==['one.webp']) $faults[]='a copy that was not written is hidden: '.json_encode($response['stats']);
+ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+// Deleting an original takes its own copies along, not a picture that was placed over one.
+$copy=file_get_contents($uploads.'/one_480w.webp'); copy($uploads.'/one_768w.webp',$uploads.'/one_480w.webp');
+if(voncms_get_registered_generated_media_variants_for_source('one.webp',$uploads.'/')!==['one_960w.webp']) $faults[]='a replaced copy still counts as a copy';
+file_put_contents($uploads.'/one_480w.webp',$copy);
+if(voncms_get_registered_generated_media_variants_for_source('one.webp',$uploads.'/')!==['one_480w.webp','one_960w.webp']) $faults[]='a real copy is not listed';
+// Where capitals do not matter, the record still uses the name on disk.
+if(is_file($uploads.'/ONE.webp')) {
+  $pdo->exec("INSERT INTO posts(image_url) VALUES ('/uploads/ONE.webp')"); ob_start(); rebuildResponsiveVariants(); ob_end_clean();
+  if(voncms_get_registered_generated_media_variants_for_source('one.webp',$uploads.'/')!==['one_480w.webp','one_960w.webp']) $faults[]='the record uses other capitals than the file';
+  $pdo->exec("DELETE FROM posts WHERE image_url='/uploads/ONE.webp'");
+}
+// A finished file takes the place of the old copy, so a stop halfway cannot leave half a copy.
+link($uploads.'/two_768w.webp',$uploads.'/linked-copy.webp'); $linkedHash=sha1_file($uploads.'/linked-copy.webp');
+// Its own copies follow a picture that was replaced by one of another shape, and an empty copy is filled.
+$taller=imagecreatetruecolor(1000,800); imagewebp($taller,$uploads.'/two.webp',80); file_put_contents($uploads.'/one_480w.webp','');
+clearstatcache(); ob_start(); rebuildResponsiveVariants(); ob_end_clean(); clearstatcache();
+if((getimagesize($uploads.'/two_768w.webp')[1]??0)!==614) throw new RuntimeException('Rebuild kept the copy of a replaced picture');
+if((@getimagesize($uploads.'/one_480w.webp')[0]??0)!==480) throw new RuntimeException('Rebuild kept an empty copy');
+if(sha1_file($uploads.'/one_768w.webp')!==$ownHash) throw new RuntimeException('A second rebuild replaced a picture that is not a small copy');
+if(sha1_file($uploads.'/linked-copy.webp')!==$linkedHash) $faults[]='a copy is written in place';
+if(glob($uploads.'/*.tmp')) $faults[]='temporary files stay behind';
+if($faults) throw new RuntimeException('Small copies: '.implode('; ',$faults));
+// A long rebuild continues where it stopped, without missing or repeating an image.
+$parts=[]; $after=0;
+do { $_POST['after']=(string)$after; ob_start(); rebuildResponsiveVariants(0.0); $part=json_decode(ob_get_clean(),true); $parts[]=$part['stats']['processed']+$part['stats']['skipped']; $next=$part['next']; if($next!==null && $next<=$after) throw new RuntimeException('Rebuild did not advance'); $after=$next; } while($after!==null && count($parts)<9);
+unset($_POST['after']);
+if($parts!==[1,1,1,1,0]) throw new RuntimeException('Rebuild parts: '.json_encode($parts));
 echo 'PASS changed-hash preservation and actual variant-skip branch (link predicate simulated), real SQLite/GD.';
 if($argv[3]==='1') echo "\nPASS Sync/Rebuild/Purge OS directory-link containment.";
 `

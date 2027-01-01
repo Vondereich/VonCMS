@@ -101,7 +101,8 @@ const PortfolioLayout = ({
   const [resetKey, setResetKey] = useState(0);
   const handleGoHome = () => {
     onBackToHome();
-    setResetKey((prev) => prev + 1);
+    // Leaving a category already resets the list; remounting first would request it again.
+    if (!selectedCategory) setResetKey((prev) => prev + 1);
   };
 
   // Main Render with persistence

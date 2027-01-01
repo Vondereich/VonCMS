@@ -10,7 +10,7 @@ PHP and MySQL run the website. React powers the editing experience and interacti
 
 [Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**Package: v1.29.0 - Banyan Root.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+**Package: v1.29.1 - Banyan Root.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ## From First Draft To A Working Website
 
@@ -34,7 +34,12 @@ Use the features that fit your site. VonCMS keeps their settings in the dashboar
 
 PHP supplies public metadata and initial page data; React renders the interactive theme after startup. This keeps the PHP hosting model while supporting in-site navigation. It does not require a separate frontend service in production.
 
-## What's New In v1.29.0
+## What's New In v1.29.1
+
+- **Lighter public pages.** Browsers do less repeated work when a page shows many titles and dates.
+- **Categories settings.** The category list uses the full height beside the action forms on desktop.
+
+Also new in the Banyan Root line since v1.29.0:
 
 - **Loading that matches the theme.** Lists and articles load as grey shapes drawn from the theme's own layout, and images hold their space.
 - **Pages without JavaScript.** The simple HTML version that many bots read carries the full article content, images, listings and profiles.
@@ -200,6 +205,7 @@ For authorized release packaging, `node create_release.cjs` runs the production 
 - [Upgrade](docs/UPGRADE.md)
 - [User Manual](docs/MANUAL.md)
 - [VPS Deployment](docs/VPS.md)
+- [Cloudflare R2 Image Storage (Experimental)](docs/MEDIA-STORAGE.md)
 - [API](docs/API.md)
 - [Routing](docs/ROUTING.md)
 - [Security](docs/SECURITY.md)

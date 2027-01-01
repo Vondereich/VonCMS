@@ -1,9 +1,25 @@
-import React, { Suspense, useEffect, useLayoutEffect, useMemo, useState, lazy } from 'react';
-import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  lazy,
+} from 'react';
+import {
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import toast from 'react-hot-toast';
 import { LayoutDashboard, Pencil, X } from 'lucide-react';
 import type { Page, Post, PostSaveOptions } from '../types';
-import { API, BASE_PATH } from '../config/site.config';
+import { API } from '../config/site.config';
 import {
   normalizePage,
   useComments,
@@ -80,13 +96,33 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     },
     [setSearchParams]
   );
-  const { query: publicSearchQuery, updateQuery: handlePublicSearchChange } =
-    usePublicSearchUrlState({
-      searchParams,
-      navigationKey: location.key,
-      navigationState: location.state,
-      writeSearchParams: writePublicSearchParams,
-    });
+  const {
+    query: publicSearchQuery,
+    updateQuery: handlePublicSearchChange,
+    cancelPendingUpdate: cancelPendingSearch,
+  } = usePublicSearchUrlState({
+    searchParams,
+    navigationKey: location.key,
+    navigationState: location.state,
+    writeSearchParams: writePublicSearchParams,
+  });
+
+  // Reach the top together with the new view; scrolling on click shows the old one there first.
+  // ScrollToTop covers path changes, this covers links that only change the query.
+  const navigationType = useNavigationType();
+  const scrollTopOnNavigationRef = useRef(false);
+  // The search text follows the address one render later, so search results stay until then.
+  const isSearchSettled =
+    normalizeDiscoveryQueryValue(publicSearchQuery, 120) ===
+    normalizeDiscoveryQueryValue(searchParams.get('search'), 120);
+  useLayoutEffect(() => {
+    // Search text written to the address replaces the entry; the click itself is still to come.
+    if (!scrollTopOnNavigationRef.current || !isSearchSettled || navigationType === 'REPLACE')
+      return;
+    scrollTopOnNavigationRef.current = false;
+    // Back pressed before the new view appeared keeps its own scroll position.
+    if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0 });
+  }, [isSearchSettled, location.key, navigationType]);
 
   let currentView: 'home' | 'single-post' | 'page' | 'profile' | 'category' = 'home';
   let selectedPost = null;
@@ -421,11 +457,12 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
     return saved;
   };
 
-  const isCurrentHomePath = () =>
-    window.location.pathname === '/' || window.location.pathname === BASE_PATH;
+  // The browser address changes before the new view renders, so ask the router instead.
+  const isCurrentHomePath = () => location.pathname === '/';
 
   const handleCategoryNavigation = (cat: string) => {
-    window.scrollTo({ top: 0, left: 0 });
+    cancelPendingSearch();
+    scrollTopOnNavigationRef.current = true;
     if (isCurrentHomePath()) {
       setSearchParams(cat ? { category: cat } : {}, { state: location.state });
       return;
@@ -441,7 +478,8 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   };
 
   const handleBackToHome = () => {
-    window.scrollTo(0, 0);
+    cancelPendingSearch();
+    scrollTopOnNavigationRef.current = true;
     if (isCurrentHomePath()) {
       setSearchParams({});
       return;

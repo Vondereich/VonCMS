@@ -73,8 +73,25 @@ const resolveDateTimeInput = (
     : { date: new Date(Number.NaN), displayTimeZone: timeZone || undefined };
 };
 
+// Creating a formatter is slow, and an article list formats many dates the same way.
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const getDateFormatter = (
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat => {
+  // Without a time zone the visitor's current zone applies, and that can change.
+  if (!options.timeZone) return new Intl.DateTimeFormat(locale, options);
+  const key = locale + JSON.stringify(options);
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+};
+
 const getTimeZoneOffsetMs = (date: Date, timeZone: string): number => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = getDateFormatter('en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -146,7 +163,7 @@ export const formatDate = (
 
     const normalizedFormat = normalizeSiteDateFormat(dateFormat);
     if (normalizedFormat === 'iso') {
-      const parts = new Intl.DateTimeFormat('en-CA', {
+      const parts = getDateFormatter('en-CA', {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
@@ -160,7 +177,7 @@ export const formatDate = (
     const isDayFirst = normalizedFormat.startsWith('day_month');
     const isNumeric = normalizedFormat.endsWith('_numeric');
     const isShort = normalizedFormat.endsWith('_short');
-    return new Intl.DateTimeFormat(isDayFirst ? 'en-GB' : 'en-US', {
+    return getDateFormatter(isDayFirst ? 'en-GB' : 'en-US', {
       year: 'numeric',
       month: isNumeric ? '2-digit' : isShort ? 'short' : 'long',
       day: isNumeric ? '2-digit' : 'numeric',
@@ -184,7 +201,7 @@ export const formatDateTime = (
 
     const formattedDate = formatDate(date.toISOString(), displayTimeZone, dateFormat);
 
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const parts = getDateFormatter('en-US', {
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,

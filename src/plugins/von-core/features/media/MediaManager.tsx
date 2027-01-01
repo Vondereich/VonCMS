@@ -207,23 +207,35 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
     setIsDeleting(true);
     let deleted = 0;
     let failed = 0;
+    let lastError = '';
 
     for (const itemId of itemsToDelete) {
       const item = media.find((m) => m.id === itemId);
       if (!item) continue;
 
       try {
-        const deleteRequest = (confirmReferenced = false) =>
+        const deleteRequest = (confirmReferenced = false, confirmLocalOnly = false) =>
           vonFetch(API.deleteMedia, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: item.path || item.name, confirmReferenced }),
+            body: JSON.stringify({
+              path: item.path || item.name,
+              confirmReferenced,
+              confirmLocalOnly,
+            }),
           });
+        let confirmedReferenced = false;
         let res = await deleteRequest();
         let data = await res.json();
         if (res.status === 409 && data.requiresConfirmation === true) {
           if (!confirm(`${item.name}: ${data.error}`)) continue;
+          confirmedReferenced = true;
           res = await deleteRequest(true);
+          data = await res.json();
+        }
+        if (res.status === 409 && data.requiresLocalOnlyConfirmation === true) {
+          if (!confirm(`${item.name}: ${data.error}`)) continue;
+          res = await deleteRequest(confirmedReferenced, true);
           data = await res.json();
         }
         if (data.success) {
@@ -231,8 +243,9 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
         } else {
           throw new Error(data.error || 'Delete failed'); // Throw to catch in outer block
         }
-      } catch {
+      } catch (error) {
         failed++;
+        lastError = error instanceof Error ? error.message : '';
       }
     }
 
@@ -245,7 +258,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
       toast.success(`Deleted ${deleted} file(s)`);
     }
     if (failed > 0) {
-      toast.error(`Failed to delete ${failed} file(s)`);
+      toast.error(`Failed to delete ${failed} file(s). ${lastError}`.trim());
     }
   };
 

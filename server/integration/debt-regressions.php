@@ -105,21 +105,37 @@ $same(
 );
 
 // Untracked-file cleanup: every linked upload counts, whatever its type or URL encoding.
+// Names may hold spaces and quotes, so more than the real names can come back, never less.
+$linked = $call(
+  'voncms_collect_upload_references',
+  '<a href="/uploads/2026/doc.pdf">d</a> <video src="https://s.test/uploads/2026/clip.webm?v=1.2"></video><img src="/uploads/2026/a%20b.jpg"><img src="/uploads/2026/Ali\'s photo.jpg"><img srcset="/uploads/2026/p.avif 480w, /uploads/2026/x.JPG 768w"> /uploads/../secret.txt',
+);
+$linked = is_array($linked) ? $linked : [];
 $same(
-  ['2026/a b.jpg', '2026/a%20b.jpg', '2026/clip.webm', '2026/doc.pdf', '2026/p.avif', '2026/x.JPG'],
-  (static function (mixed $paths): mixed {
-    if (is_array($paths)) {
-      sort($paths);
-    }
-    return $paths;
-  })(
-    $call(
-      'voncms_collect_upload_references',
-      '<a href="/uploads/2026/doc.pdf">d</a> <video src="https://s.test/uploads/2026/clip.webm?v=1.2"></video><img src="/uploads/2026/a%20b.jpg"><img srcset="/uploads/2026/p.avif 480w, /uploads/2026/x.JPG 768w"> /uploads/../secret.txt',
-    ),
+  [],
+  array_diff(
+    [
+      '2026/a b.jpg',
+      '2026/a%20b.jpg',
+      "2026/Ali's photo.jpg",
+      '2026/clip.webm',
+      '2026/doc.pdf',
+      '2026/p.avif',
+      '2026/x.JPG',
+    ],
+    $linked,
   ),
   'Upload references',
 );
+$same([], preg_grep('/secret/', $linked), 'Upload references outside uploads');
+// Thousands of posts can carry long srcset lists, so addresses must not run into each other.
+$srcset = $call(
+  'voncms_collect_upload_references',
+  '<img srcset="/uploads/a b_480w.jpg 480w, https://s.test/uploads/a b_768w.jpg 768w, //s.test/uploads/a b.jpg 1200w">',
+);
+$srcset = is_array($srcset) ? $srcset : [];
+sort($srcset);
+$same(['a b.jpg', 'a b_480w.jpg', 'a b_768w.jpg'], $srcset, 'Upload references in a srcset');
 
 $adjacent = $call(
   'voncms_collect_upload_references',

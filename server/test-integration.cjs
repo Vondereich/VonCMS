@@ -929,6 +929,101 @@ if (
   );
 }
 
+// A list of posts must not build a new formatter for every date; output must match fresh formatters.
+{
+  let formattersBuilt = 0;
+  const loadCountedDates = () =>
+    loadTsModuleForSmokeWithMocks(
+      'src/utils/dateFormat.ts',
+      {},
+      {
+        Intl: {
+          DateTimeFormat: function (locale, options) {
+            formattersBuilt += 1;
+            return new Intl.DateTimeFormat(locale, options);
+          },
+        },
+      }
+    );
+  const reused = loadCountedDates();
+  const dates = [
+    '2026-01-01T00:00:00.000Z',
+    '2026-03-08T07:30:00.000Z',
+    '2026-12-31T23:59:59.000Z',
+    '2026-08-09 19:20:00',
+    '2026-02-31 19:20:00',
+    'not-a-date',
+    '',
+  ];
+  const zones = [undefined, 'UTC', 'Asia/Kuala_Lumpur', 'America/New_York', 'Not/AZone'];
+  const formats = [...Object.keys(expectedDateFormats), undefined];
+  const render = (module, date, zone, format) =>
+    JSON.stringify([
+      module.formatDate(date, zone, format),
+      module.formatDateTime(date, zone, format),
+      module.normalizeSchemaDateTime(date, zone),
+    ]);
+  const drift = [];
+  for (const date of dates)
+    for (const zone of zones)
+      for (const format of formats) {
+        const fresh = render(loadCountedDates(), date, zone, format);
+        if (
+          render(reused, date, zone, format) !== fresh ||
+          render(reused, date, zone, format) !== fresh
+        )
+          drift.push([date, zone, format].join('|'));
+      }
+  formattersBuilt = 0;
+  for (let index = 0; index < 50; index += 1)
+    render(reused, dates[index % 4], 'Asia/Kuala_Lumpur', 'month_day_year_long');
+  const rebuilt = formattersBuilt;
+  // Without a site time zone the visitor's current zone applies, so that formatter is never kept.
+  const originalZone = process.env.TZ;
+  const visitorDates = ['UTC', 'Asia/Kuala_Lumpur'].map((zone) => {
+    process.env.TZ = zone;
+    return reused.formatDate('2026-07-29T23:30:00.000Z', undefined, 'iso');
+  });
+  if (originalZone === undefined) delete process.env.TZ;
+  else process.env.TZ = originalZone;
+  if (drift.length === 0 && rebuilt === 0 && visitorDates.join() === '2026-07-29,2026-07-30')
+    pass(
+      'Public Date Formatter Reuse: repeated dates reuse one formatter per locale, format and time zone with unchanged output.'
+    );
+  else
+    fail(
+      `Public Date Formatter Reuse: ${rebuilt} rebuilt, visitor zone ${visitorDates.join()}, drift ${drift.slice(0, 3).join('; ')}`
+    );
+}
+
+// Titles without entities skip DOMPurify; titles with entities must still pass through it.
+{
+  const sanitized = [];
+  const textModule = loadTsModuleForSmokeWithMocks('src/utils/textUtils.ts', {
+    dompurify: {
+      __esModule: true,
+      default: {
+        sanitize: (value) => {
+          sanitized.push(value);
+          return { textContent: 'sanitized' };
+        },
+      },
+    },
+  });
+  const plainTitle = 'Berita < 5 minit, "Türkçe" 日本語';
+  if (
+    textModule.decodeEntities(plainTitle) === plainTitle &&
+    textModule.truncateText('Berita utama', 6) === 'Berita...' &&
+    sanitized.length === 0 &&
+    ['Tom &amp; Jerry', '\fab', 'a\rb', 'a\0b'].every(
+      (title) => textModule.decodeEntities(title) === 'sanitized'
+    ) &&
+    sanitized.length === 4
+  )
+    pass('Entity Decoding Shortcut: only text that parsing cannot change skips DOMPurify.');
+  else fail('Entity Decoding Shortcut: plain titles are parsed, or text needing decoding is not.');
+}
+
 const contentSlugModule = loadTsModuleForSmoke('src/utils/slugify.ts');
 const contentSlugMismatches = Object.entries(JSON.parse(read('server/integration/slug-cases.json')))
   .map(([title, expected]) => [title, expected, contentSlugModule.slugify(title)])
@@ -5794,7 +5889,7 @@ assertIncludes(
   'Public Category Navigation Scroll Reset',
   categoryNavigationBlock,
   [
-    'window.scrollTo({ top: 0, left: 0 });',
+    'scrollTopOnNavigationRef.current = true;',
     'setSearchParams(cat ? { category: cat } : {}, { state: location.state });',
     "navigate(cat ? `/?category=${encodeURIComponent(cat)}` : '/', {",
   ],
@@ -6163,12 +6258,15 @@ if (
 }
 
 if (
-  settingsManagerContent.includes('const saved = await onUpdate(settingsToSave);') &&
   settingsManagerContent.includes(
-    'mergeSettingsDraft(settings, draftBaselineRef.current, tempSettings)'
+    'const saved = await onUpdate(settingsToSave, { optimistic: false });'
+  ) &&
+  settingsManagerContent.includes('const settingsAtSubmit = settingsSnapshotRef.current;') &&
+  /mergeSettingsDraft\(\s*settingsAtSubmit,\s*draftBaselineRef\.current,\s*submittedDraft\s*\)/.test(
+    settingsManagerContent
   ) &&
   settingsManagerContent.includes('const settingsToSave: SiteSettings = canManageSecrets') &&
-  settingsManagerContent.includes('api: settings.api,') &&
+  settingsManagerContent.includes('api: settingsAtSubmit.api,') &&
   !settingsManagerContent.includes("formData.append('action', 'save_settings')") &&
   !settingsManagerContent.includes('vonFetch(API.api')
 ) {
@@ -9547,7 +9645,7 @@ if (
   deleteMediaContent.includes('voncms_resolve_media_path_within_uploads') &&
   deleteMediaContent.includes('Media deletion stopped before the original file was removed.') &&
   deleteMediaContent.indexOf('unlink($targetPath)') <
-    deleteMediaContent.indexOf('DELETE FROM media WHERE filepath IN') &&
+    deleteMediaContent.indexOf('DELETE FROM media WHERE id IN') &&
   !deleteMediaContent.includes('SessionManager::requireValidSession();')
 ) {
   pass(
@@ -12650,7 +12748,9 @@ assertIncludes(
   'Media CDN URL Helper Contract',
   uploadFileContent +
     '\n' +
-    read('src/plugins/von-core/features/settings/components/MediaSettings.tsx'),
+    read('src/plugins/von-core/features/settings/components/MediaSettings.tsx') +
+    '\n' +
+    read('src/plugins/von-core/features/settings/components/MediaStorageGuide.tsx'),
   [
     'function voncms_build_cdn_media_url',
     "preg_match('#/uploads$#i',",
@@ -12661,7 +12761,8 @@ assertIncludes(
     'When to use',
     'Benefit',
     'Accepted format',
-    'Leave blank for normal local uploads or if the CDN is not configured yet.',
+    'id="media-storage-choice"',
+    'This server with a CDN',
     'https://cdn.example.com or https://cdn.example.com/uploads',
   ],
   'Media CDN URL Helper Contract: CDN upload and WebP URLs avoid duplicate /uploads while the settings copy explains accepted bases.',
@@ -17357,9 +17458,9 @@ if (
   mediaToolsContent.includes('reviewed untracked files') &&
   mediaSettingsContent.includes("const reviewedPreviewToken = toolResult?.previewToken ?? '';") &&
   mediaSettingsContent.includes("formData.append('preview_token', reviewedPreviewToken);") &&
-  mediaSettingsContent.includes('Delete Reviewed Files') &&
-  mediaSettingsContent.includes('Scan Untracked Files') &&
-  mediaSettingsContent.includes('Indexed library items stay protected')
+  mediaSettingsContent.includes("`Delete ${countOf(count, 'File')}`") &&
+  mediaSettingsContent.includes("action: 'Scan Files'") &&
+  mediaSettingsContent.includes('Gallery images stay protected.')
 ) {
   pass(
     'Media Cleanup Review Flow: untracked cleanup uses a locked review token, current-reference recheck, and scan-first admin copy.'
@@ -18139,11 +18240,17 @@ if (
 }
 
 const hardenedMediaToolsContent = read('public/api/media_tools.php');
-const mediaReferenceScanner = sliceBetween(
-  hardenedMediaToolsContent,
-  'function getReferencedUploadRelativePaths()',
-  'function buildMediaReferenceBases'
-);
+const mediaReferenceScanner =
+  sliceBetween(
+    hardenedMediaToolsContent,
+    'function getReferencedUploadRelativePaths()',
+    'function buildMediaReferenceBases'
+  ) +
+  sliceBetween(
+    read('public/api/media_library_filter_helper.php'),
+    'function voncms_used_upload_paths(',
+    'function voncms_unused_media_paths('
+  );
 assertIncludes(
   'Media Cleanup Fail-Closed Reference Contract',
   mediaReferenceScanner,
@@ -18212,8 +18319,8 @@ assertIncludes(
   'Media Metadata Path Ambiguity Contract',
   mediaUpdateRegressionContent,
   [
-    'SELECT id FROM media WHERE filepath IN ($placeholders) LIMIT 1',
-    'SELECT id FROM media WHERE filename = ? ORDER BY id ASC LIMIT 2',
+    'voncms_media_rows_at($pdo, array_values($pathVariants))[0] ?? null',
+    "$filenameRow['filename'] === $normalizedPath",
     'Media filename is ambiguous. Use the full media path.',
   ],
   'Media Metadata Path Ambiguity Contract: exact paths win and duplicate basenames require a full path.',
@@ -19396,6 +19503,23 @@ if (phpBinary) {
   );
   if (credentialProbe.status === 0) pass(credentialProbe.stdout.trim().replace(/^PASS /, ''));
   else fail('Credential Storage: ' + (credentialProbe.stderr || credentialProbe.stdout).trim());
+  for (const storageFixture of [
+    'media-object-storage.php',
+    'media-offload-config.php',
+    'media-offload-registry.php',
+    'media-offload-schema.php',
+    'media-offload-service.php',
+    'smtp-old-rows.php',
+  ]) {
+    const storageProbe = spawnSync(
+      phpBinary,
+      [resolveFromRoot(`server/integration/${storageFixture}`)],
+      { encoding: 'utf8' }
+    );
+    if (storageProbe.status === 0 && storageProbe.stdout.startsWith('PASS '))
+      pass(storageProbe.stdout.trim().replace(/^PASS /, ''));
+    else fail(`${storageFixture}: ${(storageProbe.stderr || storageProbe.stdout).trim()}`);
+  }
   const debtProbe = spawnSync(
     phpBinary,
     [resolveFromRoot('server/integration/debt-regressions.php'), resolveFromRoot('public')],

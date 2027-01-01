@@ -1181,7 +1181,7 @@ define('VONCMS_CORE_LOADED', true);
 $root = $argv[1];
 require $root . '/public/seo_schema_helper.php';
 require $root . '/public/core/ResponseHelper.php';
-require $root . '/public/media_variants.php';
+require_once $root . '/public/media_variants.php';
 require $root . '/public/content_metrics_helper.php';
 $source = file_get_contents($root . '/public/api/get_posts.php');
 $start = strpos($source, '$result = array_map(function ($row) use ($isAdmin)');
@@ -1875,7 +1875,7 @@ try {
     id => {if(id !== 'dompurify') throw Error('Unexpected fixture dependency');return {sanitize:()=>null}},nullModule,nullModule.exports);
   const samples = ${scriptJson(allTitleSamples)};
   const failures = [];
-  if(nullModule.exports.decodeEntities('Unavailable sanitized fragment') !== '')
+  if(nullModule.exports.decodeEntities('Unavailable &amp; sanitized fragment') !== '')
     failures.push({nullFragment:'Expected an empty text fallback'});
   const mutations = {missingDecode:0,doubleDecode:0,markupReparse:0};
   for (const [index,sample] of samples.entries()) {
@@ -1895,7 +1895,30 @@ try {
     const expected = raw === '0' ? '0' : '';
     if(decode(raw) !== expected) failures.push({raw,expected,actual:decode(raw)});
   }
-  const result = {samples:samples.length+4,failures,mutations};
+  // Text without entities may skip DOMPurify, but only when the result is identical.
+  const sanitize = window.DOMPurify.sanitize.bind(window.DOMPurify);
+  const reference = raw => sanitize(raw.replace(/</g,'&lt;'),{ALLOWED_TAGS:[],ALLOWED_ATTR:[],RETURN_DOM_FRAGMENT:true}).textContent;
+  let sanitizeCalls = 0;
+  const countedModule = {exports:{}};
+  Function('require','module','exports',${scriptJson(textModule)})(
+    id => {if(id !== 'dompurify') throw Error('Unexpected fixture dependency');return {sanitize:(...args)=>{sanitizeCalls++;return sanitize(...args)}}},countedModule,countedModule.exports);
+  const counted = countedModule.exports.decodeEntities;
+  const plain = ['Berita utama hari ini','  leading and trailing  ','a < b > c','<b>literal</b> "quotes"',"it's",'Türkçe Ελληνικά 日本語 😀','line\\nbreak\\ttab'];
+  for(const raw of plain) if(counted(raw) !== reference(raw) || counted(raw) !== raw) failures.push({plain:raw,actual:counted(raw)});
+  const plainSanitizeCalls = sanitizeCalls;
+  counted('Tom &amp; Jerry');
+  const entitySanitizeCalls = sanitizeCalls - plainSanitizeCalls;
+  // Every UTF-16 code unit alone, first, inside and last, 512 per parse, then one by one on a mismatch.
+  let codeUnits = 0;
+  const parity = raw => decode(raw) === reference(raw);
+  for(let start = 0; start < 65536; start += 512) {
+    const units = Array.from({length:512},(_,offset)=>String.fromCharCode(start+offset));
+    codeUnits += units.length;
+    if(start >= 512 && parity(units.join('x')) && parity(units.join('') + 'x')) continue;
+    for(const unit of units) for(const raw of [unit,unit+'x','x'+unit+'x','x'+unit,'  '+unit+'x'])
+      if(!parity(raw)) failures.push({codeUnit:unit.charCodeAt(0).toString(16),raw,expected:reference(raw),actual:decode(raw)});
+  }
+  const result = {samples:samples.length+4,plainSanitizeCalls,entitySanitizeCalls,codeUnits,failures,mutations};
   document.getElementById('encoding-result').textContent = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(result))));
 } catch(error) {
   document.getElementById('encoding-result').textContent = btoa(JSON.stringify({error:String(error)}));
@@ -1930,6 +1953,13 @@ try {
     check(
       'real Chrome and installed DOMPurify preserve one text layer, literal code and meta attributes',
       observed.failures.length === 0,
+      observed
+    );
+    check(
+      'text without entities is returned without starting DOMPurify, text with entities still uses it',
+      observed.plainSanitizeCalls === 0 &&
+        observed.entitySanitizeCalls === 1 &&
+        observed.codeUnits === 65536,
       observed
     );
     check(

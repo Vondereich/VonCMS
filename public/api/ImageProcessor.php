@@ -43,6 +43,9 @@ class ImageProcessor
 
   private const MAX_PROCESSING_PIXELS = 50000000;
 
+  /** Copies that the last generateResponsiveVariants() call could not write. */
+  public int $failedCopies = 0;
+
   /** @var Settings Default settings */
   private array $settings;
 
@@ -396,8 +399,12 @@ class ImageProcessor
    * @param int $quality Quality (1-100)
    * @return bool
    */
-  private function saveImage(GdImage $image, string $filePath, string $mimeType, int $quality): bool
-  {
+  private function saveImage(
+    GdImage $image,
+    ?string $filePath,
+    string $mimeType,
+    int $quality,
+  ): bool {
     // Clamp quality to valid range
     $quality = max(1, min(100, $quality));
 
@@ -414,7 +421,9 @@ class ImageProcessor
     };
 
     // Ensure saved image is world-readable (Apache needs 0644, not 0600 from restrictive umask)
-    @chmod($filePath, 0644);
+    if ($filePath !== null) {
+      @chmod($filePath, 0644);
+    }
 
     return $result;
   }
@@ -424,10 +433,18 @@ class ImageProcessor
    *
    * @param string $sourcePath Path to the canonical processed image
    * @param array<int> $widths Width candidates to generate
+   * @param null|Closure(string): bool $mayClaim Whether an identical file without a record may count
+   *   as VonCMS's own copy; without this check it never does
+   * @param bool $record False when the caller records the copies of several images at once
    * @return array<int, string>
    */
-  public function generateResponsiveVariants(string $sourcePath, array $widths = []): array
-  {
+  public function generateResponsiveVariants(
+    string $sourcePath,
+    array $widths = [],
+    bool $record = true,
+    ?Closure $mayClaim = null,
+  ): array {
+    $this->failedCopies = 0;
     $imageInfo = @getimagesize($sourcePath);
     if ($imageInfo === false) {
       return [];
@@ -446,6 +463,11 @@ class ImageProcessor
     }
 
     if (!self::hasProcessingMemoryBudget($sourceWidth, $sourceHeight)) {
+      return [];
+    }
+
+    // GD keeps one frame at most, so a small copy would lose the animation.
+    if ($mimeType === 'image/webp' && self::isAnimatedWebP($sourcePath)) {
       return [];
     }
 
@@ -503,11 +525,19 @@ class ImageProcessor
         $targetWidth .
         'w.' .
         ($pathInfo['extension'] ?? '');
+      $targetHeight = max(1, (int) round($sourceHeight * ($targetWidth / $sourceWidth)));
       if (is_link($variantPath)) {
         continue;
       }
+      // Without a record, only the content can show that a file is VonCMS's own copy.
+      $unproven =
+        is_file($variantPath) &&
+        filesize($variantPath) > 0 &&
+        !voncms_is_registered_generated_media_variant($variantPath);
+      if ($unproven && !self::hasImageSize($variantPath, $targetWidth, $targetHeight)) {
+        continue;
+      }
 
-      $targetHeight = max(1, (int) round($sourceHeight * ($targetWidth / $sourceWidth)));
       $variantImage = $this->resizeImage(
         $sourceImage,
         $sourceWidth,
@@ -517,28 +547,65 @@ class ImageProcessor
       );
 
       if ($variantImage === null) {
+        $this->failedCopies++;
         continue;
       }
 
-      $saved = $this->saveImage(
-        $variantImage,
-        $variantPath,
-        $mimeType,
-        (int) $this->settings['quality'],
-      );
+      $quality = (int) $this->settings['quality'];
+      ob_start();
+      $encoded = $this->saveImage($variantImage, null, $mimeType, $quality);
+      $bytes = (string) ob_get_clean();
       unset($variantImage);
-      if ($saved) {
+      if (!$encoded || $bytes === '') {
+        $this->failedCopies++;
+        continue;
+      }
+      $isOwnCopy = $unproven
+        ? $mayClaim !== null &&
+          $bytes === @file_get_contents($variantPath) &&
+          $mayClaim($variantPath)
+        : self::replaceFile($variantPath, $bytes);
+      if ($isOwnCopy) {
         $generated[$targetWidth] = $variantPath;
+      } elseif (!$unproven) {
+        $this->failedCopies++;
       }
     }
 
     unset($sourceImage);
 
-    if (!empty($generated)) {
+    if ($record && !empty($generated)) {
       voncms_record_generated_media_variants($sourcePath, array_values($generated));
     }
 
     return $generated;
+  }
+
+  private static function hasImageSize(string $path, int $width, int $height): bool
+  {
+    $size = @getimagesize($path);
+    return $size !== false && $size[0] === $width && $size[1] === $height;
+  }
+
+  /** Puts a finished file in place, so a stop halfway never leaves half an image. */
+  private static function replaceFile(string $path, string $bytes): bool
+  {
+    $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+    if (@file_put_contents($temporary, $bytes) !== strlen($bytes) || !@rename($temporary, $path)) {
+      @unlink($temporary);
+      return false;
+    }
+    @chmod($path, 0644);
+    return true;
+  }
+
+  /** The animation flag in the extended WebP header. */
+  private static function isAnimatedWebP(string $path): bool
+  {
+    $header = (string) @file_get_contents($path, false, null, 0, 21);
+    return strlen($header) === 21 &&
+      substr($header, 12, 4) === 'VP8X' &&
+      (ord($header[20]) & 2) !== 0;
   }
 
   private static function hasProcessingMemoryBudget(

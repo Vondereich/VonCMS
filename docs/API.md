@@ -1,6 +1,6 @@
 # VonCMS API Guide
 
-Version: `1.29.0`
+Version: `1.29.1`
 
 Runtime minimum: PHP 8.2.0; PHP 8.3+ is recommended. Use a supported, patched PHP build; the CMS version guard does not install PHP security updates.
 Primary API location: `/api/*.php`
@@ -194,6 +194,8 @@ User deletion locks and authorizes the current target account within the cleanup
 - `repair_db.php` - primary-admin-only, POST-only VonCMS schema repair; serialized with a bounded database advisory lock, releases the PHP session before DDL, verifies each shared capability after repair, and returns visible compatibility warnings
 - `backup_db.php` - admin-only SQL export of the configured database tables
 - `import_db.php` - admin-only SQL restore into the configured database; intended for VonCMS backup files
+- `media_offload.php` - Primary Admin storage settings for Cloudflare R2; `GET` returns the settings without keys, `POST` accepts the actions `save`, `connect`, `send` and `check`
+- `resolve_media.php` - public lookup that redirects a missing upload to its R2 address, or returns `404`
 - `db_query.php` - admin-only read-only database inspection helper
 - `cron_publish.php` - optional authenticated scheduled-publishing trigger for quiet sites
 

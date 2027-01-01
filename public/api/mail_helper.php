@@ -236,6 +236,94 @@ function vonSendMail($to, $subject, $htmlBody, $fromEmail = '', $fromName = '', 
   ]);
 }
 
+/** The current name of an SMTP row, or an empty string for any other row.
+ * @param array<array-key, bool|float|int|string|null> $row
+ */
+function voncms_smtp_row_name(array $row): string
+{
+  $names = [
+    'smtp_host' => 'smtpHost',
+    'smtp_port' => 'smtpPort',
+    'smtp_user' => 'smtpUser',
+    'smtp_pass' => 'smtpPass',
+    'smtp_encryption' => 'smtpEncryption',
+    'smtp_from_name' => 'smtpFromName',
+    'smtp_from_email' => 'smtpFromEmail',
+  ];
+  $key = (string) $row['setting_key'];
+  if (!in_array($row['setting_group'], ['smtp', 'general'], true)) {
+    return '';
+  }
+  return $names[$key] ?? (in_array($key, $names, true) ? $key : '');
+}
+
+/**
+ * Drop SMTP rows that a newer name replaces. The current row wins even when it is empty, so a
+ * removed password cannot come back from an older row.
+ *
+ * @template T of array<array-key, bool|float|int|string|null>
+ * @param list<T> $rows
+ * @return list<T>
+ */
+function voncms_current_smtp_rows(array $rows): array
+{
+  $best = [];
+  foreach ($rows as $index => $row) {
+    $name = voncms_smtp_row_name($row);
+    if ($name === '') {
+      continue;
+    }
+    $rank = ($row['setting_group'] === 'smtp' ? 2 : 0) + ($row['setting_key'] === $name ? 1 : 0);
+    if (isset($best[$name]) && $best[$name][0] >= $rank) {
+      unset($rows[$index]);
+      continue;
+    }
+    if (isset($best[$name])) {
+      unset($rows[$best[$name][1]]);
+    }
+    $best[$name] = [$rank, $index];
+  }
+  return array_values($rows);
+}
+
+/** Leave one row per SMTP setting, under its current name. Returns the number of old rows. */
+function voncms_repair_old_smtp_rows(PDO $pdo): int
+{
+  $rows = DataBoundary::rows(
+    DataBoundary::statement(
+      $pdo->query(
+        "SELECT id, setting_group, setting_key FROM settings WHERE setting_group IN ('smtp', 'general')",
+      ),
+    )->fetchAll(PDO::FETCH_ASSOC),
+  );
+  $rows = array_values(
+    array_filter($rows, static fn(array $row): bool => voncms_smtp_row_name($row) !== ''),
+  );
+  $kept = [];
+  foreach (voncms_current_smtp_rows($rows) as $row) {
+    $kept[(int) $row['id']] = $row;
+  }
+  $delete = $pdo->prepare('DELETE FROM settings WHERE id = ?');
+  $rename = $pdo->prepare(
+    "UPDATE settings SET setting_group = 'smtp', setting_key = ? WHERE id = ?",
+  );
+  $changed = 0;
+  foreach ($rows as $row) {
+    if (!isset($kept[(int) $row['id']])) {
+      $delete->execute([$row['id']]);
+      $changed++;
+    }
+  }
+  foreach ($kept as $id => $row) {
+    $name = voncms_smtp_row_name($row);
+    if ($row['setting_group'] !== 'smtp' || $row['setting_key'] !== $name) {
+      $rename->execute([$name, $id]);
+      $changed++;
+    }
+  }
+  return $changed;
+}
+
 /**
  * Load SMTP settings from the database; refuse a legacy credential fallback.
  *
@@ -258,9 +346,9 @@ function loadSmtpSettings()
         if ($tableCheck->rowCount() > 0) {
           // Query SMTP settings from database
           $stmt = $pdo->query(
-            "SELECT setting_key, setting_value FROM settings WHERE setting_group = 'smtp' OR setting_group = 'general'",
+            "SELECT setting_group, setting_key, setting_value FROM settings WHERE setting_group = 'smtp' OR setting_group = 'general'",
           );
-          $rows = DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC));
+          $rows = voncms_current_smtp_rows(DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC)));
 
           $settings = [];
           foreach ($rows as $row) {

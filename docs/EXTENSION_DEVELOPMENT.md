@@ -1,6 +1,6 @@
-# VonCMS Extension Development Guide v1.29.0
+# VonCMS Extension Development Guide v1.29.1
 
-This guide covers the extension interfaces in VonCMS v1.29.0 "Banyan Root". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
+This guide covers the extension interfaces in VonCMS v1.29.1 "Banyan Root". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
 
 This guide is the public source of truth for VonCMS theme and plugin development in the Banyan Root line. It is written for developers using VS Code, Cursor, Antigravity, Codex, CLI agents, or any AI-assisted IDE to customize the public runtime without weakening deployment, security, SEO, or visual output.
 
@@ -105,7 +105,7 @@ Since v1.27.10, VonCMS separates normal appointed Admin access from primary-admi
 
 Current rules:
 
-- Root or Admin ID 1 is the primary admin boundary for raw SMTP/API secrets, Database Manager, database backup/import, settings audit/rollback, OTA updater, IndexNow owner actions, system repair, WordPress Bridge scan/import, media maintenance, and destructive media deletion.
+- Root or Admin ID 1 is the primary admin boundary for SMTP/API settings, Database Manager, database backup/import, settings audit/rollback, OTA updater, IndexNow owner actions, system repair, WordPress Bridge scan/import, media maintenance, and destructive media deletion.
 - Appointed Admin can keep normal newsroom operations such as User Manager access, but server-side guards protect Admin ID 1 and Root accounts from non-primary modification or deletion.
 - Moderator and Writer are staff roles, not secret/system owners.
 - Public callers must never receive staff roles, emails, numeric public-profile IDs, joined dates, comment email hashes, or internal comment database/moderation fields.

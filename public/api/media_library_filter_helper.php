@@ -43,6 +43,147 @@ function voncms_media_is_referenced(PDO $pdo, array $relativePaths): bool
   return false;
 }
 
+/**
+ * Uploads that settings, users, posts and pages link to. A failed query stops the caller, because
+ * a missed link would let a used file be deleted.
+ *
+ * @return list<string>
+ */
+function voncms_used_upload_paths(PDO $pdo): array
+{
+  $paths = [];
+  // A short field can be one address, written as the file name or URL-encoded.
+  $add = static function (string $text) use (&$paths): void {
+    $direct = strlen($text) <= 1024 ? voncms_resolve_upload_relative_path($text) : null;
+    if ($direct !== null) {
+      $paths[$direct] = true;
+      $paths[rawurldecode($direct)] = true;
+    }
+    foreach (voncms_collect_upload_references($text) as $path) {
+      $paths[$path] = true;
+    }
+  };
+
+  // Stored JSON can write a letter as \u00fc and hold more JSON, so each text in it is read alone.
+  $addStored = static function (mixed $value) use (&$addStored, $add): void {
+    if (is_array($value)) {
+      foreach ($value as $key => $item) {
+        $add((string) $key);
+        $addStored($item);
+      }
+      return;
+    }
+    if (!is_string($value)) {
+      return;
+    }
+    $decoded = json_decode($value, true);
+    if (is_array($decoded) || is_string($decoded)) {
+      $addStored($decoded);
+    } else {
+      $add(str_replace('\/', '/', $value));
+    }
+  };
+
+  $settingsStmt = $pdo->query(
+    'SELECT setting_value FROM settings WHERE setting_value IS NOT NULL AND setting_value <> ""',
+  );
+  if ($settingsStmt === false) {
+    throw new RuntimeException('Unable to scan settings media references before cleanup.');
+  }
+  foreach (DataBoundary::column($settingsStmt->fetchAll(PDO::FETCH_COLUMN)) as $settingValue) {
+    $addStored($settingValue);
+  }
+
+  $usersStmt = $pdo->query('SELECT avatar FROM users WHERE avatar IS NOT NULL AND avatar <> ""');
+  if ($usersStmt === false) {
+    throw new RuntimeException('Unable to scan user avatar references before cleanup.');
+  }
+  foreach (DataBoundary::column($usersStmt->fetchAll(PDO::FETCH_COLUMN)) as $avatar) {
+    $add((string) $avatar);
+  }
+
+  // Scan posts in chunks to avoid loading all content into memory
+  $chunkSize = 200;
+  $offset = 0;
+  do {
+    $postsStmt = $pdo->prepare(
+      'SELECT content, image_url FROM posts ORDER BY id LIMIT :limit OFFSET :offset',
+    );
+    $postsStmt->bindValue(':limit', $chunkSize, PDO::PARAM_INT);
+    $postsStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    if (!$postsStmt->execute()) {
+      throw new RuntimeException('Unable to scan post media references before cleanup.');
+    }
+    $rows = DataBoundary::rows($postsStmt->fetchAll(PDO::FETCH_ASSOC));
+    foreach ($rows as $post) {
+      $add((string) ($post['image_url'] ?? ''));
+      $add((string) ($post['content'] ?? ''));
+    }
+    $offset += $chunkSize;
+  } while (count($rows) === $chunkSize);
+
+  // Scan pages in chunks
+  $offset = 0;
+  do {
+    $pagesStmt = $pdo->prepare('SELECT content FROM pages ORDER BY id LIMIT :limit OFFSET :offset');
+    $pagesStmt->bindValue(':limit', $chunkSize, PDO::PARAM_INT);
+    $pagesStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    if (!$pagesStmt->execute()) {
+      throw new RuntimeException('Unable to scan page media references before cleanup.');
+    }
+    $rows = DataBoundary::rows($pagesStmt->fetchAll(PDO::FETCH_ASSOC));
+    foreach ($rows as $page) {
+      $add((string) ($page['content'] ?? ''));
+    }
+    $offset += $chunkSize;
+  } while (count($rows) === $chunkSize);
+
+  return array_map('strval', array_keys($paths));
+}
+
+/**
+ * The given paths that nothing links to directly. Capitals are ignored, as on some disks.
+ *
+ * @param list<string> $paths
+ * @return list<string>
+ */
+function voncms_unused_media_paths(PDO $pdo, array $paths): array
+{
+  if ($paths === []) {
+    return [];
+  }
+  $used = array_flip(array_map('mb_strtolower', voncms_used_upload_paths($pdo)));
+  return array_values(
+    array_filter($paths, static fn(string $path): bool => !isset($used[mb_strtolower($path)])),
+  );
+}
+
+/**
+ * Library rows stored under exactly these paths. The database may ignore capitals and accents,
+ * but `Foto.png` and `foto.png` can be two images.
+ *
+ * @param list<string> $paths
+ * @return list<array{id: int, filepath: string}>
+ */
+function voncms_media_rows_at(PDO $pdo, array $paths): array
+{
+  if ($paths === []) {
+    return [];
+  }
+  $placeholders = implode(', ', array_fill(0, count($paths), '?'));
+  $statement = $pdo->prepare(
+    "SELECT id, filepath FROM media WHERE filepath IN ($placeholders) ORDER BY id",
+  );
+  $statement->execute($paths);
+  $rows = [];
+  foreach (DataBoundary::rows($statement->fetchAll(PDO::FETCH_ASSOC)) as $row) {
+    if (in_array($row['filepath'], $paths, true)) {
+      $rows[] = ['id' => (int) $row['id'], 'filepath' => (string) $row['filepath']];
+    }
+  }
+  return $rows;
+}
+
 function voncms_normalize_media_library_path(string $path): string
 {
   $path = str_replace('\\', '/', trim($path));

@@ -9,6 +9,7 @@ require_once __DIR__ . '/../core/DataBoundary.php';
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/../von_config.php';
 require_once __DIR__ . '/media_library_filter_helper.php';
+require_once __DIR__ . '/../core/media-storage/MediaOffloadService.php';
 require_once __DIR__ . '/role_capability_helper.php';
 sendApiHeaders('POST, OPTIONS');
 
@@ -45,12 +46,26 @@ try {
   $rows = $stmt ? DataBoundary::rows($stmt->fetchAll(PDO::FETCH_ASSOC)) : [];
 
   $variantIds = [];
+  $variantPaths = [];
   foreach ($rows as $row) {
     $filepath = (string) ($row['filepath'] ?? '');
-    if (voncms_is_generated_media_variant_path($filepath, $uploadsDir)) {
-      $variantIds[] = (int) ($row['id'] ?? 0);
+    $relative = voncms_normalize_media_library_path($filepath);
+    if (VonCmsMediaOffloadService::hasRecord($pdo, $relative)) {
+      continue;
+    }
+    // A name alone does not show that a picture is a copy, so only recorded copies leave the list,
+    // and entries of copies that no longer exist.
+    if (
+      voncms_is_registered_generated_media_variant($relative, $uploadsDir) ||
+      (!file_exists($uploadsDir . $relative) &&
+        voncms_is_legacy_generated_media_variant_path($relative, $uploadsDir))
+    ) {
+      $variantPaths[(int) ($row['id'] ?? 0)] = $relative;
     }
   }
+  // A copy that a post, page or setting uses stays in the Gallery.
+  $unusedPaths = voncms_unused_media_paths($pdo, array_values($variantPaths));
+  $variantIds = array_keys(array_intersect($variantPaths, $unusedPaths));
 
   if (empty($variantIds)) {
     echo json_encode([

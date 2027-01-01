@@ -11,6 +11,8 @@ import DOMPurify from 'dompurify';
  */
 export const decodeEntities = (text: string | undefined): string => {
   if (!text) return '';
+  // Parsing changes only entities, form feeds, carriage returns and NUL; other text needs no parser.
+  if (!/[&\f\r\0]/.test(text)) return text;
   const decoded = DOMPurify.sanitize(text.replace(/</g, '&lt;'), {
     ALLOWED_TAGS: [],
     ALLOWED_ATTR: [],

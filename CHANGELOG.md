@@ -2,6 +2,33 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.29.1] - 2027-01-01
+
+#### Image storage
+
+- **Cloudflare R2 (Experimental).** New images can be stored in and shown from your own R2 bucket, set up in Settings > Media > Storage. It is off by default, and nothing changes for sites that do not use it. If R2 does not answer, the upload still succeeds and the image stays on your server until you send it. The same screen can send older library images, check that stored images are still there, stop keeping new images on your server, and remove the saved account details and keys once no image is left in R2. It has not yet been confirmed with a live Cloudflare account, so try it with a test bucket first. See the [R2 guide](docs/MEDIA-STORAGE.md).
+- **One clear storage choice.** Settings > Media > Storage asks where new images go: this server only, this server with a CDN, or Cloudflare R2. It shows only the fields and guide for that choice, and one line says what happens now.
+- **Safer storage changes.** A new CDN address is tested first by loading one of your images through it, and is not saved if that fails. If there is no suitable image to test with, you are asked whether to save it untested. Leaving a CDN, turning R2 off, or no longer keeping server copies first explains what older images still need.
+- **Copies and restored backups.** A copied site or a restored database shows its R2 images but sends and deletes nothing until you confirm what the site is, so a staging copy cannot delete the original's images.
+
+#### Public pages and themes
+
+- **Less repeated work in the browser.** Titles without HTML entities are shown directly instead of being parsed each time, and dates reuse one formatter for each format and time zone. The displayed text is unchanged, and titles with entities, article content and comments go through the same sanitizing as before.
+- **Logo and category links.** Clicking the logo or a category while scrolled down, also from search results, no longer shows the top of the old page for a moment before the new one appears.
+
+#### Admin
+
+- **Categories list.** In Settings > Categories on desktop, the list fills the height beside the action forms instead of ending above an empty strip. The Save bar no longer covers the category reached with the Tab key, and a very long category name wraps instead of squeezing the list.
+- **Clearer media tools.** Settings > Media > Tools separates the tools that fix images from those that free up space, explains each one in plain words and shows its result directly under it. Only one tool runs at a time. Rebuilding image sizes now includes WebP images, works in short parts so a large site does not run into a time limit, never replaces a picture that only has the name or size of a small copy, no longer reports featured images from other websites as failures, and names the image files that are really missing. The Media tabs now use the full width of the screen.
+- **Images with almost the same name.** Deleting an image or saving its alt text no longer affects another image whose path differs only in capitals or accents, such as `Foto.png` and `foto.png`. Find missing images in Settings > Media > Tools now lists both.
+- **SMTP password stays on the server.** Settings no longer sends the saved SMTP password back to the browser, so the developer tools cannot show it. The field says that a password is saved: leave it blank to keep it, type a new one to replace it, or use Remove saved password. A replaced or removed password is no longer taken from an older settings row, and Database Repair deletes such rows. Database Manager and SQL backups still contain the current password.
+- **Settings survive a refused save.** If the server cannot save Settings, what you typed stays in the form so you can press Save Changes again.
+- **Complete list of small image copies.** When several images were processed within seconds on a server with OPcache, only the last one's smaller copies were recorded, so deleting an image or small copies could leave some behind. Deleting an image no longer deletes a different picture that was placed over one of its copies, and Clean Up no longer takes a picture out of the Gallery because of its name alone. A small copy that a post, page, setting or profile picture links to directly is kept, and the tools show how many were kept. Links to files with spaces, quotes or accents in their names are now recognized, here and in Scan Files. Press Rebuild in Settings > Media > Tools once to record the existing copies of featured images that VonCMS recognizes as its own.
+
+#### Development
+
+- **Dependency refresh.** Updates TipTap to 3.35.4, DOMPurify to 3.5.3, Lucide React to 1.98.0, the Inter font to 6.0.2, TypeScript ESLint to 8.79.0 and supporting packages, including the ProseMirror editor engine. The CI workflow uses version 7 of `actions/checkout` and `actions/setup-node`.
+
 ### [v1.29.0] - 2026-12-26
 
 The first **Banyan Root** release. It combines all work since v1.28.10, including v1.28.11 and v1.28.12, which were not published separately.

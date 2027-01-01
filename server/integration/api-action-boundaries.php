@@ -962,6 +962,7 @@ if (($argv[1] ?? '') === '--worker') {
     require $root . '/public/public_render_helper.php';
     require_once $root . '/public/core/SettingsStorage.php';
     require $root . '/public/api/ai_provider_helper.php';
+    require_once $root . '/public/api/mail_helper.php';
     function voncms_public_cache_key(string $scope, array $parts): string
     {
       return $scope;
@@ -2242,6 +2243,8 @@ function actionSettingsChecks(): void
         'json',
       ],
       ['smtp', 'smtp_password', 'PRIVATE_SMTP', 'string'],
+      ['smtp', 'smtpPass', 'PRIVATE_SMTP', 'string'],
+      ['general', 'smtp_pass', 'PRIVATE_SMTP', 'string'],
       ['contact', 'forms', '[{"id":"private-form"}]', 'json'],
     ]
     as $row
@@ -2328,10 +2331,15 @@ function actionSettingsChecks(): void
       !str_contains($response['output'], 'PRIVATE_API'),
       'Settings leaked provider credential.',
     );
+    actionCheck(
+      !str_contains($response['output'], 'PRIVATE_SMTP') &&
+        !array_key_exists('smtpPass', $settings) &&
+        ($settings['_smtpPassSaved'] ?? null) === ($role === 'Root' ? true : null),
+      'The SMTP password reached ' . $role . ', or its saved state is wrong.',
+    );
     if ($role !== 'Root') {
       actionCheck(
-        !str_contains($response['output'], 'PRIVATE_SMTP') &&
-          !str_contains($response['output'], 'PRIVATE_PROFILE'),
+        !str_contains($response['output'], 'PRIVATE_PROFILE'),
         'Settings masking failed.',
       );
     }
@@ -2407,6 +2415,16 @@ function actionSettingsChecks(): void
       'Canonical empty configuration revived a legacy alias for ' . ($actor['role'] ?? 'Guest'),
     );
   }
+
+  // A removed password is stored as an empty row, and an older row must not replace it.
+  $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key='smtpPass'");
+  $insert->execute(['smtp', 'smtp_pass', 'PRIVATE_SMTP', 'string']);
+  $owner = ['id' => '1', 'role' => 'Root'];
+  $response = actionRun($directory, [['endpoint' => 'get_settings.php', 'actor' => $owner]])[0];
+  actionCheck(
+    $response['body']['_smtpPassSaved'] === false,
+    'A removed SMTP password is still shown as saved.',
+  );
 }
 
 /** Execute actual rollback, partial media and migration controllers in owned fixtures. */
@@ -2508,7 +2526,7 @@ function actionQcRecoveryChecks(): void
   $directory = actionFixture('qc-media-patch');
   $db = actionDatabase($directory);
   $db->exec(
-    'CREATE TABLE media(id INTEGER PRIMARY KEY,filepath TEXT,filename TEXT,uploaded_by INT,alt_text TEXT,caption TEXT,description TEXT)',
+    'CREATE TABLE media(id INTEGER PRIMARY KEY,filepath TEXT COLLATE NOCASE,filename TEXT COLLATE NOCASE,uploaded_by INT,alt_text TEXT,caption TEXT,description TEXT)',
   );
   $db->exec(
     "INSERT INTO media VALUES(20,'qa.png','qa.png',1,'old alt','keep caption','keep description')",
@@ -2547,6 +2565,29 @@ function actionQcRecoveryChecks(): void
     $result['status'] === 400 &&
       $db->query('SELECT description FROM media WHERE id=20')->fetchColumn() === 'keep description',
     'Invalid metadata changed data',
+  );
+  // MySQL ignores capitals here; the text must reach the named image or none.
+  $db->exec(
+    "INSERT INTO media VALUES(21,'uploads/Foto.png','Foto.png',1,'upper','',''),(22,'uploads/a/Same.png','Same.png',1,'a','',''),(23,'uploads/b/same.png','same.png',1,'b','','')",
+  );
+  $request['input'] = ['path' => 'https://site.test/uploads/foto.png', 'alt_text' => 'lower'];
+  $result = actionRun($directory, [$request])[0];
+  actionCheck(
+    $result['status'] === 404 &&
+      $db->query('SELECT alt_text FROM media WHERE id=21')->fetchColumn() === 'upper',
+    'Alt text for foto.png changed Foto.png',
+  );
+  $db->exec("INSERT INTO media VALUES(24,'uploads/foto.png','foto.png',1,'','','')");
+  $result = actionRun($directory, [$request])[0];
+  $request['input'] = ['path' => 'same.png', 'alt_text' => 'by name'];
+  $named = actionRun($directory, [$request])[0];
+  actionCheck(
+    ($result['body']['success'] ?? false) &&
+      ($named['body']['success'] ?? false) &&
+      $db
+        ->query('SELECT alt_text FROM media WHERE id>20 ORDER BY id')
+        ->fetchAll(PDO::FETCH_COLUMN) === ['upper', 'a', 'by name', 'lower'],
+    'Alt text did not reach the image with the exact name',
   );
 
   $directory = actionFixture('qc-comments-migration');
@@ -5677,7 +5718,7 @@ try {
   }
   require $root . '/public/core/ResponseHelper.php';
   require $root . '/public/seo_schema_helper.php';
-  require $root . '/public/media_variants.php';
+  require_once $root . '/public/media_variants.php';
   require $root . '/public/content_metrics_helper.php';
   $source = file_get_contents($root . '/public/api/get_posts.php');
   actionCheck(

@@ -230,6 +230,7 @@ For an intentional `/blog` installation:
 - change `/index.html`, `/api/`, `/data`, `/uploads/`, and `/von_config.php` matches below to their `/blog/...` equivalents
 - scope both OTA blocks to `/blog/temp_update` and `/blog/temp_update/` (and the optional `public/` variants) before running an update
 - change the direct shell rewrite to `location = /blog/index.html { rewrite ^ /blog/index.php last; }` so it cannot escape to a sibling application at the website root
+- in the uploaded-image block, use `^/blog/uploads/` and `/blog/api/resolve_media.php`
 - change helper regex anchors from `^/api/` to `^/blog/api/`, and the root page-helper anchor from `^/[a-z_]+_helper` to `^/blog/[a-z_]+_helper`
 - scope the PHP PATH_INFO block to `location ~* ^/blog/.*\.php/ { return 404; }`, still before PHP-FPM, so it rejects VonCMS aliases without blocking a sibling application's PHP routes
 - scope the sensitive-extension regex to `^/blog/.*\.(sql|md|json|log|bak|env|zip|lock)$` so it does not alter a sibling application
@@ -313,9 +314,11 @@ location ^~ /uploads/ {
     }
 
     # Conservative browser cache for public uploaded images.
-    location ~* \.(jpg|jpeg|png|gif|webp|avif|svg|ico)$ {
+    # An image that is no longer on this server is looked up in remote storage;
+    # VonCMS returns 404 when it has no record of it.
+    location ~* ^/uploads/(?<von_media>.+\.(?:jpg|jpeg|png|gif|webp|avif|svg|ico))$ {
         expires 7d;
-        try_files $uri =404;
+        try_files $uri /api/resolve_media.php?path=$von_media;
     }
 
     # Serve only files that really exist.

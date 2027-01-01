@@ -20,6 +20,11 @@ function voncms_is_stateless_public_read(): bool
   ) {
     return false;
   }
+  $script = strtolower(str_replace('\\', '/', DataBoundary::serverString('SCRIPT_NAME')));
+  // Where a stored image is kept does not depend on who asks.
+  if (str_ends_with($script, '/api/resolve_media.php')) {
+    return true;
+  }
   $sessionCookie = session_name();
   if (!is_string($sessionCookie)) {
     return false;
@@ -35,7 +40,6 @@ function voncms_is_stateless_public_read(): bool
   ) {
     return false;
   }
-  $script = strtolower(str_replace('\\', '/', DataBoundary::serverString('SCRIPT_NAME')));
   if (
     preg_match(
       '#/api/(get_posts|get_post|get_related_posts|get_settings|get_pages|get_comments|check_auth)\.php$#D',
@@ -97,20 +101,16 @@ function voncms_start_native_session(): void
 function voncms_register_public_cache_policy(bool $stateless): void
 {
   header_register_callback(static function () use ($stateless): void {
+    $script = strtolower(basename(DataBoundary::serverString('SCRIPT_NAME')));
+    $isImageRedirect = $script === 'resolve_media.php' && http_response_code() === 302;
     $cacheable =
       $stateless &&
       session_status() === PHP_SESSION_NONE &&
       !isset($_SESSION['user']) &&
-      http_response_code() === 200;
+      (http_response_code() === 200 || $isImageRedirect);
     // Authentication status and UA-specific HTML must never enter shared caches.
     // index.php normally uses PHP's default HTML type, absent from headers_list().
-    if (
-      in_array(
-        strtolower(basename(DataBoundary::serverString('SCRIPT_NAME'))),
-        ['check_auth.php', 'get_related_posts.php', 'index.php'],
-        true,
-      )
-    ) {
+    if (in_array($script, ['check_auth.php', 'get_related_posts.php', 'index.php'], true)) {
       $cacheable = false;
     }
     $vary = ['Cookie', 'Origin'];
@@ -118,7 +118,7 @@ function voncms_register_public_cache_policy(bool $stateless): void
       if (stripos($header, 'Set-Cookie:') === 0 || stripos($header, 'Content-Disposition:') === 0) {
         $cacheable = false;
       }
-      if (stripos($header, 'Content-Type: text/html') === 0) {
+      if (stripos($header, 'Content-Type: text/html') === 0 && !$isImageRedirect) {
         // HTML carries crawler-specific measurement exclusion metadata.
         $cacheable = false;
         $vary[] = 'User-Agent';
@@ -128,9 +128,8 @@ function voncms_register_public_cache_policy(bool $stateless): void
       }
     }
     header('Vary: ' . implode(', ', array_unique($vary)));
-    header(
-      'Cache-Control: ' . ($cacheable ? 'public, max-age=60' : 'private, no-store, max-age=0'),
-    );
+    $publicPolicy = $isImageRedirect ? 'public, max-age=300' : 'public, max-age=60';
+    header('Cache-Control: ' . ($cacheable ? $publicPolicy : 'private, no-store, max-age=0'));
     if ($cacheable) {
       header_remove('Pragma');
       header_remove('Expires');

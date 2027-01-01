@@ -354,7 +354,7 @@ async function browser() {
         if(['0','00','0002','+1','1e3'].includes(token))return reply({success:true,post:{...post,id:'702',slug:token,title:'Literal slug '+token,content:'<p>Literal slug body '+token+'</p>'}});
         return reply({success:true,post});
       }
-      if(endpoint==='get_posts.php')return reply({success:true,posts:[post],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
+      if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:u.searchParams.get('category')?{...post,id:'710',slug:'category-only-result',title:'Category only result'}:post,...(launchParams.get('projects')&&!u.search.includes('category=')?[{...post,id:'711',slug:'sports-project',title:'Sports project',category:'Sports'}]:[])],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_pages.php'){
         if(params.get('qaType')==='fallback'){
           const pages=u.searchParams.get('id')==='704'?[{id:'704',slug:'login',title:'Fallback login Page',content:'<p>Correct fallback Page body.</p>',status:'published'}]:[];
@@ -494,7 +494,7 @@ async function browser() {
                   JSON.stringify(base) +
                   ';window.__INITIAL_SETTINGS__=' +
                   JSON.stringify(settings) +
-                  ';window.__INITIAL_SETTINGS_READY__=true;window.__INITIAL_DATA__=[];window.__INITIAL_STATE__=' +
+                  ';window.__INITIAL_SETTINGS_READY__=true;window.__INITIAL_DATA__=new URLSearchParams(location.search).get("projects")?[["701","Business"],["711","Sports"]].map(([id,category])=>({id,slug:"project-"+id,title:category+" project",content:"<p>Fixture</p>",excerpt:"",category,status:"published",author:"QA",created_at:"2026-11-14 10:00:00"})):[];window.__INITIAL_STATE__=' +
                   JSON.stringify(state) +
                   ';</script><script type="module" src="/__routing-fixture.js"></script></body></html>'
               );
@@ -705,6 +705,200 @@ async function browser() {
       return;
     }
     const visible404 = 'document.body.innerText.includes("This Page Isn\'t Available")';
+    if (process.argv.includes('--scroll-top')) {
+      // The view must reach the top together with the new page. Moving the old page first
+      // shows the start of the article for a moment before the homepage replaces it.
+      const home = 'header a, [role=banner] a, nav a';
+      const category = '#root a[href*="category=Business"]';
+      const covered = {};
+      // Run --root and --subfolder side by side; without either, both are checked.
+      const bases = ['', '/blog'].filter(
+        (base) => !process.argv.includes(base ? '--root' : '--subfolder')
+      );
+      for (const base of bases) {
+        for (const theme of [
+          'default',
+          'digest',
+          'techpress',
+          'prism',
+          'portfolio',
+          'corporate-pro',
+        ]) {
+          const article = base + '/business/' + slug + '?theme=theme-' + theme;
+          const landing = base + '/?theme=theme-' + theme;
+          for (const [flow, url, ready, link] of [
+            ['article to home', article, 'Public fixture body.', home],
+            ['article to category', article, 'Public fixture body.', category],
+            ['home to category', landing, headline, category],
+            ['home to home', landing, headline, home],
+            ['category to home', landing + '&category=Business', 'Routing QA', home],
+            ['search to home', landing + '&search=Public', 'Routing QA', home],
+            [
+              'page to home',
+              base + '/0?qaType=page&theme=theme-' + theme,
+              'Literal zero Page body.',
+              home,
+            ],
+            [
+              'profile to home',
+              base + '/profile/public-user?theme=theme-' + theme,
+              'Public QA profile',
+              home,
+            ],
+          ]) {
+            await navigate(url);
+            await wait('document.body.innerText.includes(' + JSON.stringify(ready) + ')');
+            const result = await evaluate(`(async()=>{
+              const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+              const homes=[${JSON.stringify(base + '/')},${JSON.stringify(base)}||'/'];
+              const target=[...document.querySelectorAll(${JSON.stringify(link)})].find(e=>e.getClientRects().length&&
+                (${link === category}||(homes.includes(new URL(e.href,location.href).pathname)&&!new URL(e.href,location.href).search)));
+              if(!target)return null;
+              const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+              await sleep(120);
+              const native=window.scrollTo;native.call(window,{top:900,behavior:'instant'});await sleep(60);
+              // Compare what a visitor can read, including the text in the search box.
+              const started=scrollY,root=document.getElementById('root'),moves=[];
+              const results=()=>/(search|category) only result/i.test(root.innerText),searched=results();
+              const view=()=>root.innerText+[...root.querySelectorAll('input')].map(input=>input.value).join('|');
+              const before=view();
+              window.scrollTo=function(...args){
+                moves.push({oldPage:view()===before||(searched&&results())});
+                return native.apply(window,args);
+              };
+              target.click();await sleep(450);window.scrollTo=native;
+              return {started,end:scrollY,searched,same:view()===before,moves,early:moves.some(move=>move.oldPage),url:location.pathname+location.search};
+            })()`);
+            if (!result) continue;
+            const label = `${theme} ${flow} on ${base || '/'}: ${JSON.stringify(result)}`;
+            check(result.started > 500, 'Scroll fixture did not start below the top, ' + label);
+            check(result.end === 0, 'Navigation must finish at the top, ' + label);
+            // Some themes show the same view for both addresses, so nothing old can flash.
+            if (flow !== 'home to home' && !result.same)
+              check(!result.early, 'The old page jumps to the top first, ' + label);
+            covered[flow] = (covered[flow] || 0) + 1;
+            if (result.searched) covered[flow + ' results'] = (covered[flow + ' results'] || 0) + 1;
+          }
+        }
+      }
+      // Slow rendering keeps the article on screen while the address is already the homepage.
+      await send('Emulation.setCPUThrottlingRate', { rate: 6 });
+      const homeLink = (
+        base
+      ) => `[...document.querySelectorAll(${JSON.stringify(home)})].find(e=>e.getClientRects().length&&
+        new URL(e.href,location.href).pathname===${JSON.stringify(base + '/')}&&!new URL(e.href,location.href).search)`;
+      const articleShown = 'document.body.innerText.includes("Public fixture body.")';
+      const late = [];
+      for (const [base, theme] of [
+        ['', 'default'],
+        ['/blog', 'techpress'],
+      ]) {
+        if (!bases.includes(base)) continue;
+        const landing = base + '/?theme=theme-' + theme;
+        const openArticle = async () => {
+          await navigate(landing);
+          await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+          await evaluate(
+            `(()=>{const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+              [...document.querySelectorAll('a[href*="${slug}"]')].find(e=>e.getClientRects().length).click();})()`
+          );
+          await wait(articleShown);
+          await evaluate('window.scrollTo({top:900,behavior:"instant"})');
+          await pause(150);
+        };
+        for (const gap of [0, 80]) {
+          await openArticle();
+          await evaluate(
+            `(async()=>{const link=${homeLink(base)};link.click();await new Promise(r=>setTimeout(r,${gap}));link.isConnected&&link.click();})()`
+          );
+          await pause(900);
+          const state = await evaluate(
+            `({url:location.pathname,article:${articleShown},top:scrollY})`
+          );
+          if (state.article || state.url !== base + '/' || state.top !== 0)
+            late.push(`double click ${gap}ms, ${theme}: ${JSON.stringify(state)}`);
+        }
+        // The logo wins over search text that is still waiting to reach the address.
+        for (const gap of [100, 280]) {
+          await navigate(landing);
+          await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
+          const state = await evaluate(`(async()=>{
+            const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+            const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+            const box=[...document.querySelectorAll('input')].find(e=>/search/i.test(e.placeholder+e.type+e.ariaLabel)&&e.getClientRects().length);
+            if(!box)return null;
+            window.scrollTo({top:900,behavior:'instant'});
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(box,'Public');
+            box.dispatchEvent(new Event('input',{bubbles:true}));
+            await sleep(${gap});${homeLink(base)}.click();await sleep(1500);
+            return {url:location.pathname+location.search,top:scrollY,box:box.value};
+          })()`);
+          if (!state || state.url !== base + '/' || state.top !== 0 || state.box)
+            late.push(`typing then logo ${gap}ms, ${theme}: ${JSON.stringify(state)}`);
+        }
+        for (const gap of [0, 20, 60]) {
+          await openArticle();
+          const state = await evaluate(`(async()=>{
+            const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+            ${homeLink(base)}.click();await sleep(${gap});history.back();await sleep(900);
+            const url=location.pathname,mark=document.createElement('a'),link=document.createElement('a');
+            mark.id='qa-late-scroll';mark.style.cssText='position:absolute;top:2000px';document.body.append(mark);
+            link.href='#qa-late-scroll';document.body.append(link);link.click();await sleep(400);
+            return {url,top:scrollY};
+          })()`);
+          if (!state.url.endsWith(slug) || state.top < 1500)
+            late.push(`logo then Back ${gap}ms, ${theme}: ${JSON.stringify(state)}`);
+        }
+      }
+      // Portfolio has its own category buttons and remounts its projects from the logo.
+      for (const base of bases) {
+        await navigate(base + '/?projects=2&theme=theme-portfolio');
+        await wait('document.querySelector("#projects")?.innerText.includes("Sports project")');
+        const state = await evaluate(`(async()=>{
+          const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+          const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
+          const projects=()=>document.querySelector('#projects').innerText;
+          window.scrollTo({top:900,behavior:'instant'});await sleep(100);
+          const top=scrollY;let early=0,run=true;
+          const old=projects();
+          const frame=()=>{if(scrollY===top&&projects()!==old)early++;if(run)requestAnimationFrame(frame)};
+          requestAnimationFrame(frame);
+          [...document.querySelectorAll('#projects a')].find(e=>e.textContent.trim()==='Sports').click();
+          await sleep(1500);run=false;
+          const filter={top,early,end:scrollY,url:location.search};
+          const from=window.__qaFetches.length;
+          ${homeLink(base)}.click();await sleep(1500);
+          const requests=window.__qaFetches.slice(from).filter(r=>r.path.endsWith('/get_posts.php')&&r.query.includes('category=')).length;
+          return {filter,requests,list:projects().includes('Sports project')&&projects().includes(${JSON.stringify(headline)})};
+        })()`);
+        if (
+          state.filter.top < 500 ||
+          state.filter.early ||
+          state.filter.end ||
+          !state.filter.url.includes('category=Sports') ||
+          state.requests ||
+          !state.list
+        )
+          late.push(`portfolio filter then logo on ${base || '/'}: ${JSON.stringify(state)}`);
+      }
+      await send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      check(late.length === 0, 'Interrupted homepage navigation: ' + late.join('; '));
+      console.log('Scroll flows covered: ' + JSON.stringify(covered));
+      for (const flow of ['article', 'category', 'search', 'page', 'profile'])
+        check(
+          covered[flow + ' to home'] === bases.length * 6,
+          'Every theme needs its home link from ' + flow
+        );
+      check(
+        Math.min(covered['search to home results'], covered['category to home results']) >=
+          bases.length * 4,
+        'Search and category must show their own list first'
+      );
+      check(covered['article to category'] > 0, 'No article category link was exercised');
+      check(covered['home to category'] > 0, 'No homepage category link was exercised');
+      check(exceptions.length === 0, 'Unexpected browser exception: ' + exceptions.join('\n'));
+      return;
+    }
     if (process.argv.includes('--discussion')) {
       const commentRequests =
         'window.__qaFetches.filter(r => r.path.endsWith("/get_comments.php")).length';
@@ -1430,6 +1624,7 @@ async function apache() {
   if (
     process.argv.includes('--browser') ||
     process.argv.includes('--discussion') ||
+    process.argv.includes('--scroll-top') ||
     process.argv.includes('--promo-header') ||
     process.argv.includes('--profile-card')
   )
@@ -1441,6 +1636,7 @@ async function apache() {
       ' checks' +
       (process.argv.includes('--browser') ||
       process.argv.includes('--discussion') ||
+      process.argv.includes('--scroll-top') ||
       process.argv.includes('--promo-header') ||
       process.argv.includes('--profile-card')
         ? ' (actual App, synthetic API, real Chrome)'

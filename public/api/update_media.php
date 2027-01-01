@@ -62,17 +62,20 @@ if (!$row && $path) {
   ];
   $pathVariants = array_unique(array_filter($pathVariants));
 
-  $placeholders = implode(',', array_fill(0, count($pathVariants), '?'));
-  $findStmt = $pdo->prepare("SELECT id FROM media WHERE filepath IN ($placeholders) LIMIT 1");
-  $findStmt->execute($pathVariants);
-  $row = DataBoundary::row($findStmt->fetch(PDO::FETCH_ASSOC));
+  $row = voncms_media_rows_at($pdo, array_values($pathVariants))[0] ?? null;
 
   if (!$row && strpos($normalizedPath, '/') === false) {
     $filenameStmt = $pdo->prepare(
-      'SELECT id FROM media WHERE filename = ? ORDER BY id ASC LIMIT 2',
+      'SELECT id, filename FROM media WHERE filename = ? ORDER BY id ASC',
     );
     $filenameStmt->execute([$normalizedPath]);
-    $filenameMatches = DataBoundary::rows($filenameStmt->fetchAll(PDO::FETCH_ASSOC));
+    // The database may ignore capitals; only the exact name counts.
+    $filenameMatches = array_values(
+      array_filter(
+        DataBoundary::rows($filenameStmt->fetchAll(PDO::FETCH_ASSOC)),
+        static fn(array $filenameRow): bool => $filenameRow['filename'] === $normalizedPath,
+      ),
+    );
     if (count($filenameMatches) > 1) {
       ResponseHelper::sendError('Media filename is ambiguous. Use the full media path.', 409);
     }

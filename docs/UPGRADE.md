@@ -2,6 +2,8 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
+**Upgrading to v1.29.1.** This update makes public pages do less repeated work in the browser and improves the Categories list in Settings. It also adds optional, experimental [Cloudflare R2 image storage](MEDIA-STORAGE.md). A v1.29.0 installation can upgrade without Database Repair or new server rules as long as R2 stays off. The alert bell asks for **Database Repair** once, to add the tables for R2; run it before you turn R2 on. Apply the complete Deploy package and reload open browser tabs. From v1.28.10 or earlier, also follow the v1.29.0 notes below.
+
 **Upgrading to v1.29.0 (26 December 2026).** This update brings Simple Lite Cache for public pages, wide featured images in all six themes, loading layouts that match each theme, a complete simple HTML version of public pages for bots, readable addresses for non-English titles, a more complete WordPress import and Gemini 4 models. An up-to-date v1.28.10 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs.
 
 - **Apache and LiteSpeed:** the update keeps your `.htaccess`. Run **System Tools > Repair `.htaccess`** once to add the new rule that blocks hidden folders such as `.git`. `/.well-known/` stays open.
