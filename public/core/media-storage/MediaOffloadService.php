@@ -146,7 +146,11 @@ final class VonCmsMediaOffloadService
     $files = [];
     foreach ($set as $relative => $width) {
       $file = $uploadsDir . $relative;
-      if (is_file($file) && !is_link($file)) {
+      if (
+        is_file($file) &&
+        !is_link($file) &&
+        ($width === 0 || voncms_fits_small_copy($path, $relative, $width, $uploadsDir))
+      ) {
         $files[$relative] = [
           'file' => $file,
           'width' => $width,

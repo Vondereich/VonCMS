@@ -53,12 +53,14 @@ $isRegisteredGeneratedVariant = voncms_is_registered_generated_media_variant(
 $generatedVariantRelativePaths = $isRegisteredGeneratedVariant
   ? []
   : voncms_get_registered_generated_media_variants_for_source($cleanRelativePath, $uploadsDir);
+$keptVariantCount = count($generatedVariantRelativePaths);
 try {
   // A copy that something else uses directly stays when its original goes.
   $generatedVariantRelativePaths = voncms_unused_media_paths(
     DataBoundary::database($pdo ?? null),
     $generatedVariantRelativePaths,
   );
+  $keptVariantCount -= count($generatedVariantRelativePaths);
 } catch (Throwable $usageError) {
   error_log('Media reference check failed: ' . $usageError->getMessage());
   ResponseHelper::sendError('Could not check media usage. Retry after Database Repair.', 503);
@@ -233,6 +235,7 @@ if ($dbDeleted || !empty($deletedPaths)) {
     'dbDeleted' => $dbDeleted,
     'fileDeleted' => in_array($cleanRelativePath, $deletedPaths, true),
     'deletedVariants' => count(array_diff($deletedPaths, [$cleanRelativePath])),
+    'keptVariants' => $keptVariantCount,
   ]);
 } else {
   $activity?->recordMedia(DataBoundary::actor(), $cleanRelativePath, 'failed', [

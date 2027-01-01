@@ -832,6 +832,45 @@ function voncms_image_display_size(string $file): ?array
   return [$width, $height];
 }
 
+/**
+ * True when a file named like a small copy of an image can be one. A recorded copy is known by its
+ * content. Older copies have no record, so their width and shape must fit the original; another
+ * picture can have such a name too.
+ *
+ * @param array<array-key, mixed>|false|null $sourceInfo getimagesize() of the original, if known.
+ */
+function voncms_fits_small_copy(
+  string $source,
+  string $copyPath,
+  int $width,
+  string $uploadsDir,
+  array|false|null $sourceInfo = null,
+): bool {
+  $sourceFile = $uploadsDir . $source;
+  $copyFile = $uploadsDir . $copyPath;
+  $copy = is_file($copyFile) ? @getimagesize($copyFile) : false;
+  if (!is_array($copy)) {
+    return false;
+  }
+  if ($copy[0] === $width) {
+    // Rounding can move the height by a pixel, or more when the original was made smaller later:
+    // then both of its sides were rounded too.
+    $fits = static fn(int $sourceWidth, int $sourceHeight): bool => $sourceWidth > 0 &&
+      abs($copy[1] - ($sourceHeight * $width) / $sourceWidth) <=
+        max(1, ($width / $sourceWidth) * max(1, $sourceHeight / $sourceWidth));
+    $sourceInfo ??= is_file($sourceFile) ? @getimagesize($sourceFile) : false;
+    if (is_array($sourceInfo) && $fits((int) $sourceInfo[0], (int) $sourceInfo[1])) {
+      return true;
+    }
+    // Reading the camera orientation is slower, so only when the plain sides do not fit.
+    $displaySize = voncms_image_display_size($sourceFile);
+    if ($displaySize !== null && $fits($displaySize[0], $displaySize[1])) {
+      return true;
+    }
+  }
+  return voncms_is_registered_generated_media_variant($copyPath, $uploadsDir);
+}
+
 function voncms_build_responsive_image_data(
   ?string $imagePath,
   string $uploadsDir,
@@ -871,6 +910,7 @@ function voncms_build_responsive_image_data(
 
   $widths = $widths ?: voncms_get_responsive_widths();
   $candidatesByWidth = [];
+  $imageInfo = @getimagesize($absolutePath);
 
   foreach ($widths as $width) {
     $width = (int) $width;
@@ -878,14 +918,12 @@ function voncms_build_responsive_image_data(
       continue;
     }
 
-    $variantRelativePath = voncms_build_responsive_variant_relative_path($relativePath, $width);
-    $variantAbsolutePath = $uploadsDir . $variantRelativePath;
-    if (file_exists($variantAbsolutePath)) {
+    $copyPath = voncms_build_responsive_variant_relative_path($relativePath, $width);
+    if (voncms_fits_small_copy($relativePath, $copyPath, $width, $uploadsDir, $imageInfo)) {
       $candidatesByWidth[$width] = voncms_build_responsive_variant_url($imagePath, $width);
     }
   }
 
-  $imageInfo = @getimagesize($absolutePath);
   if (is_array($imageInfo) && !empty($imageInfo[0])) {
     $candidatesByWidth[(int) $imageInfo[0]] = ResponseHelper::scrubUrl($imagePath);
   }
