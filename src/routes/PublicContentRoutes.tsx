@@ -51,8 +51,12 @@ const PostEditor = lazy(() => import('../components/PostEditor'));
 const INITIAL_DOCUMENT_URL =
   typeof window !== 'undefined' ? window.location.pathname + window.location.search : '';
 
+// Back and Forward look like the first load of a document until another address was shown.
+let hasLeftInitialDocument = false;
+
 type PublicSiteWrapperProps = Omit<
   React.ComponentProps<typeof PublicSite>,
+  | 'isReturnVisit'
   | 'pages'
   | 'currentView'
   | 'isPostRoutePending'
@@ -110,6 +114,11 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   // Reach the top together with the new view; scrolling on click shows the old one there first.
   // ScrollToTop covers path changes, this covers links that only change the query.
   const navigationType = useNavigationType();
+  const isInitialAddress =
+    `${getBasePathPrefix()}${location.pathname}${location.search}` === INITIAL_DOCUMENT_URL;
+  useEffect(() => {
+    if (!isInitialAddress) hasLeftInitialDocument = true;
+  }, [isInitialAddress]);
   const scrollTopOnNavigationRef = useRef(false);
   // The search text follows the address one render later, so search results stay until then.
   const isSearchSettled =
@@ -491,6 +500,7 @@ const PublicSiteWrapper: React.FC<PublicSiteWrapperProps> = ({ posts, pages, ...
   return (
     <>
       <PublicSite
+        isReturnVisit={navigationType === 'POP' && (hasLeftInitialDocument || !isInitialAddress)}
         routeEffectsKey={
           currentView === 'category' && location.state?.publicDiscoveryResetKey
             ? location.state.publicDiscoveryResetKey

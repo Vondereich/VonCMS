@@ -598,6 +598,86 @@ html[data-admin-palette='harbour-amber'] .admin-modal-layer:not(.dark) {
   background: #27272a;
 }
 
+/* Automatic contents box in single posts. It takes its text colour from the article, so it
+   follows every theme in light and dark mode. */
+.voncms-toc {
+  margin: 0 0 2rem;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-left: 3px solid var(--color-primary, currentColor);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.voncms-toc-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: inherit;
+  padding: 0.85rem 1.1rem;
+  color: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.voncms-toc-toggle svg {
+  flex-shrink: 0;
+  transition: transform 150ms;
+}
+
+.voncms-toc-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+.voncms-toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voncms-toc > ol {
+  padding: 0 1.1rem 0.85rem;
+}
+
+.voncms-toc ol ol {
+  padding-left: 1.1rem;
+}
+
+.voncms-toc.not-prose a.voncms-toc-link {
+  display: block;
+  border-radius: 0.25rem;
+  padding: 0.3rem 0;
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.voncms-toc.not-prose ol ol a.voncms-toc-link {
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.voncms-toc.not-prose a.voncms-toc-link:hover {
+  text-decoration: underline;
+}
+
+.voncms-toc-toggle:focus-visible,
+.voncms-toc.not-prose a.voncms-toc-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Leave room for the sticky menu of the theme above a title that was jumped to. */
+[data-voncms-article-toc] :is(h1, h2, h3, h4, h5, h6, [id]) {
+  scroll-margin-top: var(--voncms-scroll-offset, 7rem);
+}
+
 /* Shared semantic reading view when JavaScript is unavailable. */
 body:has(.voncms-noscript) {
   background: #f8fafc !important;

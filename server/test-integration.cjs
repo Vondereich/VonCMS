@@ -1735,21 +1735,30 @@ if (
 
 const uploadsShieldContractContents = [
   read('public/uploads/.htaccess'),
-  read('public/api/install.php'),
-  read('public/api/system/repair_htaccess.php'),
-  read('public/api/system/fix_integrity.php'),
+  read('public/core/UploadsShield.php'),
   readSecurityContract(),
 ];
+const uploadsShieldRules = (name) =>
+  uploadsShieldContractContents[1]
+    .match(new RegExp(`const ${name} = <<<'HTACCESS'\\r?\\n([\\s\\S]*?)\\r?\\n  HTACCESS;`))?.[1]
+    .split(/\r?\n/)
+    .map((line) => line.slice(2))
+    .join('\n');
 if (
   uploadsShieldContractContents.every((content) =>
     content.includes('VonCMS Uploads Security v2')
   ) &&
-  uploadsShieldContractContents[0].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[1].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[2].includes('(?i)\\\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[3].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[4].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents.slice(0, 3).every((content) => content.includes('Options -Indexes'))
+  uploadsShieldContractContents.every((content) =>
+    content.includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps')
+  ) &&
+  uploadsShieldContractContents[0].replace(/\r\n/g, '\n') ===
+    '# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n' +
+      `${uploadsShieldRules('DENY_SCRIPTS')}\n\nOptions -Indexes\n\n${uploadsShieldRules('HARDENING')}\n` &&
+  [
+    ['public/api/install.php', 'UploadsShield::plan($existingShield)'],
+    ['public/api/system/repair_htaccess.php', 'UploadsShield::plan($existing)'],
+    ['public/api/system/fix_integrity.php', 'UploadsShield::isHardened($shieldContent)'],
+  ].every(([file, call]) => read(file).includes(call))
 ) {
   pass(
     'Uploads Shield Parity: packaged, installed, audited, and repaired shields share the versioned script-deny and directory-listing contract.'
@@ -14319,9 +14328,11 @@ if (
   themeSkeletonContent.includes('aria-hidden="true" inert') &&
   themeSkeletonContent.includes("role: 'status', 'aria-label': label, 'aria-busy': true") &&
   themeSkeletonContent.includes('<SkeletonContext value={true}>') &&
-  read('src/components/ContentRenderer.tsx').includes(
-    'useIsSkeleton() ? SKELETON_HTML : contentHtml'
-  ) &&
+  [
+    'const isSkeleton = useIsSkeleton();',
+    'useArticleToc(!!articleMedia && !isSkeleton, contentHtml, rootRef)',
+    'const html = isSkeleton ? SKELETON_HTML : (toc?.html ?? contentHtml);',
+  ].every((line) => read('src/components/ContentRenderer.tsx').includes(line)) &&
   read('src/plugins/von-core/features/public/components/Sidebar.tsx').includes(
     '<ThemeSkeleton active={isWaiting}>'
   ) &&
@@ -19457,6 +19468,16 @@ if (phpBinary) {
   )
     pass(svgLogoProbe.stdout.trim().replace(/^PASS /, ''));
   else fail('SVG logo profile: ' + (svgLogoProbe.stderr || svgLogoProbe.stdout).trim());
+}
+if (phpBinary) {
+  const copyNamesProbe = spawnSync(
+    phpBinary,
+    [resolveFromRoot('server/integration/media/small-copy-names.php')],
+    { encoding: 'utf8' }
+  );
+  if (copyNamesProbe.status === 0 && copyNamesProbe.stdout.startsWith('PASS '))
+    pass(copyNamesProbe.stdout.trim().replace(/^PASS /, ''));
+  else fail('Small copy names: ' + (copyNamesProbe.stderr || copyNamesProbe.stdout).trim());
 }
 if (phpBinary) {
   const hardeningProbe = spawnSync(

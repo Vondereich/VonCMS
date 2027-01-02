@@ -50,7 +50,8 @@ export const ProjectBody = ({
   return (
     <ContentRenderer
       className="prose prose-lg dark:prose-invert max-w-none"
-      style={{ color: colors.text }}
+      // The floating Back button sits below the menu, so a linked title needs more room.
+      style={{ color: colors.text, '--voncms-scroll-offset': '9rem' } as React.CSSProperties}
       articleMedia
       mediaPerformance={settings.media?.performance}
       html={articlePresentation.bodyHtml}

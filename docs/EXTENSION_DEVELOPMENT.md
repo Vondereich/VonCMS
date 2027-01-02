@@ -1,6 +1,6 @@
-# VonCMS Extension Development Guide v1.29.1
+# VonCMS Extension Development Guide v1.29.2
 
-This guide covers the extension interfaces in VonCMS v1.29.1 "Banyan Root". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
+This guide covers the extension interfaces in VonCMS v1.29.2 "Banyan Root". PHP 8.2 is the minimum; PHP 8.3+ is recommended. The installer, bundled themes and built-in plugins use the 1.29 series label. See the [changelog](../CHANGELOG.md) for runtime changes.
 
 This guide is the public source of truth for VonCMS theme and plugin development in the Banyan Root line. It is written for developers using VS Code, Cursor, Antigravity, Codex, CLI agents, or any AI-assisted IDE to customize the public runtime without weakening deployment, security, SEO, or visual output.
 
@@ -384,6 +384,8 @@ Choose the responsive image mode that matches the rendered slot, not the source 
 The helper never upscales an original. A 740-pixel upload stays at 740 pixels; larger uploads can expose 480, 768, 960, and original-width candidates as available.
 
 For single posts, use `useArticlePresentation(post.image, post.content)` and render its `ArticleHero` above the reading column and any sidebar. Pass `presentation.bodyHtml`, `articleMedia` and `mediaPerformance={settings.media?.performance}` to `ContentRenderer`. This displays the selected featured image in a responsive 16:9 frame and moves a matching standalone image, caption and link out of the rendered article body without changing stored content. Other article images retain their original aspect ratios. Unlinked hero and article body images participate in the global lightbox; the hero loads eagerly and the body respects the configured lazy-load preferences. Embedded videos, complex inline media and missing images preserve their existing presentation. On themes with sidebar widgets, keep the reading-column/sidebar row mounted while the next post loads. Wrap the article header and `ArticleHero` in the shared `ArticleLead` component and pass `pending` while the route loads; it draws them as the loading state described below. Keep the reading column centered when the sidebar is absent.
+
+With `articleMedia`, `ContentRenderer` also draws the contents box when the site owner turns on **Enable automatic TOC**, so a theme adds nothing for it. A linked title stops `7rem` below the top of the window, which clears a sticky menu. If more stays fixed there, set `--voncms-scroll-offset` in the `style` of `ContentRenderer`, for example `9rem`.
 
 Use `getHeaderIdentityState(settings)` before rendering a custom theme header. Its `showUploadedLogo`, `showFallbackMark`, `showTitle`, and `logoUsesTitleSlot` values implement Logo + Text, Logo Only, Text Only, missing-logo fallback, and legacy-setting compatibility in one place. Then use `ThemeLogo` for an uploaded logo instead of a hand-rolled `<img>`. The shared logo slot keeps normal uploaded logos inside a 112x38 mobile box and 140x45 desktop box, while logo-only mode uses a 150x48 mobile box and 180x56 desktop box without resizing the original file. Pass `logoUsesTitleSlot` and `settings.invertLogoInDarkMode` through to `ThemeLogo`.
 

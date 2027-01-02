@@ -6,3 +6,15 @@
 </FilesMatch>
 
 Options -Indexes
+
+# BEGIN VonCMS Uploads Hardening
+<FilesMatch "(?i)\.(php[0-9]*|phtml|pht|phar|phps)\.">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "(?i)^(?!.*\.(?:jpe?g|png|gif|webp|avif|ico|bmp|pdf|mp[34]|m4[av]|webm|og[agv]|opus|flac|aac|mov|wav)$)|\.(?:[sx]?html?|xht|svgz?|xml|xslt?)\.">
+    <IfModule mod_headers.c>
+        Header always set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+    </IfModule>
+</FilesMatch>
+# END VonCMS Uploads Hardening

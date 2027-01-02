@@ -49,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
   );
 }
 
+require_once $publicPath . '/core/UploadsShield.php';
 SessionManager::requirePrimaryAdmin();
 CSRFProtection::requireToken();
 
@@ -468,23 +469,24 @@ function repairUploadsShield($publicPath, $projectRoot)
   }
 
   $shieldPath = $uploadsDir . '/.htaccess';
-  $shieldRule =
-    "# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n<FilesMatch \"(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps|pl|py|jsp|asp|aspx|htm|html|shtml|sh|cgi|js|exe)$\">\n    Require all denied\n</FilesMatch>\n\nOptions -Indexes\n";
+  $shieldRule = UploadsShield::fresh();
 
   if (file_exists($shieldPath)) {
-    $existing = (string) @file_get_contents($shieldPath);
-    if (
-      $existing !== '' &&
-      strpos($existing, 'VonCMS Uploads Security v2') !== false &&
-      strpos($existing, '(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') !== false &&
-      strpos($existing, 'Require all denied') !== false &&
-      strpos($existing, 'Options -Indexes') !== false
-    ) {
+    $existing = @file_get_contents($shieldPath);
+    if ($existing === false) {
       return [
-        'status' => 'unchanged',
+        'status' => 'failed',
         'path' => $shieldPath,
       ];
     }
+    $plan = UploadsShield::plan($existing);
+    if ($plan['status'] !== 'write') {
+      return [
+        'status' => $plan['status'],
+        'path' => $shieldPath,
+      ];
+    }
+    $shieldRule = $plan['content'];
   }
 
   if (!writeHtaccessAtomically($shieldPath, $shieldRule, $shieldPath . '.bak')) {
@@ -589,6 +591,14 @@ if ($uploadsRepair['status'] === 'written') {
   $repairs[] = 'INFO: Uploads Shield was already healthy.';
 } elseif ($uploadsRepair['status'] === 'skipped') {
   $repairs[] = 'INFO: Uploads directory not found. Shield repair skipped.';
+} elseif ($uploadsRepair['status'] === 'base') {
+  $repairs[] =
+    'WARN: uploads/.htaccess was not changed. The VonCMS base rules are missing, and the file may hold your own rules. Save a copy outside uploads, then replace the file with uploads/.htaccess from the Deploy package followed by your own rules, and run Repair again.';
+  $failed = true;
+} elseif ($uploadsRepair['status'] === 'markers') {
+  $repairs[] =
+    'WARN: uploads/.htaccess was not changed. Its "VonCMS Uploads Hardening" markers are incomplete or repeated. Remove those marker blocks by hand, then run Repair again.';
+  $failed = true;
 } else {
   $repairs[] = 'WARN: Failed to repair Uploads Shield .htaccess.';
   $failed = true;
@@ -626,7 +636,7 @@ $response = [
   'mode' => 'repair_htaccess',
   'changesApplied' => $changesApplied,
   'message' => $failed
-    ? 'One or more .htaccess repairs failed. Check file permissions.'
+    ? 'Some .htaccess files were not repaired. Run System Tools > Repair .htaccess and read the details.'
     : ($changesApplied
       ? '.htaccess repair completed successfully.'
       : 'No .htaccess changes were needed.'),

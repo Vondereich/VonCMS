@@ -391,6 +391,7 @@ $same(
       'og_image_url',
       'og_image_square_url',
       'discussion_enabled',
+      'auto_toc_enabled',
       'registration_enabled',
       'permalink_structure',
       'domain_url',

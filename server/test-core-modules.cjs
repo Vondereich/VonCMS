@@ -21,6 +21,7 @@ const modules = [
   'RuntimeLogging',
   'ContentMetadata',
   'ContentRevision',
+  'UploadsShield',
 ];
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'voncms-core-paths-'));
 let assertions = 0;
@@ -64,7 +65,7 @@ try {
     path.join(root, 'public/api/system/repair_htaccess.php'),
     'utf8'
   );
-  const repairFunctions = ['writeHtaccessAtomically', 'repairDataShield']
+  const repairFunctions = ['writeHtaccessAtomically', 'repairDataShield', 'repairUploadsShield']
     .map((name) => {
       const source = repairSource.match(
         new RegExp('^function ' + name + '[\\s\\S]*?^\\}', 'm')
@@ -95,6 +96,61 @@ if ($repair['status'] !== 'written' || SecurityHelper::isIntegrityCompromised())
 if (repairDataShield(${phpCode(app)}, 'core')['status'] !== 'unchanged') exit(27);
 if (repairDataShield(${phpCode(app)})['status'] !== 'written') exit(28);
 try { repairDataShield(${phpCode(app)}, '../outside'); exit(29); } catch (InvalidArgumentException $expected) {}
+require_once ${phpCode(path.join(app, 'core/UploadsShield.php'))};
+$uploads = ${phpCode(path.join(app, 'uploads'))};
+if (!is_dir($uploads)) mkdir($uploads);
+$shield = $uploads . '/.htaccess';
+$old = "# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n" . UploadsShield::DENY_SCRIPTS . "\n\nOptions -Indexes";
+$repairShield = static function (string $content) use ($shield): array {
+  file_put_contents($shield, $content);
+  $status = repairUploadsShield(dirname($shield, 2), dirname($shield, 2))['status'];
+  return [$status, (string) file_get_contents($shield)];
+};
+if ($repairShield('')[1] !== UploadsShield::fresh()) exit(50);
+if ($repairShield(UploadsShield::fresh()) !== ['unchanged', UploadsShield::fresh()]) exit(51);
+foreach (['', str_replace('denied', 'granted', UploadsShield::DENY_SCRIPTS)] as $bad) {
+  $content = str_replace(UploadsShield::DENY_SCRIPTS, $bad, UploadsShield::fresh());
+  if (UploadsShield::hasBaseRules($content) || $repairShield($content) !== ['base', $content]) exit(61);
+}
+file_put_contents($shield, str_replace(UploadsShield::DENY_SCRIPTS, '', UploadsShield::fresh()));
+if (!SecurityHelper::isIntegrityCompromised()) exit(62);
+preg_match_all('/<FilesMatch "(.+)">/', UploadsShield::HARDENING, $rules);
+foreach (['a.php.jpg' => 1, 'A.PHP8.PNG' => 1, 'a.phtml.webp' => 1, 'a.php.' => 1, 'x.svg' => 2, 'x.svg.abc' => 2, 'x.html.avif' => 2, 'x.svg.avif' => 2, 'x.xhtml' => 2, 'x.xml' => 2, 'x.xsl' => 2, 'x' => 2, 'a.jpg' => 0, 'a.PDF' => 0, 'a.opus' => 0, 'a.mp4' => 0, 'node.js.png' => 0, 'onet.pl.jpg' => 0, 'v1.2.webp' => 0] as $name => $rule) {
+  if ((bool) preg_match('~' . $rules[1][0] . '~', $name) !== ($rule === 1) || ($rule !== 1 && (bool) preg_match('~' . $rules[1][1] . '~', $name) !== ($rule === 2))) exit(63);
+}
+foreach (["\n", "\r\n"] as $eol) {
+  $custom = str_replace("\n", $eol, "# owner rule\n<Files keep.txt>\n  Require ip 10.0.0.1\n</Files>\n\n" . $old . "\n\n# owner tail $1 \\\\1\n");
+  if (UploadsShield::isHardened($custom)) exit(52);
+  [$status, $upgraded] = $repairShield($custom);
+  if ($status !== 'written' || !str_starts_with($upgraded, $custom) || !UploadsShield::isHardened($upgraded)) exit(53);
+  if (file_get_contents($shield . '.bak') !== $custom) exit(54);
+  if ($repairShield($upgraded) !== ['unchanged', $upgraded]) exit(55);
+  $tail = $upgraded . 'Header set X-Owner "1"' . $eol;
+  $weak = str_replace('Require all denied' . $eol . '</FilesMatch>' . $eol . $eol . '<FilesMatch "(?i)^', 'Require all granted' . $eol . '</FilesMatch>' . $eol . $eol . '<FilesMatch "(?i)^', $tail);
+  if ($weak === $tail || UploadsShield::isHardened($weak)) exit(56);
+  if ($repairShield($weak) !== ['written', $tail]) exit(57);
+}
+if (!UploadsShield::isHardened($repairShield($old)[1])) exit(58);
+$block = UploadsShield::HARDENING;
+foreach ([$block . "\n" . $block, UploadsShield::BEGIN, UploadsShield::END, UploadsShield::END . "\n" . UploadsShield::BEGIN] as $broken) {
+  $content = $old . "\n" . $broken . "\n";
+  if (UploadsShield::isHardened($content) || $repairShield($content) !== ['markers', $content]) exit(59);
+  $content = 'Require ip 10.0.0.1' . "\n" . $broken;
+  if ($repairShield($content) !== ['markers', $content]) exit(64);
+}
+foreach (["\n", "\r\n"] as $eol) {
+  foreach (['Require ip 10.0.0.1', '# mine' . $eol . '<Files private.pdf>' . $eol . '  Require all denied' . $eol . '</Files>' . $eol] as $content) {
+    if ($repairShield($content) !== ['base', $content]) exit(65);
+  }
+  foreach ((new ReflectionClassConstant(UploadsShield::class, 'LEGACY'))->getValue() as $legacy) {
+    $legacy = str_replace("\n", $eol, $legacy) . $eol;
+    if ($repairShield($legacy) !== ['written', UploadsShield::fresh()]) exit(66);
+    if ($repairShield($legacy . '# mine') !== ['base', $legacy . '# mine']) exit(67);
+  }
+}
+if ($repairShield(" \n") !== ['written', UploadsShield::fresh()]) exit(68);
+unlink($shield);
+if (repairUploadsShield(dirname($uploads), dirname($uploads))['status'] !== 'written' || SecurityHelper::isIntegrityCompromised()) exit(60);
 foreach (['InstallBootstrap', 'ContentViewDeduplicator', 'RateLimiter', 'ResponseHelper', 'SessionManager', 'CSRFProtection', 'SecurityHelper'] as $class) if (!class_exists($class)) exit(11);
 $expectedRoot = ${phpCode(app)};
 require_once $expectedRoot . '/core/CredentialStore.php';

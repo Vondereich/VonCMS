@@ -285,7 +285,7 @@ function voncms_is_legacy_generated_media_variant_path(
     return false;
   }
 
-  if (!preg_match('/^(.*?)(?:_thumb|_[1-9][0-9]{1,4}w)$/i', $filename, $matches)) {
+  if (!preg_match('/^(.*?)(?:_thumb|_([1-9][0-9]{1,4})w)$/i', $filename, $matches)) {
     return false;
   }
 
@@ -303,7 +303,11 @@ function voncms_is_legacy_generated_media_variant_path(
     ? rtrim(str_replace('\\', '/', $uploadsDir), '/') . '/'
     : dirname(__DIR__) . '/uploads/';
 
-  return is_file($normalizedUploadsDir . $sourceRelativePath);
+  $width = (int) ($matches[2] ?? 0);
+  return is_file($normalizedUploadsDir . $sourceRelativePath) &&
+    ($width === 0 ||
+      !is_file($normalizedUploadsDir . $relativePath) ||
+      voncms_fits_small_copy($sourceRelativePath, $relativePath, $width, $normalizedUploadsDir));
 }
 
 function voncms_is_generated_media_variant_path(string $path, ?string $uploadsDir = null): bool

@@ -496,6 +496,7 @@ for (const [id, key] of Object.entries(appearance.THEME_SETTINGS_KEYS)) {
   const PublicSite = load('src/plugins/von-core/features/public/PublicSite.tsx', React, {
     'react-router': { useLocation: () => ({ pathname: '/zangetsu/', search: '' }) },
     '../themes/ThemeContext': { useTheme: () => ({ activeTheme: { id } }) },
+    '../../../../components/articleTocContext': load('src/components/articleTocContext.ts'),
     './themeLayoutLoader': {
       resolvePublicThemeId: (value) => value,
       getLoadedPublicThemeLayout: () => (props) => {
@@ -1045,14 +1046,16 @@ function checkSettingsPresentation() {
     },
   }).GeneralSettings;
   const generalTree = General(props);
-  for (const [id, label, key] of [
+  for (const [id, label, key, initial = true] of [
     ['generalsettings-569', 'Allow Public Discussion on Posts', 'discussionEnabled'],
     ['generalsettings-580', 'Membership: Anyone can register', 'registrationEnabled'],
+    // Off on a fresh install, after an upgrade and wherever the setting does not exist yet.
+    ['generalsettings-auto-toc', 'Enable automatic TOC', 'autoTocEnabled', false],
   ]) {
     const input = findInput(generalTree, id);
     assert.ok(input, `Missing General switch ${id}`);
     assert.equal(input['aria-label'], label);
-    assert.equal(input.checked, true);
+    assert.equal(input.checked, initial);
     for (const checked of [false, true]) {
       input.onChange({ target: { checked } });
       assert.deepEqual(changes.pop(), { key, value: checked });

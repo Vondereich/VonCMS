@@ -50,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
   );
 }
 
+require_once $publicPath . '/core/UploadsShield.php';
 SessionManager::requirePrimaryAdmin();
 CSRFProtection::requireToken();
 
@@ -196,14 +197,13 @@ function analyzeUploadsShieldState($publicPath, $projectRoot)
   }
 
   $state['readable'] = true;
-  if (
-    strpos($shieldContent, 'VonCMS Uploads Security v2') === false ||
-    strpos($shieldContent, '(?i)\.(php|php[0-9]+|phtml|pht|phar|phps') === false ||
-    strpos($shieldContent, 'Require all denied') === false ||
-    strpos($shieldContent, 'Options -Indexes') === false
-  ) {
+  if (!UploadsShield::hasBaseRules($shieldContent)) {
     $state['healthy'] = false;
     $state['issues'][] = 'Uploads Shield .htaccess does not contain the expected deny rules.';
+  } elseif (!UploadsShield::isHardened($shieldContent)) {
+    $state['healthy'] = false;
+    $state['issues'][] =
+      'The newer rules for disguised script files are missing or changed. Run Repair .htaccess.';
   }
 
   return $state;

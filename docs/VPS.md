@@ -202,17 +202,20 @@ Do not set the website or `uploads/` directory to `777`.
 
 ## Step 8: Add Nginx-Only Rewrite and Protection Rules
 
-VonCMS ships three Apache/LiteSpeed protection layers:
+VonCMS ships four Apache/LiteSpeed protection layers:
 
 - root `.htaccess`
 - `uploads/.htaccess`
 - `data/.htaccess`
+- `core/.htaccess`
 
-Apache and LiteSpeed Enterprise users can skip this step after confirming that `.htaccess` is enabled. OpenLiteSpeed users must not paste the Nginx `location` blocks below; configure equivalent virtual-host rules instead and run the security audit in Step 11.
+Apache and LiteSpeed Enterprise users can skip this step after confirming that `.htaccess` is enabled. OpenLiteSpeed users must not paste the Nginx `location` blocks below; configure equivalent virtual-host rules instead and run the security audit in Step 10.
 
 Nginx does not read any of the shipped `.htaccess` files. Complete this step before opening the VonCMS installer. Without these rules, the homepage might appear to work while `/install`, clean permalinks, or protected files behave incorrectly.
 
 The following rules reproduce the required routing and essential file protection for an Nginx-only site.
+
+> **Already running VonCMS on Nginx?** An update cannot change your Nginx configuration, and neither can **Repair `.htaccess`**. For v1.29.2, replace your whole `location ^~ /uploads/` block with the one below. It adds two rules: one refuses names such as `photo.php.jpg`, the other stops scripts in SVG and XHTML files. Keep any rules of your own, run `nginx -t`, reload Nginx, then run the audit in Step 10. On OpenLiteSpeed, add equivalent rules for both cases.
 
 Open the site configuration in aaPanel. Put these rules inside the same `server {}` block as the website and before the PHP-FPM handler that aaPanel generates, such as:
 
@@ -313,10 +316,30 @@ location ^~ /uploads/ {
         deny all;
     }
 
+    # Refuse names that hide a PHP extension in the middle, such as photo.php.jpg.
+    # Keep this before the image rule below.
+    location ~* \.(php[0-9]*|phtml|pht|phar|phps)\. {
+        deny all;
+    }
+
+    # An SVG or XHTML file opened by its own address may not run scripts.
+    # Keep this inside the uploads location and before the image rule below.
+    # Nginx drops the server-level headers here, so they are repeated.
+    location ~* \.(svgz?|xhtml)$ {
+        add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        expires 7d;
+        try_files $uri =404;
+    }
+
     # Conservative browser cache for public uploaded images.
     # An image that is no longer on this server is looked up in remote storage;
     # VonCMS returns 404 when it has no record of it.
-    location ~* ^/uploads/(?<von_media>.+\.(?:jpg|jpeg|png|gif|webp|avif|svg|ico))$ {
+    location ~* ^/uploads/(?<von_media>.+\.(?:jpg|jpeg|png|gif|webp|avif|ico))$ {
         expires 7d;
         try_files $uri /api/resolve_media.php?path=$von_media;
     }
@@ -463,12 +486,15 @@ Check these before you call the deployment done:
 - One article page opens without 404
 - A missing file under `uploads/` returns 404
 - Direct access to `data/`, `von_config.php`, `install.lock`, package files, and internal helper PHP files is denied
-- PHP files under `uploads/` are denied and never reach PHP-FPM
+- PHP files under `uploads/`, including names such as `photo.php.jpg`, are denied and never reach PHP-FPM
+- An SVG address under `uploads/` is answered with a `Content-Security-Policy` header
 - Direct `/index.php` and `/index.html` requests redirect once to the canonical `/` URL
 
 ### Automated Web Server Security Audit
 
 Run this after replacing `DOMAIN` and `WEBROOT`. The same audit can verify Apache, LiteSpeed Enterprise, OpenLiteSpeed, or Nginx after that server has been configured. It creates one temporary PHP file under `uploads/`, requests it once, and removes it automatically.
+
+Save it as `voncms-audit.sh` outside the website folder and run it with `bash voncms-audit.sh`, as a user that can write to `uploads/`. Do not paste it straight into the terminal: a failed audit ends with `exit 1`, which would close your session.
 
 ```bash
 DOMAIN="https://example.com"
@@ -543,6 +569,15 @@ check_code "/api.php/invalid?action=get_csrf_token" 404
 check_code "/rss.php/invalid" 404
 check_code "/uploads/missing.jpg" 404
 
+# Upload rules added in v1.29.2. These files do not need to exist.
+check_code "/uploads/voncms-audit.php.jpg" 403
+if curl -sS -o /dev/null -D - "${DOMAIN}/uploads/voncms-audit.svg" | grep -qi "^content-security-policy:.*sandbox"; then
+    printf "PASS  %-58s script limit\n" "/uploads/voncms-audit.svg"
+else
+    printf "FAIL  %-58s no script limit for SVG files\n" "/uploads/voncms-audit.svg"
+    failures=$((failures + 1))
+fi
+
 # Critical execution test.
 umask 077
 test_name="sec_test_$(date +%s)_$$.php"
@@ -554,17 +589,22 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-printf '%s\n' '<?php echo "VULNERABLE"; ?>' > "$test_file"
-upload_code="$(curl -sS -o "$response_file" -w "%{http_code}" "${DOMAIN}/uploads/${test_name}")"
-
-if grep -q "VULNERABLE" "$response_file"; then
-    printf "CRITICAL  /uploads/%s executed as PHP\n" "$test_name"
-    failures=$((failures + 1))
-elif [ "$upload_code" != "403" ]; then
-    printf "FAIL  /uploads/%s expected 403, received %s\n" "$test_name" "$upload_code"
+# The web server must be able to read the file, or a refusal proves nothing.
+if ! printf '%s\n' '<?php echo "VULNERABLE"; ?>' > "$test_file" || ! chmod 644 "$test_file"; then
+    printf "FAIL  could not create the test file in %s/uploads; check WEBROOT and permissions\n" "$WEBROOT"
     failures=$((failures + 1))
 else
-    printf "PASS  /uploads/%s blocked without execution (403)\n" "$test_name"
+    upload_code="$(curl -sS -o "$response_file" -w "%{http_code}" "${DOMAIN}/uploads/${test_name}")"
+
+    if grep -q "VULNERABLE" "$response_file"; then
+        printf "CRITICAL  /uploads/%s executed as PHP\n" "$test_name"
+        failures=$((failures + 1))
+    elif [ "$upload_code" != "403" ]; then
+        printf "FAIL  /uploads/%s expected 403, received %s\n" "$test_name" "$upload_code"
+        failures=$((failures + 1))
+    else
+        printf "PASS  /uploads/%s blocked without execution (403)\n" "$test_name"
+    fi
 fi
 
 cleanup

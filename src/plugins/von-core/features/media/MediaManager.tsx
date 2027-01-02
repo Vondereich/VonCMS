@@ -206,6 +206,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
 
     setIsDeleting(true);
     let deleted = 0;
+    let keptCopies = 0;
     let failed = 0;
     let lastError = '';
 
@@ -240,6 +241,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
         }
         if (data.success) {
           deleted++;
+          keptCopies += Number(data.keptVariants) || 0;
         } else {
           throw new Error(data.error || 'Delete failed'); // Throw to catch in outer block
         }
@@ -255,7 +257,13 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ settings }) => {
     setIsDeleting(false);
 
     if (deleted > 0) {
-      toast.success(`Deleted ${deleted} file(s)`);
+      const keptNote =
+        keptCopies === 0
+          ? ''
+          : keptCopies === 1
+            ? '. 1 small copy was kept because something still uses it.'
+            : `. ${keptCopies} small copies were kept because something still uses them.`;
+      toast.success(`Deleted ${deleted} file(s)${keptNote}`);
     }
     if (failed > 0) {
       toast.error(`Failed to delete ${failed} file(s). ${lastError}`.trim());

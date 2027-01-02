@@ -2,6 +2,28 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
+### [v1.29.2] - 2027-01-02
+
+#### Public pages and themes
+
+- **Automatic table of contents.** Tick **Enable automatic TOC** in Settings > General to show a foldable contents box in every post with at least 3 H2 or H3 headings. It works in all six themes, sits after an AI Summary placed at the top, and needs no change to older articles: the box and its link targets are made while the post is shown, and nothing is written to saved content. The switch is off for new and upgraded sites. While it is off, articles are shown exactly as before.
+- **Your own contents list stays the only one.** A post that already has a list of links to its headings gets no second box. If such a list lost its targets when it was pasted into the editor, the links work again when the label matches exactly one heading and the old target id is valid and not already in use. Links inside ordinary sentences do not count as a list. A list that the editor removed completely is not rebuilt; the automatic box is shown instead. Repeated or unclear titles are left alone.
+
+#### Media
+
+- **Pictures named like a small copy.** A picture such as `photo_480w.jpg` is now treated as the small copy of `photo.jpg` only when its size fits too. Other pictures with such a name are found by Find Images, are no longer sent to phones in place of the real image, and are not sent to Cloudflare R2 as one of its sizes.
+- **Clearer delete message.** After deleting an image, the message says how many small copies were kept because something still uses them.
+
+#### Security
+
+- **Disguised files in uploads.** The rules in `uploads/.htaccess` now refuse files with a PHP extension hidden in the middle, such as `photo.php.jpg`. Some hosts, including cPanel, could run them as PHP. Where Apache has `mod_headers`, files that are not ordinary images, PDF, audio or video, such as SVG, can also no longer run scripts when opened by their own address; SVG pictures on a page look the same. Uploads made through VonCMS never get such names, so this protects against files placed there by other scripts or plugins. The rules work only on servers that apply `.htaccess`. Existing sites need **System Tools > Repair `.htaccess`** once.
+- **Nginx example.** The upload rules in the [VPS guide](docs/VPS.md) now also refuse names such as `photo.php.jpg` and set the same script limit for SVG, SVGZ and XHTML files only. Its audit script checks both. Existing Nginx sites must copy the new block by hand.
+- **Your own upload rules stay.** Repair and the installer no longer replace an `uploads/.htaccess` that holds other rules. They leave it as it is and ask you to review it.
+
+#### Development
+
+- **Dependency refresh.** Updates the Inter font to 6.0.3.
+
 ### [v1.29.1] - 2027-01-01
 
 #### Image storage

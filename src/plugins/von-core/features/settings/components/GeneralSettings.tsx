@@ -799,6 +799,30 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             Membership: Anyone can register
           </span>
         </div>
+        <div className="flex items-start gap-3">
+          <input
+            id="generalsettings-auto-toc"
+            name="generalsettingsautotoc"
+            aria-label="Enable automatic TOC"
+            aria-describedby="generalsettings-auto-toc-help"
+            type="checkbox"
+            checked={settings.autoTocEnabled ?? false}
+            onChange={(e) => onChange('autoTocEnabled', e.target.checked)}
+            className="w-5 h-5 shrink-0 rounded-sm border-slate-300 text-primary-600 focus:ring-primary-500 dark:accent-gray-400"
+          />
+          <div>
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Enable automatic TOC
+            </span>
+            <p
+              id="generalsettings-auto-toc-help"
+              className="text-xs text-slate-500 mt-1 dark:text-gray-400"
+            >
+              Shows a table of contents in posts with at least 3 H2 or H3 headings. Saved articles
+              are not changed.
+            </p>
+          </div>
+        </div>
         {/* Spam Keywords */}
         <div className="md:col-span-2">
           <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">

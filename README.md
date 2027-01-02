@@ -10,7 +10,7 @@ PHP and MySQL run the website. React powers the editing experience and interacti
 
 [Website](https://getvoncms.com/) | [Live Demo](https://skripglobal.com/) | [Downloads](https://github.com/Vondereich/VonCMS/releases) | [Features](docs/FEATURES.md) | [Sponsor](https://github.com/sponsors/Vondereich)
 
-**Package: v1.29.1 - Banyan Root.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
+**Package: v1.29.2 - Banyan Root.** See the [changelog](CHANGELOG.md) for this package's changes and [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads.
 
 ## From First Draft To A Working Website
 
@@ -34,8 +34,13 @@ Use the features that fit your site. VonCMS keeps their settings in the dashboar
 
 PHP supplies public metadata and initial page data; React renders the interactive theme after startup. This keeps the PHP hosting model while supporting in-site navigation. It does not require a separate frontend service in production.
 
-## What's New In v1.29.1
+## What's New In v1.29.2
 
+- **Automatic table of contents.** One switch in Settings > General adds a contents box to posts with at least 3 H2 or H3 headings, in all six themes. It is off by default and saved articles are not changed.
+
+Also new since v1.29.1:
+
+- **Cloudflare R2 (Experimental).** New images can be stored in your own R2 bucket. It is off by default.
 - **Lighter public pages.** Browsers do less repeated work when a page shows many titles and dates.
 - **Categories settings.** The category list uses the full height beside the action forms on desktop.
 

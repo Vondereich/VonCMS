@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
     },
   },
   discussionEnabled: _s?.discussionEnabled ?? true,
+  autoTocEnabled: _s?.autoTocEnabled ?? false,
   logoUrl: _s?.logoUrl || '',
   headerIdentityMode: _s?.headerIdentityMode,
   useLogoAsTitle: _s?.useLogoAsTitle ?? false,

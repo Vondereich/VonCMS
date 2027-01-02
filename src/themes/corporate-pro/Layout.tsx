@@ -115,6 +115,8 @@ const CorporateProLayout: React.FC<ThemeLayoutProps> = (props) => {
     <div className="prose prose-lg prose-slate dark:prose-invert mx-auto prose-a:text-(--corporate-link) prose-a:hover:underline prose-img:rounded-xl dark:prose-blockquote:text-neutral-300 dark:prose-blockquote:border-l-neutral-700 dark:prose-strong:text-white dark:prose-headings:text-white dark:prose-code:text-neutral-200">
       <ContentRenderer
         articleMedia
+        // The menu grows to two or three lines when a long site name meets a narrow phone.
+        style={{ '--voncms-scroll-offset': '8.5rem' } as React.CSSProperties}
         mediaPerformance={settings.media?.performance}
         html={articlePresentation.bodyHtml}
       />

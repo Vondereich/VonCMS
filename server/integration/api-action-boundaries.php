@@ -2214,6 +2214,7 @@ function actionSettingsChecks(): void
       ['general', 'admin_palette', 'harbour-amber', 'string'],
       ['general', 'spam_keywords', 'casino, judi', 'string'],
       ['general', 'discussion_enabled', 'false', 'boolean'],
+      ['general', 'auto_toc_enabled', 'true', 'boolean'],
       ['sidebar', 'layout', '[{"type":"profile","isVisible":true}]', 'json'],
       ['theme', 'active_theme_id', 'theme-digest', 'string'],
       [
@@ -2273,6 +2274,7 @@ function actionSettingsChecks(): void
     );
     actionCheck($settings['siteName'] === 'Tom & Jerry', 'Settings changed plain text.');
     actionCheck($settings['discussionEnabled'] === false, 'Settings revived Discussion.');
+    actionCheck($settings['autoTocEnabled'] === true, 'Settings lost the contents box switch.');
     actionCheck(
       $settings['theme']['digest']['showHero'] === false &&
         $settings['theme']['digest']['footerLinks'] === [],

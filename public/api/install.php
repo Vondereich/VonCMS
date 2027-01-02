@@ -20,6 +20,7 @@ if (version_compare(PHP_VERSION, '8.2.0', '<')) {
 require_once __DIR__ . '/../security.php';
 require_once __DIR__ . '/schema_repair_helper.php';
 require_once __DIR__ . '/../core/RelatedPostIndex.php';
+require_once __DIR__ . '/../core/UploadsShield.php';
 require_once __DIR__ . '/publication_time_helper.php';
 require_once __DIR__ . '/username_policy_helper.php';
 
@@ -779,9 +780,18 @@ if (writeInstallerFileAtomically($configFile, $configContent, 0600)) {
   }
 
   if (is_dir($uploadsShieldPath)) {
-    $shieldRule =
-      "# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n<FilesMatch \"(?i)\.(php|php[0-9]+|phtml|pht|phar|phps|pl|py|jsp|asp|aspx|htm|html|shtml|sh|cgi|js|exe)$\">\n    Require all denied\n</FilesMatch>\n\nOptions -Indexes\n";
-    if (file_put_contents($uploadsShieldPath . '/.htaccess', $shieldRule) === false) {
+    $uploadsShieldFile = $uploadsShieldPath . '/.htaccess';
+    $existingShield = is_file($uploadsShieldFile) ? @file_get_contents($uploadsShieldFile) : '';
+    $shieldPlan = $existingShield === false ? null : UploadsShield::plan($existingShield);
+    if ($shieldPlan !== null && in_array($shieldPlan['status'], ['markers', 'base'], true)) {
+      $installWarnings[] =
+        'uploads/.htaccess already holds other rules and was kept. Review it before accepting uploads: sign in, run Repair .htaccess and follow its message.';
+    } elseif (
+      $shieldPlan === null ||
+      ($shieldPlan['status'] === 'write' &&
+        ((is_file($uploadsShieldFile) && !@copy($uploadsShieldFile, $uploadsShieldFile . '.bak')) ||
+          file_put_contents($uploadsShieldFile, $shieldPlan['content']) === false))
+    ) {
       $installWarnings[] =
         'The uploads execution shield could not be written. Check uploads/.htaccess permissions before accepting uploads.';
     }
