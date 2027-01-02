@@ -301,7 +301,7 @@ Tick **Enable automatic TOC** and save to show a foldable **Table of Contents** 
 - H3 headings are listed under the H2 before them. H1, bold text and empty headings are not counted.
 - The box is made while a post is shown. Saved posts are not changed, and turning the setting off removes the box at once after a reload. Pages, lists and the editor preview have no box.
 - A post that already has its own list of links to its headings keeps that list and gets no second box. A row or column of links counts, also after a label such as `Contents:`; links inside ordinary sentences do not. A list that covers fewer than half of the H2 headings counts only with a clear label right above it, such as `Contents` or `Isi kandungan`.
-- If the links of such a list stopped working because the editor removed the targets, they work again when the label matches exactly one heading. Numbers such as `1.` before a label are ignored, but `2025 prices` never matches `2026 prices`. Headings with the same text are not guessed: give each one its own title, or remove the list to get the automatic box.
+- If the links of such a list stopped working because the editor removed the targets, they work again when the label matches exactly one heading and the target id is valid and not already in use; names the browser itself uses, such as `#location`, `#links`, `#images` and `#title`, are not restored. Numbers such as `1.` before a label are ignored, but `2025 prices` never matches `2026 prices`. Headings with the same text are not guessed: give each one its own title, or remove the list to get the automatic box.
 - The simple version of a post for visitors without JavaScript shows the full text without the box.
 
 ### SEO
