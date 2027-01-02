@@ -494,6 +494,8 @@ Check these before you call the deployment done:
 
 Run this after replacing `DOMAIN` and `WEBROOT`. The same audit can verify Apache, LiteSpeed Enterprise, OpenLiteSpeed, or Nginx after that server has been configured. It creates one temporary PHP file under `uploads/`, requests it once, and removes it automatically.
 
+Save it as `voncms-audit.sh` outside the website folder and run it with `bash voncms-audit.sh`, as a user that can write to `uploads/`. Do not paste it straight into the terminal: a failed audit ends with `exit 1`, which would close your session.
+
 ```bash
 DOMAIN="https://example.com"
 WEBROOT="/www/wwwroot/example.com"
@@ -587,19 +589,22 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-printf '%s\n' '<?php echo "VULNERABLE"; ?>' > "$test_file"
 # The web server must be able to read the file, or a refusal proves nothing.
-chmod 644 "$test_file"
-upload_code="$(curl -sS -o "$response_file" -w "%{http_code}" "${DOMAIN}/uploads/${test_name}")"
-
-if grep -q "VULNERABLE" "$response_file"; then
-    printf "CRITICAL  /uploads/%s executed as PHP\n" "$test_name"
-    failures=$((failures + 1))
-elif [ "$upload_code" != "403" ]; then
-    printf "FAIL  /uploads/%s expected 403, received %s\n" "$test_name" "$upload_code"
+if ! printf '%s\n' '<?php echo "VULNERABLE"; ?>' > "$test_file" || ! chmod 644 "$test_file"; then
+    printf "FAIL  could not create the test file in %s/uploads; check WEBROOT and permissions\n" "$WEBROOT"
     failures=$((failures + 1))
 else
-    printf "PASS  /uploads/%s blocked without execution (403)\n" "$test_name"
+    upload_code="$(curl -sS -o "$response_file" -w "%{http_code}" "${DOMAIN}/uploads/${test_name}")"
+
+    if grep -q "VULNERABLE" "$response_file"; then
+        printf "CRITICAL  /uploads/%s executed as PHP\n" "$test_name"
+        failures=$((failures + 1))
+    elif [ "$upload_code" != "403" ]; then
+        printf "FAIL  /uploads/%s expected 403, received %s\n" "$test_name" "$upload_code"
+        failures=$((failures + 1))
+    else
+        printf "PASS  /uploads/%s blocked without execution (403)\n" "$test_name"
+    fi
 fi
 
 cleanup
