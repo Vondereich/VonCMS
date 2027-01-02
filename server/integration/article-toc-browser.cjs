@@ -97,7 +97,7 @@ async function helperCases({ evaluate }) {
   const results = await evaluate(`(async()=>{
     const {buildArticleToc}=await import('/src/utils/articleToc.ts');
     const {sanitizeHtml}=await import('/src/utils/security.ts');
-    return (${JSON.stringify(cases)}).map(item=>{
+    return (${JSON.stringify(cases).replace(/</g, '\\u003c')}).map(item=>{
       const input=sanitizeHtml(item.html);
       const result=buildArticleToc(input,{pageUrl:'https://qa.test/blog/post',reservedIds:new Set(item.reserved||[])});
       // The page sanitizes the result once more, so the ids have to survive that too.

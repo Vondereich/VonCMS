@@ -13,6 +13,12 @@ const root = path.resolve(__dirname, '..');
 const articleToc = process.argv.includes('--toc')
   ? require('./integration/article-toc-browser.cjs')
   : null;
+// A value placed inside code for the test browser: JSON, with the characters that could end a script escaped.
+const jsValue = (value) =>
+  String(JSON.stringify(value)).replace(
+    /[<>\u2028\u2029]/g,
+    (char) => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')
+  );
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const baseline = process.env.VONCMS_ROUTING_BASELINE;
 const app = baseline
@@ -351,7 +357,7 @@ async function browser() {
       if(endpoint==='api.php')return reply({success:true,csrf_token:'fixture-only',installed:true});
       if(endpoint==='get_post.php'){
         const token=u.searchParams.get('slug');
-        const tocPost=(${JSON.stringify(articleToc?.posts || [])}).find(item=>item.slug===token||item.id===u.searchParams.get('id'));
+        const tocPost=(${jsValue(articleToc?.posts || [])}).find(item=>item.slug===token||item.id===u.searchParams.get('id'));
         if(tocPost)return reply({success:true,post:{...post,...tocPost}});
         if(token==='704')return reply({success:true,post:{...post,id:'705',slug:'704',category:'Page',title:'Legacy Page category article',content:'<p>Correct legacy category Post body.</p>'}});
         if(params.get('qaType')==='fallback' && u.searchParams.get('id')==='704')return reply({success:true,post:{...post,id:'704',slug:'docs',title:'Fallback docs Post',content:'<p>Correct fallback Post body.</p>'}});
@@ -359,7 +365,7 @@ async function browser() {
         if(['0','00','0002','+1','1e3'].includes(token))return reply({success:true,post:{...post,id:'702',slug:token,title:'Literal slug '+token,content:'<p>Literal slug body '+token+'</p>'}});
         return reply({success:true,post});
       }
-      if(endpoint==='get_posts.php'&&launchParams.get('toc'))return reply({success:true,posts:(${JSON.stringify(articleToc?.posts || [])}).map(item=>({...post,...item,content:''})),meta:{total:4,page:1,totalPages:1,hasMore:false,limit:6}});
+      if(endpoint==='get_posts.php'&&launchParams.get('toc'))return reply({success:true,posts:(${jsValue(articleToc?.posts || [])}).map(item=>({...post,...item,content:''})),meta:{total:4,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_posts.php')return reply({success:true,posts:[u.searchParams.get('search')?{...post,id:'709',slug:'search-only-result',title:'Search only result'}:u.searchParams.get('category')?{...post,id:'710',slug:'category-only-result',title:'Category only result'}:post,...(launchParams.get('projects')&&!u.search.includes('category=')?[{...post,id:'711',slug:'sports-project',title:'Sports project',category:'Sports'}]:[])],meta:{total:1,page:1,totalPages:1,hasMore:false,limit:6}});
       if(endpoint==='get_pages.php'){
         if(params.get('qaType')==='fallback'){
@@ -498,11 +504,11 @@ async function browser() {
               const html = await vite.transformIndexHtml(
                 req.url,
                 '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="voncms-tracking" content="excluded"><meta name="robots" content="noindex, follow"></head><body><div id="root"></div><script>window.VON_BASE=' +
-                  JSON.stringify(base) +
+                  jsValue(base) +
                   ';window.__INITIAL_SETTINGS__=' +
-                  JSON.stringify(settings) +
+                  jsValue(settings) +
                   ';window.__INITIAL_SETTINGS_READY__=true;window.__INITIAL_DATA__=new URLSearchParams(location.search).get("projects")?[["701","Business"],["711","Sports"]].map(([id,category])=>({id,slug:"project-"+id,title:category+" project",content:"<p>Fixture</p>",excerpt:"",category,status:"published",author:"QA",created_at:"2026-11-14 10:00:00"})):[];window.__INITIAL_STATE__=' +
-                  JSON.stringify(state) +
+                  jsValue(state) +
                   ';</script><script type="module" src="/__routing-fixture.js"></script></body></html>'
               );
               res.setHeader('Content-Type', 'text/html');
@@ -663,8 +669,8 @@ async function browser() {
       const header = '[data-corporate-theme] header';
       const dismiss = 'button[aria-label="Dismiss announcement"]';
       const geometry = `(() => {
-        const header = document.querySelector(${JSON.stringify(header)});
-        const promo = document.querySelector(${JSON.stringify(dismiss)})?.parentElement;
+        const header = document.querySelector(${jsValue(header)});
+        const promo = document.querySelector(${jsValue(dismiss)})?.parentElement;
         return {top: header?.getBoundingClientRect().top,
           promoBottom: promo?.getBoundingClientRect().bottom, scroll: scrollY};
       })()`;
@@ -692,7 +698,7 @@ async function browser() {
             JSON.stringify(visible)
         );
         const old = await evaluate(`(() => {
-          const header = document.querySelector(${JSON.stringify(header)});
+          const header = document.querySelector(${jsValue(header)});
           header.style.position = 'fixed';
           const state = ${geometry};
           header.style.removeProperty('position');
@@ -762,8 +768,8 @@ async function browser() {
             await wait('document.body.innerText.includes(' + JSON.stringify(ready) + ')');
             const result = await evaluate(`(async()=>{
               const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-              const homes=[${JSON.stringify(base + '/')},${JSON.stringify(base)}||'/'];
-              const target=[...document.querySelectorAll(${JSON.stringify(link)})].find(e=>e.getClientRects().length&&
+              const homes=[${jsValue(base + '/')},${jsValue(base)}||'/'];
+              const target=[...document.querySelectorAll(${jsValue(link)})].find(e=>e.getClientRects().length&&
                 (${link === category}||(homes.includes(new URL(e.href,location.href).pathname)&&!new URL(e.href,location.href).search)));
               if(!target)return null;
               const tall=document.createElement('style');tall.textContent='body{min-height:4000px!important}';document.head.append(tall);
@@ -797,8 +803,8 @@ async function browser() {
       await send('Emulation.setCPUThrottlingRate', { rate: 6 });
       const homeLink = (
         base
-      ) => `[...document.querySelectorAll(${JSON.stringify(home)})].find(e=>e.getClientRects().length&&
-        new URL(e.href,location.href).pathname===${JSON.stringify(base + '/')}&&!new URL(e.href,location.href).search)`;
+      ) => `[...document.querySelectorAll(${jsValue(home)})].find(e=>e.getClientRects().length&&
+        new URL(e.href,location.href).pathname===${jsValue(base + '/')}&&!new URL(e.href,location.href).search)`;
       const articleShown = 'document.body.innerText.includes("Public fixture body.")';
       const late = [];
       for (const [base, theme] of [
@@ -881,7 +887,7 @@ async function browser() {
           const from=window.__qaFetches.length;
           ${homeLink(base)}.click();await sleep(1500);
           const requests=window.__qaFetches.slice(from).filter(r=>r.path.endsWith('/get_posts.php')&&r.query.includes('category=')).length;
-          return {filter,requests,list:projects().includes('Sports project')&&projects().includes(${JSON.stringify(headline)})};
+          return {filter,requests,list:projects().includes('Sports project')&&projects().includes(${jsValue(headline)})};
         })()`);
         if (
           state.filter.top < 500 ||
@@ -1036,9 +1042,9 @@ async function browser() {
         const editBio = (value) =>
           evaluate(
             '(() => { const bio=document.querySelector(' +
-              JSON.stringify(bioField) +
+              jsValue(bioField) +
               ');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(bio,' +
-              JSON.stringify(value) +
+              jsValue(value) +
               ');bio.dispatchEvent(new Event("input",{bubbles:true})); })()'
           );
         const openProfileSettings = async () => {
@@ -1137,7 +1143,7 @@ async function browser() {
       await wait('document.body.innerText.includes(' + JSON.stringify(headline) + ')');
       const categoryLinks = await evaluate(`(async()=>{
         const utils=await import('/src/utils/siteUtils.ts');
-        return ${JSON.stringify([
+        return ${jsValue([
           ['admin', 'ordinary', '/ordinary'],
           ['ADMIN', 'ordinary', '/ordinary'],
           ['&#97;dmin', 'ordinary', '/ordinary'],
@@ -1168,7 +1174,7 @@ async function browser() {
           ['src', 'ordinary', '/src/ordinary'],
         ])}.map(([category,slug,expected])=>{
           const item={id:'701',slug,category};
-          const settings={permalinkStructure:'category',domainUrl:location.origin+${JSON.stringify(base)}};
+          const settings={permalinkStructure:'category',domainUrl:location.origin+${jsValue(base)}};
           return {category,slug,expected,path:utils.getPermalink(item,settings),absolute:utils.getPermalink(item,settings,true),stored:item.category};
         });
       })()`);
