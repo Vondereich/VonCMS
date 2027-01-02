@@ -1755,8 +1755,8 @@ if (
     '# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n' +
       `${uploadsShieldRules('DENY_SCRIPTS')}\n\nOptions -Indexes\n\n${uploadsShieldRules('HARDENING')}\n` &&
   [
-    ['public/api/install.php', 'UploadsShield::fresh()'],
-    ['public/api/system/repair_htaccess.php', 'UploadsShield::withHardening($existing)'],
+    ['public/api/install.php', 'UploadsShield::plan($existingShield)'],
+    ['public/api/system/repair_htaccess.php', 'UploadsShield::plan($existing)'],
     ['public/api/system/fix_integrity.php', 'UploadsShield::isHardened($shieldContent)'],
   ].every(([file, call]) => read(file).includes(call))
 ) {

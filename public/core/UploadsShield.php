@@ -42,6 +42,49 @@ final class UploadsShield
   # END VonCMS Uploads Hardening
   HTACCESS;
 
+  // Shields that VonCMS 1.25 wrote itself. Only an exact copy may be replaced as a whole.
+  private const LEGACY = [
+    <<<'HTACCESS'
+    # VonCMS Uploads Security
+    # Block all script execution in this directory
+
+    <FilesMatch "\.(php|php5|phtml|pl|py|jsp|asp|htm|html|shtml|sh|cgi)$">
+        Require all denied
+    </FilesMatch>
+
+    Options -Indexes
+    HTACCESS
+    ,
+    <<<'HTACCESS'
+    <FilesMatch "\.(php|phtml|php3|php4|php5|pl|py|jsp|asp|html|htm|js|sh|exe)$">
+        Require all denied
+    </FilesMatch>
+    Options -Indexes
+    HTACCESS
+  ,
+  ];
+
+  /**
+   * Decides what may happen to an existing uploads/.htaccess. The owner's own text is never
+   * removed: `markers` and `base` mean that a person has to look at the file.
+   * @return array{status: 'unchanged'|'write'|'markers'|'base', content: string}
+   */
+  public static function plan(string $existing): array
+  {
+    $plain = trim(str_replace("\r\n", "\n", $existing));
+    if ($plain === '' || in_array($plain, str_replace("\r\n", "\n", self::LEGACY), true)) {
+      return ['status' => 'write', 'content' => self::fresh()];
+    }
+    $content = self::withHardening($existing);
+    if ($content === null) {
+      return ['status' => 'markers', 'content' => $existing];
+    }
+    if (!self::hasBaseRules($existing)) {
+      return ['status' => 'base', 'content' => $existing];
+    }
+    return ['status' => $content === $existing ? 'unchanged' : 'write', 'content' => $content];
+  }
+
   public static function fresh(): string
   {
     return "# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n" .

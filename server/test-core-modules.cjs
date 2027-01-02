@@ -110,7 +110,7 @@ if ($repairShield('')[1] !== UploadsShield::fresh()) exit(50);
 if ($repairShield(UploadsShield::fresh()) !== ['unchanged', UploadsShield::fresh()]) exit(51);
 foreach (['', str_replace('denied', 'granted', UploadsShield::DENY_SCRIPTS)] as $bad) {
   $content = str_replace(UploadsShield::DENY_SCRIPTS, $bad, UploadsShield::fresh());
-  if (UploadsShield::hasBaseRules($content) || $repairShield($content) !== ['written', UploadsShield::fresh()]) exit(61);
+  if (UploadsShield::hasBaseRules($content) || $repairShield($content) !== ['base', $content]) exit(61);
 }
 file_put_contents($shield, str_replace(UploadsShield::DENY_SCRIPTS, '', UploadsShield::fresh()));
 if (!SecurityHelper::isIntegrityCompromised()) exit(62);
@@ -134,8 +134,21 @@ if (!UploadsShield::isHardened($repairShield($old)[1])) exit(58);
 $block = UploadsShield::HARDENING;
 foreach ([$block . "\n" . $block, UploadsShield::BEGIN, UploadsShield::END, UploadsShield::END . "\n" . UploadsShield::BEGIN] as $broken) {
   $content = $old . "\n" . $broken . "\n";
-  if (UploadsShield::isHardened($content) || $repairShield($content) !== ['manual', $content]) exit(59);
+  if (UploadsShield::isHardened($content) || $repairShield($content) !== ['markers', $content]) exit(59);
+  $content = 'Require ip 10.0.0.1' . "\n" . $broken;
+  if ($repairShield($content) !== ['markers', $content]) exit(64);
 }
+foreach (["\n", "\r\n"] as $eol) {
+  foreach (['Require ip 10.0.0.1', '# mine' . $eol . '<Files private.pdf>' . $eol . '  Require all denied' . $eol . '</Files>' . $eol] as $content) {
+    if ($repairShield($content) !== ['base', $content]) exit(65);
+  }
+  foreach ((new ReflectionClassConstant(UploadsShield::class, 'LEGACY'))->getValue() as $legacy) {
+    $legacy = str_replace("\n", $eol, $legacy) . $eol;
+    if ($repairShield($legacy) !== ['written', UploadsShield::fresh()]) exit(66);
+    if ($repairShield($legacy . '# mine') !== ['base', $legacy . '# mine']) exit(67);
+  }
+}
+if ($repairShield(" \n") !== ['written', UploadsShield::fresh()]) exit(68);
 unlink($shield);
 if (repairUploadsShield(dirname($uploads), dirname($uploads))['status'] !== 'written' || SecurityHelper::isIntegrityCompromised()) exit(60);
 foreach (['InstallBootstrap', 'ContentViewDeduplicator', 'RateLimiter', 'ResponseHelper', 'SessionManager', 'CSRFProtection', 'SecurityHelper'] as $class) if (!class_exists($class)) exit(11);

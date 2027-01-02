@@ -479,21 +479,14 @@ function repairUploadsShield($publicPath, $projectRoot)
         'path' => $shieldPath,
       ];
     }
-    if (UploadsShield::hasBaseRules($existing)) {
-      $shieldRule = UploadsShield::withHardening($existing);
-      if ($shieldRule === null) {
-        return [
-          'status' => 'manual',
-          'path' => $shieldPath,
-        ];
-      }
-      if ($shieldRule === $existing) {
-        return [
-          'status' => 'unchanged',
-          'path' => $shieldPath,
-        ];
-      }
+    $plan = UploadsShield::plan($existing);
+    if ($plan['status'] !== 'write') {
+      return [
+        'status' => $plan['status'],
+        'path' => $shieldPath,
+      ];
     }
+    $shieldRule = $plan['content'];
   }
 
   if (!writeHtaccessAtomically($shieldPath, $shieldRule, $shieldPath . '.bak')) {
@@ -598,7 +591,11 @@ if ($uploadsRepair['status'] === 'written') {
   $repairs[] = 'INFO: Uploads Shield was already healthy.';
 } elseif ($uploadsRepair['status'] === 'skipped') {
   $repairs[] = 'INFO: Uploads directory not found. Shield repair skipped.';
-} elseif ($uploadsRepair['status'] === 'manual') {
+} elseif ($uploadsRepair['status'] === 'base') {
+  $repairs[] =
+    'WARN: uploads/.htaccess was not changed. The VonCMS base rules are missing, and the file may hold your own rules. Save a copy, delete the file, run Repair again, then add your own rules below the VonCMS rules.';
+  $failed = true;
+} elseif ($uploadsRepair['status'] === 'markers') {
   $repairs[] =
     'WARN: uploads/.htaccess was not changed. Its "VonCMS Uploads Hardening" markers are incomplete or repeated. Remove those marker blocks by hand, then run Repair again.';
   $failed = true;

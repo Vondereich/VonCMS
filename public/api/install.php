@@ -780,7 +780,17 @@ if (writeInstallerFileAtomically($configFile, $configContent, 0600)) {
   }
 
   if (is_dir($uploadsShieldPath)) {
-    if (file_put_contents($uploadsShieldPath . '/.htaccess', UploadsShield::fresh()) === false) {
+    $uploadsShieldFile = $uploadsShieldPath . '/.htaccess';
+    $existingShield = is_file($uploadsShieldFile) ? @file_get_contents($uploadsShieldFile) : '';
+    $shieldPlan = $existingShield === false ? null : UploadsShield::plan($existingShield);
+    if ($shieldPlan !== null && in_array($shieldPlan['status'], ['markers', 'base'], true)) {
+      $installWarnings[] =
+        'uploads/.htaccess already holds other rules and was kept. Review it before accepting uploads: sign in, run Repair .htaccess and follow its message.';
+    } elseif (
+      $shieldPlan === null ||
+      ($shieldPlan['status'] === 'write' &&
+        file_put_contents($uploadsShieldFile, $shieldPlan['content']) === false)
+    ) {
       $installWarnings[] =
         'The uploads execution shield could not be written. Check uploads/.htaccess permissions before accepting uploads.';
     }

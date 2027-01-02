@@ -314,6 +314,7 @@ location ^~ /uploads/ {
     }
 
     # An SVG or XHTML file opened by its own address may not run scripts.
+    # Keep this inside the uploads location and before the image rule below.
     # Nginx drops the server-level headers here, so they are repeated.
     location ~* \.(svgz?|xhtml)$ {
         add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" always;
