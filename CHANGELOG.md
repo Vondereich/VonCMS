@@ -2,7 +2,7 @@
 
 Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Releases](https://github.com/Vondereich/VonCMS/releases) for published downloads, and the [changelog archive](docs/CHANGELOG-ARCHIVE.md) for v1.26.x and earlier.
 
-### [v1.29.2] - Unreleased
+### [v1.29.2] - 2027-01-02
 
 #### Public pages and themes
 
