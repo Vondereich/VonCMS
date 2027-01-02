@@ -2,7 +2,10 @@
 
 Most modern VonCMS installs can be updated from the admin panel.
 
-**Upgrading to v1.29.2.** This update adds an optional table of contents for posts, off until you tick **Enable automatic TOC** in Settings > General, and fixes how small image copies are recognized. A v1.29.1 installation can upgrade without Database Repair or new server rules. Apply the complete Deploy package and reload open browser tabs. From v1.29.0 or earlier, also follow the notes below.
+**Upgrading to v1.29.2.** This update adds an optional table of contents for posts, off until you tick **Enable automatic TOC** in Settings > General, and fixes how small image copies are recognized. A v1.29.1 installation can upgrade without Database Repair. Apply the complete Deploy package and reload open browser tabs. From v1.29.0 or earlier, also follow the notes below.
+
+- **Apache and LiteSpeed:** the update keeps your `uploads/.htaccess`. Run **System Tools > Repair `.htaccess`** once to add the rules that stop disguised script files in `uploads/`. Your own rules in that file stay, and the old file is saved as `.htaccess.bak`. The alert bell does not remind you about this step. The SVG part needs Apache's `mod_headers`.
+- **Nginx and OpenLiteSpeed:** these servers do not read that file. On Nginx, add the SVG and XHTML block from Step 8 of the [VPS guide](VPS.md). On OpenLiteSpeed, set equivalent virtual-host rules.
 
 **Upgrading to v1.29.1.** This update makes public pages do less repeated work in the browser and improves the Categories list in Settings. It also adds optional, experimental [Cloudflare R2 image storage](MEDIA-STORAGE.md). A v1.29.0 installation can upgrade without Database Repair or new server rules as long as R2 stays off. The alert bell asks for **Database Repair** once, to add the tables for R2; run it before you turn R2 on. Apply the complete Deploy package and reload open browser tabs. From v1.28.10 or earlier, also follow the v1.29.0 notes below.
 

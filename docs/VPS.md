@@ -313,10 +313,23 @@ location ^~ /uploads/ {
         deny all;
     }
 
+    # An SVG or XHTML file opened by its own address may not run scripts.
+    # Nginx drops the server-level headers here, so they are repeated.
+    location ~* \.(svgz?|xhtml)$ {
+        add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        expires 7d;
+        try_files $uri =404;
+    }
+
     # Conservative browser cache for public uploaded images.
     # An image that is no longer on this server is looked up in remote storage;
     # VonCMS returns 404 when it has no record of it.
-    location ~* ^/uploads/(?<von_media>.+\.(?:jpg|jpeg|png|gif|webp|avif|svg|ico))$ {
+    location ~* ^/uploads/(?<von_media>.+\.(?:jpg|jpeg|png|gif|webp|avif|ico))$ {
         expires 7d;
         try_files $uri /api/resolve_media.php?path=$von_media;
     }

@@ -14,6 +14,10 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 - **Pictures named like a small copy.** A picture such as `photo_480w.jpg` is now treated as the small copy of `photo.jpg` only when its size fits too. Other pictures with such a name are found by Find Images, are no longer sent to phones in place of the real image, and are not sent to Cloudflare R2 as one of its sizes.
 - **Clearer delete message.** After deleting an image, the message says how many small copies were kept because something still uses them.
 
+#### Security
+
+- **Disguised files in uploads.** On Apache and LiteSpeed, files in `uploads/` with a PHP extension hidden in the middle, such as `photo.php.jpg`, are now refused. Some hosts, including cPanel, could run them as PHP. Files that are not ordinary images, PDF, audio or video, such as SVG, can no longer run scripts when opened by their own address; SVG pictures on a page look the same. Uploads made through VonCMS never get such names, so this protects against files placed there by other scripts or plugins. Existing sites need **System Tools > Repair `.htaccess`** once, and your own rules in `uploads/.htaccess` are kept. Nginx sites can add the new block from the [VPS guide](docs/VPS.md).
+
 #### Development
 
 - **Dependency refresh.** Updates the Inter font to 6.0.3.

@@ -1735,21 +1735,30 @@ if (
 
 const uploadsShieldContractContents = [
   read('public/uploads/.htaccess'),
-  read('public/api/install.php'),
-  read('public/api/system/repair_htaccess.php'),
-  read('public/api/system/fix_integrity.php'),
+  read('public/core/UploadsShield.php'),
   readSecurityContract(),
 ];
+const uploadsShieldRules = (name) =>
+  uploadsShieldContractContents[1]
+    .match(new RegExp(`const ${name} = <<<'HTACCESS'\\r?\\n([\\s\\S]*?)\\r?\\n  HTACCESS;`))?.[1]
+    .split(/\r?\n/)
+    .map((line) => line.slice(2))
+    .join('\n');
 if (
   uploadsShieldContractContents.every((content) =>
     content.includes('VonCMS Uploads Security v2')
   ) &&
-  uploadsShieldContractContents[0].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[1].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[2].includes('(?i)\\\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[3].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents[4].includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps') &&
-  uploadsShieldContractContents.slice(0, 3).every((content) => content.includes('Options -Indexes'))
+  uploadsShieldContractContents.every((content) =>
+    content.includes('(?i)\\.(php|php[0-9]+|phtml|pht|phar|phps')
+  ) &&
+  uploadsShieldContractContents[0].replace(/\r\n/g, '\n') ===
+    '# VonCMS Uploads Security v2\n# Block all script execution in this directory\n\n' +
+      `${uploadsShieldRules('DENY_SCRIPTS')}\n\nOptions -Indexes\n\n${uploadsShieldRules('HARDENING')}\n` &&
+  [
+    ['public/api/install.php', 'UploadsShield::fresh()'],
+    ['public/api/system/repair_htaccess.php', 'UploadsShield::withHardening($existing)'],
+    ['public/api/system/fix_integrity.php', 'UploadsShield::isHardened($shieldContent)'],
+  ].every(([file, call]) => read(file).includes(call))
 ) {
   pass(
     'Uploads Shield Parity: packaged, installed, audited, and repaired shields share the versioned script-deny and directory-listing contract.'
