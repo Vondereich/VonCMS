@@ -42,7 +42,7 @@ final class UploadsShield
   # END VonCMS Uploads Hardening
   HTACCESS;
 
-  // Shields that VonCMS 1.25 wrote itself. Only an exact copy may be replaced as a whole.
+  // Shields that VonCMS 1.25 to 1.26.7 wrote itself. Only an exact copy may be replaced as a whole.
   private const LEGACY = [
     <<<'HTACCESS'
     # VonCMS Uploads Security

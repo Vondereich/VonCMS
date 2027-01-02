@@ -789,7 +789,8 @@ if (writeInstallerFileAtomically($configFile, $configContent, 0600)) {
     } elseif (
       $shieldPlan === null ||
       ($shieldPlan['status'] === 'write' &&
-        file_put_contents($uploadsShieldFile, $shieldPlan['content']) === false)
+        ((is_file($uploadsShieldFile) && !@copy($uploadsShieldFile, $uploadsShieldFile . '.bak')) ||
+          file_put_contents($uploadsShieldFile, $shieldPlan['content']) === false))
     ) {
       $installWarnings[] =
         'The uploads execution shield could not be written. Check uploads/.htaccess permissions before accepting uploads.';

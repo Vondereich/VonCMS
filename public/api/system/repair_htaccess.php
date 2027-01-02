@@ -593,7 +593,7 @@ if ($uploadsRepair['status'] === 'written') {
   $repairs[] = 'INFO: Uploads directory not found. Shield repair skipped.';
 } elseif ($uploadsRepair['status'] === 'base') {
   $repairs[] =
-    'WARN: uploads/.htaccess was not changed. The VonCMS base rules are missing, and the file may hold your own rules. Save a copy, delete the file, run Repair again, then add your own rules below the VonCMS rules.';
+    'WARN: uploads/.htaccess was not changed. The VonCMS base rules are missing, and the file may hold your own rules. Save a copy outside uploads, then replace the file with uploads/.htaccess from the Deploy package followed by your own rules, and run Repair again.';
   $failed = true;
 } elseif ($uploadsRepair['status'] === 'markers') {
   $repairs[] =
@@ -636,7 +636,7 @@ $response = [
   'mode' => 'repair_htaccess',
   'changesApplied' => $changesApplied,
   'message' => $failed
-    ? 'One or more .htaccess repairs failed. Check file permissions.'
+    ? 'Some .htaccess files were not repaired. Run System Tools > Repair .htaccess and read the details.'
     : ($changesApplied
       ? '.htaccess repair completed successfully.'
       : 'No .htaccess changes were needed.'),
