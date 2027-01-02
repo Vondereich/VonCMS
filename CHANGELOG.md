@@ -17,7 +17,7 @@ Changes and package dates for the v1.29, v1.28 and v1.27 series. See [GitHub Rel
 #### Security
 
 - **Disguised files in uploads.** The rules in `uploads/.htaccess` now refuse files with a PHP extension hidden in the middle, such as `photo.php.jpg`. Some hosts, including cPanel, could run them as PHP. Where Apache has `mod_headers`, files that are not ordinary images, PDF, audio or video, such as SVG, can also no longer run scripts when opened by their own address; SVG pictures on a page look the same. Uploads made through VonCMS never get such names, so this protects against files placed there by other scripts or plugins. The rules work only on servers that apply `.htaccess`. Existing sites need **System Tools > Repair `.htaccess`** once.
-- **Nginx example.** The [VPS guide](docs/VPS.md) adds the same script limit for SVG, SVGZ and XHTML files only.
+- **Nginx example.** The upload rules in the [VPS guide](docs/VPS.md) now also refuse names such as `photo.php.jpg` and set the same script limit for SVG, SVGZ and XHTML files only. Its audit script checks both. Existing Nginx sites must copy the new block by hand.
 - **Your own upload rules stay.** Repair and the installer no longer replace an `uploads/.htaccess` that holds other rules. They leave it as it is and ask you to review it.
 
 #### Development
